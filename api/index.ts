@@ -4959,6 +4959,40 @@ async function startServer() {
     }
   });
 
+  // Видалення акаунта з мобільного додатка (App Store 5.1.1(v)): запит фіксується і йде адміну в Telegram.
+  app.post('/api/account/delete-request', requireAuth, async (req, res) => {
+    const user = (req as any).user || {};
+    const role = user.role === 'parent' ? 'parent' : String(user.role || 'staff');
+    const subjectId = String(user.id ?? '');
+    const name = String(user.name || user.login || '').slice(0, 120);
+    const reason = String(req.body?.reason || '').slice(0, 500);
+    try {
+      await pool.query(`CREATE TABLE IF NOT EXISTS account_deletion_requests (
+        id SERIAL PRIMARY KEY,
+        role TEXT,
+        subject_id TEXT,
+        name TEXT,
+        reason TEXT,
+        status TEXT DEFAULT 'new',
+        created_at TIMESTAMPTZ DEFAULT NOW()
+      )`);
+      await pool.query(
+        'INSERT INTO account_deletion_requests (role, subject_id, name, reason) VALUES ($1, $2, $3, $4)',
+        [role, subjectId, name, reason]
+      );
+    } catch (e) {
+      console.error('Account deletion request log failed:', e);
+      return res.status(500).json({ error: 'Не вдалося зберегти запит' });
+    }
+    const esc = (v: string) => v.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    await sendTelegramMessage(
+      `<b>Запит на видалення акаунта</b>\nРоль: ${esc(role)}\nID: ${esc(subjectId)}\nІмʼя: ${esc(name)}` +
+      (reason ? `\nПричина: ${esc(reason)}` : '') +
+      `\nСтрок виконання: 30 днів`
+    ).catch(() => {});
+    res.json({ success: true });
+  });
+
   app.post('/api/auth/change-password', requireAuth, async (req, res) => {
     if (!pool) return res.status(500).json({ error: "Database not configured" });
 

@@ -22,6 +22,7 @@ on:
         default: simulator-check
         options:
           - simulator-check
+          - testflight-api-key
           - signed-archive
 
 jobs:
@@ -122,7 +123,7 @@ jobs:
             <string>manual</string>
             <key>provisioningProfiles</key>
             <dict>
-              <key>ua.kyiv.shinkarate.admin</key>
+              <key>ua.kyiv.shinkarate.app</key>
               <string>$IOS_PROVISIONING_PROFILE_NAME</string>
             </dict>
             <key>uploadSymbols</key>
@@ -143,7 +144,7 @@ jobs:
             -scheme App \
             -configuration Release \
             -destination 'generic/platform=iOS' \
-            -archivePath "$RUNNER_TEMP/BlackBearAdmin.xcarchive" \
+            -archivePath "$RUNNER_TEMP/BlackBearDojo.xcarchive" \
             archive \
             DEVELOPMENT_TEAM="$APPLE_TEAM_ID" \
             CODE_SIGN_STYLE=Manual \
@@ -154,7 +155,7 @@ jobs:
         run: |
           xcodebuild \
             -exportArchive \
-            -archivePath "$RUNNER_TEMP/BlackBearAdmin.xcarchive" \
+            -archivePath "$RUNNER_TEMP/BlackBearDojo.xcarchive" \
             -exportPath "$RUNNER_TEMP/export" \
             -exportOptionsPlist "$RUNNER_TEMP/ExportOptions.plist"
 
@@ -186,6 +187,67 @@ jobs:
         if: github.event_name == 'workflow_dispatch' && inputs.mode == 'signed-archive'
         uses: actions/upload-artifact@v4
         with:
-          name: BlackBearAdmin.ipa
+          name: BlackBearDojo.ipa
           path: ${{ runner.temp }}/export/*.ipa
           if-no-files-found: error
+
+      # Режим без Mac і без ручних сертифікатів: Xcode сам створює сертифікат і профіль через ключ App Store Connect
+      # (ключ з роллю Admin) і завантажує збірку в TestFlight. Потрібні 4 секрети:
+      # APPLE_TEAM_ID, APP_STORE_CONNECT_KEY_ID, APP_STORE_CONNECT_ISSUER_ID, APP_STORE_CONNECT_PRIVATE_KEY.
+      - name: Check API key inputs
+        if: github.event_name == 'workflow_dispatch' && inputs.mode == 'testflight-api-key'
+        run: |
+          test -n "${{ secrets.APPLE_TEAM_ID }}"
+          test -n "${{ secrets.APP_STORE_CONNECT_KEY_ID }}"
+          test -n "${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}"
+          test -n "${{ secrets.APP_STORE_CONNECT_PRIVATE_KEY }}"
+
+      - name: Archive and upload to TestFlight (automatic signing)
+        if: github.event_name == 'workflow_dispatch' && inputs.mode == 'testflight-api-key'
+        env:
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          ASC_KEY_ID: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
+          ASC_PRIVATE_KEY: ${{ secrets.APP_STORE_CONNECT_PRIVATE_KEY }}
+        run: |
+          KEY_PATH="$RUNNER_TEMP/AuthKey_${ASC_KEY_ID}.p8"
+          printf "%s" "$ASC_PRIVATE_KEY" > "$KEY_PATH"
+          AUTH="-allowProvisioningUpdates -authenticationKeyPath $KEY_PATH -authenticationKeyID $ASC_KEY_ID -authenticationKeyIssuerID $ASC_ISSUER_ID"
+
+          xcodebuild \
+            -project ios/App/App.xcodeproj \
+            -scheme App \
+            -configuration Release \
+            -destination 'generic/platform=iOS' \
+            -archivePath "$RUNNER_TEMP/BlackBearDojo.xcarchive" \
+            archive \
+            DEVELOPMENT_TEAM="$APPLE_TEAM_ID" \
+            CODE_SIGN_STYLE=Automatic \
+            CURRENT_PROJECT_VERSION="${{ github.run_number }}" \
+            $AUTH
+
+          cat > "$RUNNER_TEMP/ExportOptions.plist" <<EOF2
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0">
+          <dict>
+            <key>method</key>
+            <string>app-store-connect</string>
+            <key>destination</key>
+            <string>upload</string>
+            <key>teamID</key>
+            <string>$APPLE_TEAM_ID</string>
+            <key>signingStyle</key>
+            <string>automatic</string>
+            <key>uploadSymbols</key>
+            <true/>
+          </dict>
+          </plist>
+          EOF2
+
+          xcodebuild \
+            -exportArchive \
+            -archivePath "$RUNNER_TEMP/BlackBearDojo.xcarchive" \
+            -exportPath "$RUNNER_TEMP/export" \
+            -exportOptionsPlist "$RUNNER_TEMP/ExportOptions.plist" \
+            $AUTH

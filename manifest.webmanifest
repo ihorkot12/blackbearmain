@@ -1,9 +1,9 @@
 {
-  "id": "/admin",
-  "name": "Black Bear Admin",
-  "short_name": "BB Admin",
-  "description": "Admin panel for Black Bear Dojo.",
-  "start_url": "/admin",
+  "id": "/app",
+  "name": "Black Bear Dojo",
+  "short_name": "Black Bear",
+  "description": "Кабінет клубу Black Bear Dojo для батьків, тренерів і адміністратора.",
+  "start_url": "/app",
   "scope": "/",
   "lang": "uk-UA",
   "dir": "ltr",
@@ -11,32 +11,14 @@
   "background_color": "#050505",
   "theme_color": "#050505",
   "orientation": "portrait",
-  "categories": ["business", "productivity", "sports"],
+  "categories": ["sports", "education", "lifestyle"],
   "icons": [
-    {
-      "src": "/icon-192.png",
-      "sizes": "192x192",
-      "type": "image/png",
-      "purpose": "any"
-    },
-    {
-      "src": "/apple-touch-icon.png",
-      "sizes": "180x180",
-      "type": "image/png",
-      "purpose": "any"
-    },
-    {
-      "src": "/icon-512.png",
-      "sizes": "512x512",
-      "type": "image/png",
-      "purpose": "any maskable"
-    }
+    { "src": "/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/apple-touch-icon.png", "sizes": "180x180", "type": "image/png", "purpose": "any" },
+    { "src": "/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
   ],
   "shortcuts": [
-    {
-      "name": "Адмінка",
-      "short_name": "Адмінка",
-      "url": "/admin"
-    }
+    { "name": "Кабінет батьків", "short_name": "Батьки", "url": "/parent" },
+    { "name": "Тренер / адмін", "short_name": "Тренер", "url": "/admin" }
   ]
 }

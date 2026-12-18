@@ -4,7 +4,7 @@ import { useNavigate } from 'react-router-dom';
 import { Shield, Users, UserPlus, ArrowLeft, LayoutDashboard, LogIn, ShieldCheck, Trophy } from 'lucide-react';
 import { BrandLogo } from './components/BrandLogo';
 
-export const Portal = () => {
+export const Portal = ({ appMode = false }: { appMode?: boolean }) => {
   const navigate = useNavigate();
 
   const portalOptions = [
@@ -40,9 +40,10 @@ export const Portal = () => {
   return (
     <div className="min-h-screen bg-black text-white selection:bg-red-600 selection:text-white flex flex-col">
       {/* Header */}
-      <header className="p-6 flex items-center justify-between border-b border-white/5 bg-zinc-950/50 backdrop-blur-xl sticky top-0 z-50">
+      <header style={appMode ? { paddingTop: 'max(1.5rem, env(safe-area-inset-top))' } : undefined} className="p-6 flex items-center justify-between border-b border-white/5 bg-zinc-950/50 backdrop-blur-xl sticky top-0 z-50">
         <button 
           onClick={() => navigate('/')}
+          style={appMode ? { visibility: 'hidden' } : undefined}
           className="w-10 h-10 rounded-full bg-white/5 flex items-center justify-center hover:bg-white/10 transition-colors"
         >
           <ArrowLeft size={20} />
@@ -124,11 +125,14 @@ export const Portal = () => {
           <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-zinc-600">
             © 2026 Black Bear Dojo System v2.0
           </p>
+          {appMode && (
+            <a href="/account/delete" className="mt-4 inline-block text-[11px] text-zinc-500 underline underline-offset-4">Видалити акаунт</a>
+          )}
         </motion.div>
       </main>
 
       {/* Footer Navigation (App-like) */}
-      <nav className="p-6 border-t border-white/5 bg-zinc-950/50 backdrop-blur-xl flex justify-around items-center md:hidden">
+      {!appMode && <nav className="p-6 border-t border-white/5 bg-zinc-950/50 backdrop-blur-xl flex justify-around items-center md:hidden">
         <button onClick={() => navigate('/')} className="flex flex-col items-center gap-1 text-zinc-500 hover:text-white transition-colors">
           <ArrowLeft size={20} />
           <span className="text-[9px] font-bold uppercase tracking-widest">Назад</span>
@@ -140,7 +144,7 @@ export const Portal = () => {
           <Shield size={20} />
           <span className="text-[9px] font-bold uppercase tracking-widest">Інфо</span>
         </button>
-      </nav>
+      </nav>}
     </div>
   );
 };

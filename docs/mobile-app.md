@@ -1,3 +1,22 @@
+# Black Bear Dojo — мобільний додаток (усі ролі)
+
+Стан на 18.12.2026: один додаток для батьків, тренерів і адміна.
+
+- Назва: Black Bear Dojo
+- Bundle ID / applicationId: `ua.kyiv.shinkarate.app` (раніше `ua.kyiv.shinkarate.admin`)
+- Старт: `https://shin-karate.kyiv.ua/app` — є збережений вхід → `/parent` або `/admin`, немає → вибір ролі
+- Видалення акаунта в додатку: `/account/delete` → `POST /api/account/delete-request` (таблиця `account_deletion_requests` + повідомлення адміну в Telegram, виконати за 30 днів)
+- Офлайн: `public/sw.js` + `public/offline.html`; в iOS service worker працює через App-Bound Domains (`WKAppBoundDomains` в Info.plist)
+- PWA: маніфест `/manifest.webmanifest`, start_url `/app`
+
+## Збірка в TestFlight без Mac
+
+GitHub Actions → iOS Cloud Build → Run workflow → режим `testflight-api-key`.
+Секрети репозиторію: `APPLE_TEAM_ID`, `APP_STORE_CONNECT_KEY_ID`, `APP_STORE_CONNECT_ISSUER_ID`, `APP_STORE_CONNECT_PRIVATE_KEY` (вміст .p8; ключ з роллю Admin).
+Перед першим запуском у App Store Connect має існувати застосунок з Bundle ID `ua.kyiv.shinkarate.app`.
+
+---
+
 # Black Bear Admin Mobile App
 
 This project includes a Capacitor app shell for iOS and Android.

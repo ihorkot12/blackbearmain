@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
+import { homePath } from './lib/appMode';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { 
   User,
@@ -1006,7 +1007,7 @@ export const AdminPage = () => {
 
   const handleLogout = () => {
     localStorage.removeItem('admin_token');
-    navigate('/');
+    navigate(homePath());
   };
 
   useEffect(() => {

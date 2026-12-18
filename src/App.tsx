@@ -21,6 +21,8 @@ const Portal = lazy(() => import('./Portal').then(m => ({ default: m.Portal })))
 const ShinGiRegister = lazy(() => import('./shingi/Register'));
 const ShinGiCabinet = lazy(() => import('./shingi/Cabinet'));
 const ShinGiOffer = lazy(() => import('./shingi/Offer'));
+const AppEntry = lazy(() => import('./AppEntry'));
+const AccountDelete = lazy(() => import('./AccountDelete'));
 
 import { MainLanding } from './MainLanding';
 
@@ -156,6 +158,8 @@ export default function App() {
       <Suspense fallback={<div className="min-h-screen bg-black flex items-center justify-center"><div className="w-8 h-8 border-4 border-red-600 border-t-transparent rounded-full animate-spin"></div></div>}>
         <Routes>
           <Route path="/" element={<MainLanding initialContent={content} />} />
+          <Route path="/app" element={<AppEntry />} />
+          <Route path="/account/delete" element={<AccountDelete />} />
           <Route path="/login" element={<Portal />} />
           <Route path="/portal" element={<Portal />} />
           <Route path="/auth" element={<LoginPage />} />
