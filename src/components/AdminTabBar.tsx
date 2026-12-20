@@ -1,5 +1,6 @@
 import React from 'react';
-import { Zap, CalendarCheck, Users, MessageSquare, Menu } from 'lucide-react';
+import { motion } from 'motion/react';
+import { Zap, CalendarCheck, Users, LayoutDashboard, Menu } from 'lucide-react';
 
 // Нижня панель адмінки на телефоні: тренер у залі робить головне одним дотиком,
 // а рідкісні розділи лишаються в меню «Ще».
@@ -13,10 +14,10 @@ export const AdminTabBar = ({
   onMenu: () => void;
 }) => {
   const items = [
+    { id: 'dashboard', label: 'Головна', icon: LayoutDashboard },
     { id: 'today', label: 'Сьогодні', icon: Zap },
     { id: 'attendance', label: 'Відмітка', icon: CalendarCheck },
     { id: 'participants', label: 'Учні', icon: Users },
-    { id: 'parent_messages', label: 'Батьки', icon: MessageSquare },
   ];
   return (
     <nav
@@ -33,8 +34,15 @@ export const AdminTabBar = ({
               id={`admin-tab-${item.id}`}
               onClick={() => onSelect(item.id)}
               aria-current={isActive ? 'page' : undefined}
-              className={`flex flex-col items-center justify-center gap-1 text-[11px] font-semibold ${isActive ? 'text-[#ff4d63]' : 'text-zinc-500'}`}
+              className={`relative flex flex-col items-center justify-center gap-1 text-[11px] font-semibold transition-colors duration-150 ${isActive ? 'text-white' : 'text-zinc-500'}`}
             >
+              {isActive && (
+                <motion.span
+                  layoutId="admin-tab-line"
+                  className="absolute top-0 inset-x-0 mx-auto w-8 h-[2px] rounded-full bg-[#C8102E]"
+                  transition={{ type: 'spring', stiffness: 520, damping: 42 }}
+                />
+              )}
               <item.icon size={21} strokeWidth={isActive ? 2.4 : 1.8} />
               {item.label}
             </button>
