@@ -825,7 +825,7 @@ const ParentPanel = () => {
   }
 
   return (
-    <div className="min-h-screen bg-black text-white font-sans selection:bg-red-600/30">
+    <div className="bb-calm min-h-screen bg-black text-white font-sans selection:bg-red-600/30">
       <Toaster position="top-right" theme="dark" richColors />
       {/* Mobile Header */}
       <div className="lg:hidden fixed top-0 left-0 right-0 h-20 bg-zinc-950 border-b border-white/5 z-[60] flex items-center justify-between px-6">
@@ -833,7 +833,7 @@ const ParentPanel = () => {
           <div className="w-8 h-8 bg-red-600 rounded-lg flex items-center justify-center shadow-[0_0_15px_rgba(220,38,38,0.3)]">
             <ShieldCheck className="text-white" size={18} />
           </div>
-          <span className="text-sm font-black uppercase tracking-tighter">Black Bear <span className="text-zinc-600">Dojo</span></span>
+          <span className="bb-keep-caps text-sm font-black uppercase tracking-tighter">Black Bear <span className="text-zinc-600">Dojo</span></span>
         </div>
         <div className="flex items-center gap-2">
           <button 
@@ -921,7 +921,7 @@ const ParentPanel = () => {
             <div className="w-10 h-10 bg-red-600 rounded-xl flex items-center justify-center shadow-[0_0_20px_rgba(220,38,38,0.3)]">
               <ShieldCheck className="text-white" size={24} />
             </div>
-            <span className="text-xl font-black uppercase tracking-tighter">Black Bear <span className="text-zinc-600">Dojo</span></span>
+            <span className="bb-keep-caps text-xl font-black uppercase tracking-tighter">Black Bear <span className="text-zinc-600">Dojo</span></span>
           </div>
           
           <div className="p-5 bg-white/[0.03] rounded-[2rem] border border-white/5">
