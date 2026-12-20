@@ -1,7 +1,7 @@
 import React from 'react';
 import { motion } from 'motion/react';
 import { useNavigate } from 'react-router-dom';
-import { Shield, Users, UserPlus, ArrowLeft, LayoutDashboard, LogIn, ShieldCheck, Trophy } from 'lucide-react';
+import { Shield, Users, UserPlus, ArrowLeft, LayoutDashboard, LogIn, ShieldCheck, Trophy, ShoppingBag } from 'lucide-react';
 import { BrandLogo } from './components/BrandLogo';
 
 export const Portal = ({ appMode = false }: { appMode?: boolean }) => {
@@ -34,6 +34,15 @@ export const Portal = ({ appMode = false }: { appMode?: boolean }) => {
       color: 'bg-green-600',
       path: '/register-member',
       action: 'Зареєструватись'
+    },
+    {
+      id: 'shop',
+      title: 'Магазин клубу',
+      description: 'Кімоно, пояси, футболки й худі Black Bear Dojo',
+      icon: ShoppingBag,
+      color: 'bg-zinc-700',
+      path: '/shop',
+      action: 'Відкрити'
     }
   ];
 

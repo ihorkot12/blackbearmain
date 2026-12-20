@@ -21,6 +21,7 @@ import {
   type HomeworkLibraryExercise,
 } from './_homeworkLibrary.js';
 import shingiHandler from './_shingi/handler.js';
+import { registerShopRoutes } from './_shop/routes.js';
 import {
   attendanceChatData,
   attendanceState,
@@ -4958,6 +4959,9 @@ async function startServer() {
       res.status(500).json({ error: "Failed to delete admin user" });
     }
   });
+
+  // Магазин мерчу (сайт і додаток)
+  registerShopRoutes({ app, pool, requireAuth, requireAdmin, sendTelegramMessage, verifyToken: verifyAuthToken });
 
   // Видалення акаунта з мобільного додатка (App Store 5.1.1(v)): запит фіксується і йде адміну в Telegram.
   app.post('/api/account/delete-request', requireAuth, async (req, res) => {

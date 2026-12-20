@@ -1,6 +1,7 @@
 import crypto from 'crypto';
 import fetch from 'node-fetch';
 import pkg from 'pg';
+import { applyShopInvoiceStatus } from './_shop/routes.js';
 
 const { Pool } = pkg;
 
@@ -385,6 +386,15 @@ export default async function handler(req: any, res: any) {
 
   if (!invoiceId && !reference) {
     return res.status(200).json({ success: true, skipped: 'missing_invoice' });
+  }
+
+  // Замовлення мерчу мають власну таблицю: reference починається з shop_
+  const isShop = (reference && reference.startsWith('shop_')) ||
+    (invoiceId ? (await pool.query('SELECT 1 FROM shop_orders WHERE invoice_id = $1 LIMIT 1', [invoiceId]).catch(() => ({ rows: [] }))).rows.length > 0 : false);
+  if (isShop) {
+    const finalKop = asNumber(payload.finalAmount) ?? asNumber(payload.amount);
+    await applyShopInvoiceStatus(pool, { invoiceId, reference, status, finalAmountKop: finalKop }, sendTelegramMessage);
+    return res.status(200).json({ success: true, kind: 'shop' });
   }
 
   const invoiceResult = await pool.query(
