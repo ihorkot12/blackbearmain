@@ -337,7 +337,9 @@ export function registerShopRoutes({ app, pool, requireAuth, requireAdmin, sendT
       }
     }
     res.setHeader('Cache-Control', 'no-store');
-    res.json({ order: orderView(order) });
+    // Публічне посилання на замовлення: без імені, телефону й адреси покупця.
+    const { customer_name: _n, phone: _p, np_city: _c, np_branch: _b, comment: _m, ...publicOrder } = orderView(order);
+    res.json({ order: publicOrder });
   }));
 
   // ── Адмінка ──────────────────────────────────────────────────────
