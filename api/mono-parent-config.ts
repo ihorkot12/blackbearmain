@@ -2,6 +2,7 @@ import crypto from 'crypto';
 import fetch from 'node-fetch';
 import pkg from 'pg';
 import { parseFeePercent } from './_shared/card-fee.js';
+import { sendPushToParticipant } from './_shared/web-push.js';
 import { DISCOUNT_REASON_LABELS, discountedMonthly, parentDiscount, parseDiscountPercent } from './_shared/parent-pricing.js';
 import { buildParentCardHtml, widgetFits, widgetsEnabled, type ParentCardKid } from './_shared/tg-widgets.js';
 
@@ -699,7 +700,7 @@ async function createNotificationAndDeliver(params: {
     [params.participantId, params.type, params.message, params.referenceType || null, params.referenceId || null]
   );
 
-  return deliverNotificationNow({
+  const delivered = await deliverNotificationNow({
     notificationId: Number(notification.rows[0].id),
     participantId: params.participantId,
     participantName: participant.rows[0]?.name,
@@ -707,6 +708,16 @@ async function createNotificationAndDeliver(params: {
     message: params.message,
     tab: params.tab || 'notifications',
   });
+
+  // Пуш на телефон батьків (додаток або сайт на екрані «Додому»), окремо від Telegram
+  await sendPushToParticipant(pool, params.participantId, {
+    title: params.label || 'Black Bear Dojo',
+    body: params.message,
+    url: `/parent?tab=${encodeURIComponent(params.tab || 'notifications')}`,
+    tag: `n${notification.rows[0].id}`,
+  }).catch((error) => console.error('Push delivery failed:', error));
+
+  return delivered;
 }
 
 async function getParentSenderLabel(user: AuthenticatedUser, participantId: number) {

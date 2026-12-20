@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { homePath } from './lib/appMode';
 import AdminShop from './shop/AdminShop';
+import { PushPrompt } from './components/PushPrompt';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { 
   ShoppingBag,
@@ -1479,6 +1480,7 @@ export const AdminPage = () => {
               transition={{ duration: 0.26, ease: [0.22, 1, 0.36, 1] }}
               className="bb-motion-page"
             >
+              {activeTab === 'dashboard' && <PushPrompt tokenKey="admin_token" />}
               {activeTab === 'dashboard' && <Dashboard onQuickAction={handleQuickAction} role={role} coachId={coachId} />}
               {activeTab === 'shingi' && role === 'admin' && <AdminShinGi />}
               {activeTab === 'shop' && role === 'admin' && <AdminShop />}

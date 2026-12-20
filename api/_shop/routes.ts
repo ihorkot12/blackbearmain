@@ -5,6 +5,7 @@ import crypto from 'crypto';
 import fetch from 'node-fetch';
 import rateLimit from 'express-rate-limit';
 import { grossUp, parseFeePercent } from '../_shared/card-fee.js';
+import { sendPushToRole } from '../_shared/web-push.js';
 
 type Deps = {
   app: any;
@@ -276,6 +277,13 @@ export function registerShopRoutes({ app, pool, requireAuth, requireAdmin, sendT
       `${esc(name)}, ${esc(phone)}\n` +
       (delivery === 'nova_poshta' ? `Нова пошта: ${esc(npCity)}, ${esc(npBranch)}` : 'Самовивіз у клубі') +
       (comment ? `\nКоментар: ${esc(comment)}` : '');
+
+    await sendPushToRole(pool, 'admin', {
+      title: `Замовлення мерчу №${order.id}`,
+      body: `${order.product_title}${order.size ? `, ${order.size}` : ''} × ${order.qty}, ${order.total_uah} грн`,
+      url: '/admin',
+      tag: `shop${order.id}`,
+    }).catch(() => {});
 
     if (!monoToken) {
       await sendTelegramMessage(summary).catch(() => {});

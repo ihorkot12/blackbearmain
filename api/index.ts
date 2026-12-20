@@ -22,6 +22,7 @@ import {
 } from './_homeworkLibrary.js';
 import shingiHandler from './_shingi/handler.js';
 import { registerShopRoutes } from './_shop/routes.js';
+import { getVapidKeys, savePushSubscription, deletePushSubscription } from './_shared/web-push.js';
 import {
   attendanceChatData,
   attendanceState,
@@ -4958,6 +4959,47 @@ async function startServer() {
     } catch (e) {
       res.status(500).json({ error: "Failed to delete admin user" });
     }
+  });
+
+  // Пуш-сповіщення: ключ для браузера, підписка і відписка
+  app.get('/api/push/public-key', async (_req, res) => {
+    const keys = await getVapidKeys(pool);
+    if (!keys) return res.status(503).json({ error: 'Сповіщення тимчасово недоступні' });
+    res.json({ publicKey: keys.publicKey });
+  });
+
+  app.post('/api/push/subscribe', requireAuth, async (req, res) => {
+    const user = (req as any).user || {};
+    const sub = req.body?.subscription || {};
+    const endpoint = typeof sub.endpoint === 'string' ? sub.endpoint : '';
+    const p256dh = typeof sub.keys?.p256dh === 'string' ? sub.keys.p256dh : '';
+    const auth = typeof sub.keys?.auth === 'string' ? sub.keys.auth : '';
+    if (!/^https:\/\//.test(endpoint) || endpoint.length > 1000 || !p256dh || !auth) {
+      return res.status(400).json({ error: 'Невірна підписка' });
+    }
+    const isParent = user.role === 'parent';
+    try {
+      await savePushSubscription(
+        pool,
+        { endpoint, p256dh, auth },
+        {
+          role: isParent ? 'parent' : String(user.role || 'admin'),
+          participantId: isParent ? Number(user.id) : null,
+          adminUserId: isParent ? null : (Number.isInteger(Number(user.id)) ? Number(user.id) : null),
+        },
+        String(req.headers['user-agent'] || '')
+      );
+      res.json({ success: true });
+    } catch (error) {
+      console.error('Push subscribe failed:', error);
+      res.status(500).json({ error: 'Не вдалося увімкнути сповіщення' });
+    }
+  });
+
+  app.post('/api/push/unsubscribe', requireAuth, async (req, res) => {
+    const endpoint = typeof req.body?.endpoint === 'string' ? req.body.endpoint : '';
+    if (endpoint) await deletePushSubscription(pool, endpoint).catch(() => {});
+    res.json({ success: true });
   });
 
   // Магазин мерчу (сайт і додаток)
