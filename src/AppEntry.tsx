@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Portal } from './Portal';
+import { AppHome } from './AppHome';
 import { markAppMode } from './lib/appMode';
 
 // Стартовий екран додатка для всіх ролей.
@@ -23,7 +23,7 @@ export const AppEntry = () => {
   }, [navigate]);
 
   if (!ready) return <div className="min-h-screen bg-black" />;
-  return <Portal appMode />;
+  return <AppHome />;
 };
 
 export default AppEntry;
