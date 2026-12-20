@@ -23,6 +23,8 @@ const ShinGiCabinet = lazy(() => import('./shingi/Cabinet'));
 const ShinGiOffer = lazy(() => import('./shingi/Offer'));
 const AppEntry = lazy(() => import('./AppEntry'));
 const AccountDelete = lazy(() => import('./AccountDelete'));
+const ShopPage = lazy(() => import('./shop/ShopPage'));
+const ShopOrderPage = lazy(() => import('./shop/ShopPage').then((m) => ({ default: m.ShopOrderPage })));
 
 import { MainLanding } from './MainLanding';
 
@@ -160,6 +162,8 @@ export default function App() {
           <Route path="/" element={<MainLanding initialContent={content} />} />
           <Route path="/app" element={<AppEntry />} />
           <Route path="/account/delete" element={<AccountDelete />} />
+          <Route path="/shop" element={<ShopPage />} />
+          <Route path="/shop/order/:reference" element={<ShopOrderPage />} />
           <Route path="/login" element={<Portal />} />
           <Route path="/portal" element={<Portal />} />
           <Route path="/auth" element={<LoginPage />} />

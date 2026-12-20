@@ -1,7 +1,9 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { homePath } from './lib/appMode';
+import AdminShop from './shop/AdminShop';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { 
+  ShoppingBag,
   User,
   Settings, Users, MessageSquare, LogOut, Save, Image as ImageIcon, 
   Plus, Trash2, MapPin, Clock, UserCheck, RefreshCw, 
@@ -1156,6 +1158,7 @@ export const AdminPage = () => {
         { id: 'leads', label: 'Заявки', icon: MessageSquare, roles: ['admin'] },
         { id: 'crm', label: 'CRM & Фінанси', icon: BarChart3, roles: ['admin', 'coach'] },
         { id: 'shingi', label: 'SHIN GI', icon: Trophy, roles: ['admin'] },
+        { id: 'shop', label: 'Магазин', icon: ShoppingBag, roles: ['admin'] },
         { id: 'content', label: 'Конструктор', icon: Settings, roles: ['admin'] },
         { id: 'coaches', label: 'Тренери', icon: Users, roles: ['admin'] },
         { id: 'locations', label: 'Локації', icon: MapPin, roles: ['admin', 'coach'] },
@@ -1471,6 +1474,7 @@ export const AdminPage = () => {
             >
               {activeTab === 'dashboard' && <Dashboard onQuickAction={handleQuickAction} role={role} coachId={coachId} />}
               {activeTab === 'shingi' && role === 'admin' && <AdminShinGi />}
+              {activeTab === 'shop' && role === 'admin' && <AdminShop />}
               {activeTab === 'content' && <ContentEditor initialAction={initialAction} onActionComplete={() => setInitialAction(null)} />}
               {activeTab === 'audit_logs' && <AuditLogsViewer />}
       {activeTab === 'leads' && <LeadsViewer />}

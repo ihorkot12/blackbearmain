@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { 
+  ShoppingBag,
   User, 
   Calendar, 
   Award, 
@@ -33,6 +34,7 @@ import { normalizeBeltName } from './belts';
 import KarateManual from './KarateManual';
 import { HomeworkParentDiary } from './HomeworkModules';
 import { homePath } from './lib/appMode';
+import { ParentTabBar } from './components/ParentTabBar';
 
 const clampProgress = (value: unknown) => {
   const numericValue = typeof value === 'number' ? value : Number(value);
@@ -871,10 +873,12 @@ const ParentPanel = () => {
                 { id: 'payments', label: 'Оплата', icon: CreditCard },
                 { id: 'notifications', label: 'Сповіщення', icon: AlertCircle },
                 { id: 'messages', label: 'Повідомлення', icon: MessageSquare },
+                { id: 'shop', label: 'Магазин', icon: ShoppingBag },
               ].map(item => (
                 <button
                   key={item.id}
                   onClick={() => {
+                    if (item.id === 'shop') { window.location.href = '/shop'; return; }
                     setActiveTab(item.id);
                     setIsMobileMenuOpen(false);
                   }}
@@ -979,11 +983,12 @@ const ParentPanel = () => {
             { id: 'payments', label: 'Оплата', icon: CreditCard },
             { id: 'notifications', label: 'Сповіщення', icon: AlertCircle },
             { id: 'messages', label: 'Повідомлення', icon: MessageSquare },
+            { id: 'shop', label: 'Магазин', icon: ShoppingBag },
           ].map(item => (
             <button
               key={item.id}
               id={`parent-nav-${item.id}`}
-              onClick={() => setActiveTab(item.id)}
+              onClick={() => (item.id === 'shop' ? (window.location.href = '/shop') : setActiveTab(item.id))}
               className={`w-full flex items-center gap-4 px-5 py-3.5 rounded-2xl font-bold transition-all focus:outline-none focus-visible:ring-2 focus-visible:ring-red-500/50 ${
                 activeTab === item.id 
                 ? 'bg-red-600 text-white shadow-[0_10px_20px_rgba(220,38,38,0.2)]' 
@@ -1024,7 +1029,7 @@ const ParentPanel = () => {
       </div>
 
       {/* Main Content */}
-      <main className="bb-motion-surface lg:pl-80 min-h-screen pt-20 lg:pt-0">
+      <main className="bb-motion-surface lg:pl-80 min-h-screen pt-20 lg:pt-0 pb-28 lg:pb-0">
         {/* Desktop Header */}
         <div className="hidden lg:flex fixed top-0 left-80 right-0 h-20 bg-black/50 backdrop-blur-md border-b border-white/5 z-40 items-center justify-between px-12">
           <div className="flex items-center gap-4">
@@ -2044,6 +2049,7 @@ const ParentPanel = () => {
           </motion.div>
         </AnimatePresence>
       </main>
+      <ParentTabBar active={activeTab} onSelect={(id) => { setActiveTab(id); window.scrollTo({ top: 0 }); }} onMenu={() => setIsMobileMenuOpen(true)} />
     </div>
   );
 };
