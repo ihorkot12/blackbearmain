@@ -1360,6 +1360,13 @@ export const AdminPage = () => {
               <LogOut size={18} />
               <span className="font-black uppercase tracking-widest text-[9px] lg:text-[10px]">Вийти</span>
             </button>
+            <a
+              id="admin-delete-account-link"
+              href="/account/delete"
+              className="block px-5 pt-1 text-[11px] font-semibold text-zinc-600 hover:text-red-500 transition-colors"
+            >
+              Видалити акаунт
+            </a>
           </div>
         </div>
       </div>
