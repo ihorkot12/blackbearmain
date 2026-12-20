@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { homePath } from './lib/appMode';
 import { motion } from 'motion/react';
 import {
   Award,
@@ -252,6 +253,26 @@ export const RegisterMember = () => {
         password: accountInfo.password,
         telegramConnectUrl: data.telegramConnectUrl
       };
+
+      // Одразу входимо в кабінет батьків, щоб після реєстрації (на сайті чи в додатку) не вводити пароль ще раз.
+      try {
+        const loginRes = await fetch('/api/login', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ login: String(result.login).trim(), password: String(result.password).trim() })
+        });
+        if (loginRes.ok) {
+          const auth = await loginRes.json();
+          if (auth.role === 'parent' && auth.token) {
+            localStorage.removeItem('admin_token');
+            localStorage.removeItem('admin_role');
+            localStorage.setItem('parent_token', auth.token);
+            localStorage.setItem('parent_name', auth.name || '');
+          }
+        }
+      } catch {
+        /* якщо не вийшло — вхід вручну на /auth?role=parent */
+      }
       setRegistrationResult(result);
       setIsSubmitted(true);
       window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -343,7 +364,7 @@ export const RegisterMember = () => {
             <Button variant="secondary" onClick={resetForm} showIcon={false}>
               Нова реєстрація
             </Button>
-            <Button variant="secondary" onClick={() => window.location.href = '/'} showIcon={false}>
+            <Button variant="secondary" onClick={() => window.location.href = homePath()} showIcon={false}>
               На головну
             </Button>
           </div>
