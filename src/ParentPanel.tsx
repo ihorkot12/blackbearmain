@@ -1257,28 +1257,29 @@ const ParentPanel = () => {
           {activeTab === 'overview' && <PushPrompt tokenKey="parent_token" />}
           {activeTab === 'overview' && (
             <div className="space-y-10">
-              <header className="grid gap-6 lg:grid-cols-[1fr_auto] lg:items-end">
+              <header className="space-y-5">
                 <div>
-                  <p className="mb-3 text-[10px] font-black uppercase tracking-[0.28em] text-red-600">Дашборд</p>
-                  <h1 className="text-4xl font-black uppercase tracking-tighter sm:text-5xl">
-                    {dashboardTitle.split(',')[0]}, <span className="text-red-600">{dashboardTitle.split(',')[1]?.trim()}</span>
+                  <h1 className="text-[32px] font-black leading-[1.05] tracking-[-0.03em] sm:text-5xl">
+                    {isAdultMember ? 'Ваші тренування' : participant?.name || 'Кабінет учня'}
                   </h1>
-                  <p className="mt-4 max-w-2xl text-sm font-medium leading-relaxed text-zinc-500">{dashboardSubtitle}</p>
+                  <p className="mt-2 text-[15px] text-zinc-400">
+                    {participant?.belt ? `${normalizeBeltName(participant.belt)} пояс` : dashboardSubtitle}
+                  </p>
                 </div>
                 <button
                   type="button"
                   onClick={() => switchParentTab('schedule')}
-                  className="group flex min-h-20 items-center gap-4 rounded-[1.5rem] border border-white/5 bg-zinc-900/50 px-5 py-4 text-left transition-all hover:border-red-600/30 hover:bg-zinc-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-red-500/50"
+                  className="group flex w-full items-center gap-4 rounded-3xl bg-white px-5 py-5 text-left text-black transition-transform active:scale-[0.99] focus:outline-none focus-visible:ring-2 focus-visible:ring-red-500"
                 >
-                  <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-red-600/10 text-red-500 transition-transform group-hover:scale-105">
+                  <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-black text-white">
                     <Clock size={22} />
                   </div>
                   <div className="min-w-0">
-                    <div className="text-[9px] font-black uppercase tracking-[0.2em] text-zinc-500">Наступне заняття</div>
-                    <div className="mt-1 max-w-64 truncate text-sm font-black text-white">{nextTrainingText}</div>
-                    {nextTrainingMeta && <div className="mt-1 max-w-64 truncate text-[10px] font-bold uppercase tracking-widest text-zinc-600">{nextTrainingMeta}</div>}
+                    <div className="text-[13px] font-semibold text-zinc-500">Наступне тренування</div>
+                    <div className="mt-0.5 line-clamp-2 text-lg font-black leading-snug">{nextTrainingText}</div>
+                    {nextTrainingMeta && <div className="truncate text-[13px] text-zinc-600">{nextTrainingMeta}</div>}
                   </div>
-                  <ChevronRight className="ml-auto text-zinc-700 transition-colors group-hover:text-red-500" size={18} />
+                  <ChevronRight className="ml-auto shrink-0 text-zinc-400" size={20} />
                 </button>
               </header>
 
@@ -1323,13 +1324,12 @@ const ParentPanel = () => {
                     onClick={() => switchParentTab('manual')}
                     whileHover={{ y: -3 }}
                     whileTap={{ scale: 0.99 }}
-                    className="group relative overflow-hidden rounded-[2rem] border border-white/5 bg-zinc-900/50 p-6 text-left transition-colors hover:border-amber-400/25 hover:bg-zinc-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-400/50"
+                    className="group relative overflow-hidden rounded-[2rem] border border-white/5 bg-zinc-900/50 p-6 text-left transition-colors hover:border-white/15 hover:bg-zinc-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-red-500/50"
                   >
-                    <BookOpen className="mb-8 text-amber-400 transition-transform group-hover:scale-110" size={34} />
-                    <div className="text-[10px] font-black uppercase tracking-[0.24em] text-amber-400">Методичка</div>
-                    <h3 className="mt-2 text-2xl font-black uppercase tracking-tight text-white">Техніка і пояси</h3>
+                    <BookOpen className="mb-6 text-white" size={26} strokeWidth={1.8} />
+                    <h3 className="text-xl font-black text-white">Методичка: техніка і пояси</h3>
                     <p className="mt-3 text-sm leading-relaxed text-zinc-500">{manualCardText}</p>
-                    <ChevronRight className="absolute right-6 top-6 text-zinc-700 transition-colors group-hover:text-amber-400" size={20} />
+                    <ChevronRight className="absolute right-6 top-6 text-zinc-700 transition-colors group-hover:text-white" size={20} />
                   </motion.button>
 
                   <motion.button
@@ -1337,27 +1337,26 @@ const ParentPanel = () => {
                     onClick={openImportantNotification}
                     whileHover={{ y: -3 }}
                     whileTap={{ scale: 0.99 }}
-                    className="group relative overflow-hidden rounded-[2rem] border border-white/5 bg-zinc-900/50 p-6 text-left transition-colors hover:border-blue-400/25 hover:bg-zinc-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-400/50"
+                    className="group relative overflow-hidden rounded-[2rem] border border-white/5 bg-zinc-900/50 p-6 text-left transition-colors hover:border-white/15 hover:bg-zinc-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-red-500/50"
                   >
-                    <Bell className="mb-8 text-blue-400 transition-transform group-hover:scale-110" size={34} />
-                    <div className="text-[10px] font-black uppercase tracking-[0.24em] text-blue-400">Важливе</div>
-                    <h3 className="mt-2 text-2xl font-black uppercase tracking-tight text-white">
-                      {unreadNotificationsCount > 0 ? `${unreadNotificationsCount} нових` : 'Сповіщення'}
+                    <Bell className={`mb-6 ${unreadNotificationsCount > 0 ? 'text-[#ff4d63]' : 'text-white'}`} size={26} strokeWidth={1.8} />
+                    <h3 className="text-xl font-black text-white">
+                      {unreadNotificationsCount > 0 ? `Сповіщення: ${unreadNotificationsCount} нових` : 'Сповіщення'}
                     </h3>
                     <p className="mt-3 line-clamp-2 text-sm leading-relaxed text-zinc-500">
                       {firstImportantNotification?.message || 'Нові повідомлення тренера, оплати і домашки будуть тут.'}
                     </p>
-                    <ChevronRight className="absolute right-6 top-6 text-zinc-700 transition-colors group-hover:text-blue-400" size={20} />
+                    <ChevronRight className="absolute right-6 top-6 text-zinc-700 transition-colors group-hover:text-white" size={20} />
                   </motion.button>
                 </div>
               </section>
 
-              <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+              <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
                 {[
-                  { label: 'Відвідуваність', value: attendance.length, hint: 'занять всього', icon: Activity, tab: 'attendance', tone: 'text-green-500' },
-                  { label: 'Досягнення', value: totalAchievements, hint: 'відзнаки, семінари та події', icon: Award, tab: 'progress', tone: 'text-amber-400' },
-                  { label: 'Оплата', value: isAttendanceFrozen ? 'Канікули' : participant?.payment_status === 'paid' ? 'ОК' : 'Борг', hint: isAttendanceFrozen ? formatAttendanceFreezeLabel(participant) : participant?.payment_status === 'paid' ? 'все оплачено' : 'потрібна увага', icon: CreditCard, tab: 'payments', tone: isAttendanceFrozen ? 'text-amber-300' : participant?.payment_status === 'paid' ? 'text-green-500' : 'text-red-500' },
-                  { label: 'Telegram', value: participant?.telegram_chat_id ? 'ОК' : isConnectingTelegram ? 'Відкриваю' : 'Підключити', hint: participant?.telegram_chat_id ? 'сповіщення активні' : lastTelegramConnectUrl ? 'натисніть ще раз, якщо Telegram не відкрився' : 'для важливих повідомлень', icon: MessageSquare, action: handleConnectTelegram, tone: participant?.telegram_chat_id ? 'text-blue-400' : 'text-zinc-300' },
+                  { label: 'Відвідуваність', value: attendance.length, hint: 'занять всього', icon: Activity, tab: 'attendance', tone: 'text-white' },
+                  { label: 'Досягнення', value: totalAchievements, hint: 'відзнаки, семінари та події', icon: Award, tab: 'progress', tone: 'text-white' },
+                  { label: 'Оплата', value: isAttendanceFrozen ? 'Канікули' : participant?.payment_status === 'paid' ? 'ОК' : 'Борг', hint: isAttendanceFrozen ? formatAttendanceFreezeLabel(participant) : participant?.payment_status === 'paid' ? 'все оплачено' : 'потрібна увага', icon: CreditCard, tab: 'payments', tone: isAttendanceFrozen ? 'text-zinc-300' : participant?.payment_status === 'paid' ? 'text-white' : 'text-[#ff4d63]' },
+                  { label: 'Telegram', value: participant?.telegram_chat_id ? 'ОК' : isConnectingTelegram ? 'Відкриваю' : 'Підключити', hint: participant?.telegram_chat_id ? 'сповіщення активні' : lastTelegramConnectUrl ? 'натисніть ще раз, якщо Telegram не відкрився' : 'для важливих повідомлень', icon: MessageSquare, action: handleConnectTelegram, tone: participant?.telegram_chat_id ? 'text-white' : 'text-zinc-400' },
                 ].map((card, index) => (
                   <motion.button
                     type="button"
@@ -1366,12 +1365,12 @@ const ParentPanel = () => {
                     initial={{ opacity: 0, y: 12 }}
                     animate={{ opacity: 1, y: 0 }}
                     transition={{ delay: index * 0.04 }}
-                    className="group relative overflow-hidden rounded-[1.75rem] border border-white/5 bg-zinc-900/45 p-5 text-left transition-all hover:-translate-y-0.5 hover:border-white/10 hover:bg-zinc-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-red-500/40"
+                    className="group relative overflow-hidden rounded-3xl border border-white/5 bg-zinc-900/45 p-4 text-left transition-colors hover:border-white/10 hover:bg-zinc-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-red-500/40"
                   >
-                    <card.icon className={`mb-6 ${card.tone}`} size={26} />
-                    <div className="text-[10px] font-black uppercase tracking-[0.2em] text-zinc-500">{card.label}</div>
-                    <div className="mt-2 text-3xl font-black text-white">{card.value}</div>
-                    <div className="mt-2 text-xs font-medium text-zinc-500">{card.hint}</div>
+                    <card.icon className={`mb-5 ${card.tone}`} size={22} strokeWidth={1.8} />
+                    <div className="text-[13px] font-semibold text-zinc-400">{card.label}</div>
+                    <div className={`mt-1 text-[28px] font-black leading-tight ${card.tone === 'text-[#ff4d63]' ? 'text-[#ff4d63]' : 'text-white'}`}>{card.value}</div>
+                    <div className="mt-1 text-xs leading-snug text-zinc-500">{card.hint}</div>
                     <ChevronRight className="absolute right-5 top-5 text-zinc-800 transition-colors group-hover:text-red-500" size={18} />
                   </motion.button>
                 ))}
