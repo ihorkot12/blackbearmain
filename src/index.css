@@ -195,3 +195,41 @@
     }
   }
 }
+
+/* Кабінети (батьки й адмінка): спокійна типографіка.
+   Текст КАПСОМ з розрідженням і червоне «одне слово» в заголовку — найчастіші ознаки шаблонного інтерфейсу.
+   Тут вони стають звичайним регістром; логотип (BLACK BEAR написано великими в самому тексті) не змінюється. */
+.bb-calm,
+.bb-calm * {
+  text-transform: none !important;
+}
+.bb-calm *:not(.bb-keep-caps):not(h1):not(h2):not(h3) {
+  letter-spacing: normal !important;
+}
+.bb-calm .bb-keep-caps,
+.bb-calm .bb-keep-caps * {
+  text-transform: uppercase !important;
+}
+.bb-calm .uppercase[class*="text-[8px]"],
+.bb-calm .uppercase[class*="text-[9px]"],
+.bb-calm .uppercase[class*="text-[10px]"],
+.bb-calm .uppercase[class*="text-[11px]"] {
+  font-size: 12.5px;
+  font-weight: 600;
+  line-height: 1.35;
+}
+.bb-calm h1,
+.bb-calm h2,
+.bb-calm h3 {
+  letter-spacing: -0.02em !important;
+}
+.bb-calm h1 span[class*="text-red"],
+.bb-calm h2 span[class*="text-red"] {
+  color: inherit;
+}
+@media (max-width: 1023px) {
+  /* кнопка «Баг» над нижньою панеллю тренера */
+  .bb-calm .bb-safe-floating-action {
+    bottom: calc(80px + env(safe-area-inset-bottom)) !important;
+  }
+}

@@ -1,7 +1,8 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
-import { homePath } from './lib/appMode';
+import { homePath, isAppMode } from './lib/appMode';
 import AdminShop from './shop/AdminShop';
 import { PushPrompt } from './components/PushPrompt';
+import { AdminTabBar } from './components/AdminTabBar';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { 
   ShoppingBag,
@@ -271,12 +272,12 @@ export const LoginPage = () => {
   const isParent = targetRole === 'parent';
 
   return (
-    <div className="min-h-screen bg-black flex items-center justify-center p-6">
+    <div className="bb-calm min-h-screen bg-black flex items-center justify-center p-6">
       <div className="max-w-md w-full bg-zinc-900 p-8 rounded-[2.5rem] border border-white/10 relative overflow-hidden">
         <div className="absolute top-0 right-0 w-32 h-32 bg-red-600/5 blur-3xl -mr-16 -mt-16" />
         
         <div className="flex flex-col items-center mb-8">
-          <div className={`w-16 h-16 ${isParent ? 'bg-blue-600' : 'bg-red-600'} rounded-2xl flex items-center justify-center mb-4 shadow-lg`}>
+          <div className={`w-16 h-16 bg-[#C8102E] rounded-2xl flex items-center justify-center mb-4 shadow-lg`}>
             {isParent ? <Users size={32} className="text-white" /> : <Shield size={32} className="text-white" />}
           </div>
           <h2 className="text-2xl font-black uppercase tracking-tight text-white text-center">
@@ -325,7 +326,7 @@ export const LoginPage = () => {
             <button 
               type="submit" 
               disabled={isLoading}
-              className={`w-full ${isParent ? 'bg-blue-600 hover:bg-blue-700' : 'bg-red-600 hover:bg-red-700'} text-white font-black uppercase tracking-widest text-xs py-5 rounded-2xl transition-all shadow-lg active:scale-[0.98] disabled:opacity-50`}
+              className={`w-full bg-[#C8102E] hover:bg-[#a50d26] text-white font-bold text-[15px] py-4 rounded-2xl transition-all shadow-lg active:scale-[0.98] disabled:opacity-50`}
             >
               {isLoading ? 'Вхід...' : 'Увійти'}
             </button>
@@ -344,13 +345,13 @@ export const LoginPage = () => {
 
         <div className="mt-8 pt-6 border-t border-white/5 flex gap-4">
           <button 
-            onClick={() => navigate('/login')}
+            onClick={() => navigate(isAppMode() ? '/app' : '/login')}
             className="flex-1 text-zinc-600 hover:text-white text-[9px] font-black uppercase tracking-[0.2em] transition-colors flex items-center justify-center gap-2"
           >
             ← Змінити роль
           </button>
           <button 
-            onClick={() => navigate('/')}
+            onClick={() => navigate(homePath())}
             className="flex-1 text-zinc-600 hover:text-white text-[9px] font-black uppercase tracking-[0.2em] transition-colors flex items-center justify-center gap-2"
           >
             На головну
@@ -1181,7 +1182,7 @@ export const AdminPage = () => {
   );
 
   return (
-    <div className="bb-admin-shell bb-motion-surface min-h-screen bg-[#050505] text-zinc-100 flex flex-col lg:flex-row font-sans selection:bg-red-600/30">
+    <div className="bb-admin-shell bb-calm bb-motion-surface min-h-screen bg-[#050505] text-zinc-100 flex flex-col lg:flex-row font-sans selection:bg-red-600/30">
       <Toaster position="top-right" theme="dark" richColors />
 
       <button
@@ -1262,7 +1263,7 @@ export const AdminPage = () => {
           <div className="w-10 h-10 bg-red-600 flex items-center justify-center rotate-3 shadow-[0_0_20px_rgba(220,38,38,0.3)] rounded-lg">
             <Shield size={20} className="text-white" />
           </div>
-          <span className="font-black tracking-tighter text-lg uppercase leading-none">Admin</span>
+          <span className="bb-keep-caps font-black tracking-tighter text-lg uppercase leading-none">Admin</span>
         </div>
         <button 
           onClick={() => setIsMobileMenuOpen(!isMobileMenuOpen)}
@@ -1298,7 +1299,7 @@ export const AdminPage = () => {
                 <Shield size={24} className="text-white" />
               </div>
               <div>
-                <h1 className="text-xl lg:text-2xl font-black uppercase tracking-tighter leading-none">Admin</h1>
+                <h1 className="bb-keep-caps text-xl lg:text-2xl font-black uppercase tracking-tighter leading-none">Admin</h1>
                 <p className="text-[9px] lg:text-[10px] font-bold uppercase tracking-widest text-zinc-500">Control Panel</p>
               </div>
             </div>
@@ -1470,7 +1471,7 @@ export const AdminPage = () => {
           </div>
         </header>
 
-        <main ref={mainContentRef} className="flex-1 p-6 lg:p-12 max-w-7xl mx-auto w-full overflow-y-auto custom-scrollbar">
+        <main ref={mainContentRef} className="flex-1 p-6 pb-28 lg:p-12 max-w-7xl mx-auto w-full overflow-y-auto custom-scrollbar">
           <AnimatePresence mode="wait">
             <motion.div
               key={activeTab}
@@ -1507,6 +1508,7 @@ export const AdminPage = () => {
             </motion.div>
           </AnimatePresence>
         </main>
+        <AdminTabBar active={activeTab} onSelect={(tab) => handleQuickAction(tab)} onMenu={() => setIsMobileMenuOpen(true)} />
       </div>
     </div>
   );

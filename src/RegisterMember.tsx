@@ -374,7 +374,7 @@ export const RegisterMember = () => {
   }
 
   return (
-    <div className="min-h-screen bg-black text-white font-sans selection:bg-red-600 selection:text-white">
+    <div className="bb-calm min-h-screen bg-black text-white font-sans selection:bg-red-600 selection:text-white">
       <SEO
         title="Реєстрація члена клубу"
         description="Реєстрація дитини або дорослого учасника Black Bear Dojo з особистим кабінетом."
