@@ -20,6 +20,7 @@ import {
   LineChart, Line, AreaChart, Area, PieChart, Cell, Pie
 } from 'recharts';
 import { motion, AnimatePresence } from 'motion/react';
+import { ClubEmblem } from './components/ClubEmblem';
 import { toast, Toaster } from 'sonner';
 import { BELT_OPTIONS, getBeltColorClass, hasSilverStripe, normalizeBeltName } from './belts';
 import KarateManual from './KarateManual';
@@ -277,9 +278,7 @@ export const LoginPage = () => {
         <div className="absolute top-0 right-0 w-32 h-32 bg-red-600/5 blur-3xl -mr-16 -mt-16" />
         
         <div className="flex flex-col items-center mb-8">
-          <div className={`w-16 h-16 bg-[#C8102E] rounded-2xl flex items-center justify-center mb-4 shadow-lg`}>
-            {isParent ? <Users size={32} className="text-white" /> : <Shield size={32} className="text-white" />}
-          </div>
+          <ClubEmblem size={84} className="mb-5" />
           <h2 className="text-2xl font-black uppercase tracking-tight text-white text-center">
             {isParent ? 'Кабінет батьків' : 'Адмін / Тренер'}
           </h2>
@@ -1260,10 +1259,8 @@ export const AdminPage = () => {
       {/* Mobile Header */}
       <div className="lg:hidden h-20 bg-zinc-950 border-b border-white/5 flex items-center justify-between px-6 sticky top-0 z-50 backdrop-blur-xl bg-black/80">
         <div className="flex items-center gap-3">
-          <div className="w-10 h-10 bg-red-600 flex items-center justify-center rotate-3 shadow-[0_0_20px_rgba(220,38,38,0.3)] rounded-lg">
-            <Shield size={20} className="text-white" />
-          </div>
-          <span className="bb-keep-caps font-black tracking-tighter text-lg uppercase leading-none">Admin</span>
+          <ClubEmblem size={40} />
+          <span className="bb-keep-caps text-sm font-black uppercase tracking-tighter">Black Bear <span className="text-zinc-500">Dojo</span></span>
         </div>
         <button 
           onClick={() => setIsMobileMenuOpen(!isMobileMenuOpen)}
@@ -1295,12 +1292,10 @@ export const AdminPage = () => {
         <div className="h-full min-h-0 flex flex-col p-6 lg:p-8">
           <div className="flex items-center justify-between mb-10 lg:mb-12">
             <div className="flex items-center gap-3">
-              <div className="w-10 h-10 lg:w-12 lg:h-12 bg-red-600 rounded-xl flex items-center justify-center shadow-[0_10px_30px_rgba(220,38,38,0.3)]">
-                <Shield size={24} className="text-white" />
-              </div>
+              <ClubEmblem size={48} />
               <div>
-                <h1 className="bb-keep-caps text-xl lg:text-2xl font-black uppercase tracking-tighter leading-none">Admin</h1>
-                <p className="text-[9px] lg:text-[10px] font-bold uppercase tracking-widest text-zinc-500">Control Panel</p>
+                <h1 className="bb-keep-caps text-lg lg:text-xl font-black uppercase tracking-tighter leading-none">Black Bear <span className="text-zinc-500">Dojo</span></h1>
+                <p className="text-[9px] lg:text-[10px] font-bold uppercase tracking-widest text-zinc-500 mt-1">Кабінет тренера</p>
               </div>
             </div>
             <button 
@@ -1475,10 +1470,10 @@ export const AdminPage = () => {
           <AnimatePresence mode="wait">
             <motion.div
               key={activeTab}
-              initial={{ opacity: 0, y: 10 }}
+              initial={{ opacity: 0, y: 6 }}
               animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -10 }}
-              transition={{ duration: 0.26, ease: [0.22, 1, 0.36, 1] }}
+              exit={{ opacity: 0, transition: { duration: 0.08 } }}
+              transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
               className="bb-motion-page"
             >
               {activeTab === 'dashboard' && <PushPrompt tokenKey="admin_token" />}

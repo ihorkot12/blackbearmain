@@ -233,3 +233,9 @@
     bottom: calc(80px + env(safe-area-inset-bottom)) !important;
   }
 }
+
+/* Чіткість: одна коротка зміна вкладки без каскаду, без розмитих червоних ореолів, видимі тонкі лінії, чіткий фокус. */
+.bb-calm .bb-motion-page > * { animation: none !important; }
+.bb-calm [class*="rgba(220,38,38"], .bb-calm [class*="rgba(200,16,46"], .bb-calm [class*="shadow-red"] { box-shadow: none !important; }
+.bb-calm .border-white\/5 { border-color: rgba(255,255,255,0.09) !important; }
+.bb-calm :focus-visible { outline: 2px solid #C8102E !important; outline-offset: 2px; }
