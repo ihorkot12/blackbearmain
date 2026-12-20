@@ -32,6 +32,7 @@ import { toast, Toaster } from 'sonner';
 import { normalizeBeltName } from './belts';
 import KarateManual from './KarateManual';
 import { HomeworkParentDiary } from './HomeworkModules';
+import { homePath } from './lib/appMode';
 
 const clampProgress = (value: unknown) => {
   const numericValue = typeof value === 'number' ? value : Number(value);
@@ -467,7 +468,7 @@ const ParentPanel = () => {
     localStorage.removeItem('parent_token');
     localStorage.removeItem('parent_name');
     await parentFetch('/api/auth/logout', { method: 'POST' });
-    window.location.href = '/';
+    window.location.href = homePath();
   };
 
   const handleConnectTelegram = async () => {
@@ -1012,6 +1013,13 @@ const ParentPanel = () => {
             <LogOut size={20} />
             Вийти
           </button>
+          <a
+            id="parent-delete-account-link"
+            href="/account/delete"
+            className="block px-5 pt-1 text-[11px] font-semibold text-zinc-600 hover:text-red-500 transition-colors"
+          >
+            Видалити акаунт
+          </a>
         </div>
       </div>
 
