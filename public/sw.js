@@ -1,6 +1,6 @@
 /* Service worker Black Bear Dojo: офлайн-екран для кабінетів і кеш статичних файлів.
    API не кешується: дані дітей і оплат не лишаються на пристрої. */
-const VERSION = 'bbd-v1';
+const VERSION = 'bbd-v2';
 const PRECACHE = ['/offline.html', '/bbd-logo-anim.svg', '/icon-192.png', '/manifest.webmanifest'];
 
 self.addEventListener('install', (event) => {
@@ -39,4 +39,40 @@ self.addEventListener('fetch', (event) => {
       }))
     );
   }
+});
+
+// Пуш-сповіщення від клубу
+self.addEventListener('push', (event) => {
+  let data = {};
+  try {
+    data = event.data ? event.data.json() : {};
+  } catch (e) {
+    data = { body: event.data ? event.data.text() : '' };
+  }
+  const title = data.title || 'Black Bear Dojo';
+  event.waitUntil(
+    self.registration.showNotification(title, {
+      body: data.body || '',
+      icon: '/icon-192.png',
+      badge: '/icon-192.png',
+      tag: data.tag || undefined,
+      data: { url: data.url || '/app' },
+    })
+  );
+});
+
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close();
+  const url = (event.notification.data && event.notification.data.url) || '/app';
+  event.waitUntil(
+    self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((list) => {
+      for (const client of list) {
+        if ('focus' in client) {
+          client.navigate(url).catch(() => {});
+          return client.focus();
+        }
+      }
+      return self.clients.openWindow(url);
+    })
+  );
 });

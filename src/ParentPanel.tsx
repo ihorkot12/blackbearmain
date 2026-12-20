@@ -35,6 +35,7 @@ import KarateManual from './KarateManual';
 import { HomeworkParentDiary } from './HomeworkModules';
 import { homePath } from './lib/appMode';
 import { ParentTabBar } from './components/ParentTabBar';
+import { PushPrompt } from './components/PushPrompt';
 
 const clampProgress = (value: unknown) => {
   const numericValue = typeof value === 'number' ? value : Number(value);
@@ -192,7 +193,16 @@ const ParentPanel = () => {
   const [notifications, setNotifications] = useState<any[]>([]);
   const [homeworkItems, setHomeworkItems] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
-  const [activeTab, setActiveTab] = useState('overview');
+  // Вкладка з адреси (?tab=...) — щоб пуш відкривав потрібний розділ
+  const [activeTab, setActiveTab] = useState(() => {
+    const allowed = ['overview', 'family', 'schedule', 'attendance', 'progress', 'homework', 'manual', 'payments', 'notifications', 'messages'];
+    try {
+      const tab = new URLSearchParams(window.location.search).get('tab') || '';
+      return allowed.includes(tab) ? tab : 'overview';
+    } catch {
+      return 'overview';
+    }
+  });
   const [homeworkFocusTarget, setHomeworkFocusTarget] = useState<{ id?: number | null; title?: string; nonce: number } | null>(null);
   const [isChildMode, setIsChildMode] = useState(false);
 
@@ -1244,6 +1254,7 @@ const ParentPanel = () => {
             </div>
           )}
 
+          {activeTab === 'overview' && <PushPrompt tokenKey="parent_token" />}
           {activeTab === 'overview' && (
             <div className="space-y-10">
               <header className="grid gap-6 lg:grid-cols-[1fr_auto] lg:items-end">
