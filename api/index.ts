@@ -24,7 +24,7 @@ import shingiHandler from './_shingi/handler.js';
 import { registerShopRoutes } from './_shop/routes.js';
 import { getVapidKeys, savePushSubscription, deletePushSubscription, sendPushToParticipant } from './_shared/web-push.js';
 import { registerParticipantTools } from './_admin/participant-tools.js';
-import { registerDocumentsAndHealth, runHealthReminders } from './_club/documents-health.js';
+import { registerDocumentsAndHealth, runHealthReminders, missingRequiredConsents, recordRegistrationConsents } from './_club/documents-health.js';
 import {
   attendanceChatData,
   attendanceState,
@@ -5205,6 +5205,16 @@ async function startServer() {
     }
 
     try {
+      const missingConsents = await missingRequiredConsents(pool, req.body?.consents);
+      if (missingConsents.length) {
+        return res.status(400).json({ error: `Потрібно погодитись: ${missingConsents.join(', ')}` });
+      }
+    } catch (e) {
+      console.error('Consent check failed:', e);
+      return res.status(503).json({ error: 'Не вдалося перевірити договір. Спробуйте ще раз.' });
+    }
+
+    try {
       const hashedPassword = await bcrypt.hash(rawPassword, 10);
       const results: number[] = [];
 
@@ -5237,6 +5247,9 @@ async function startServer() {
       }
 
       console.log('Member registration saved; Telegram delivery remains limited to important messages.');
+
+      await recordRegistrationConsents(pool, req, results, req.body?.consents, String(req.body?.signed_name || parent_name || '').trim())
+        .catch((error: any) => console.error('Registration consents were not recorded; parents will be asked to sign in the cabinet:', error));
 
       if (results.length > 0) {
         (req.session as any).participantId = results[0];

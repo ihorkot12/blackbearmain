@@ -45,7 +45,11 @@ export const RegistrationConsents = ({ answers, onChange }: { answers: Answers; 
 export const useRequiredDocKeys = () => {
   const [keys, setKeys] = useState<string[] | null>(null);
   useEffect(() => {
-    fetch('/api/documents').then((r) => (r.ok ? r.json() : null)).then((d) => setKeys((d?.documents || []).filter((x: Doc) => x.required).map((x: Doc) => x.key))).catch(() => setKeys([]));
+    // Поки список не завантажився (або не вдалося), реєстрацію не пускаємо: null = невідомо.
+    fetch('/api/documents')
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => setKeys(Array.isArray(d?.documents) ? d.documents.filter((x: Doc) => x.required).map((x: Doc) => x.key) : null))
+      .catch(() => setKeys(null));
   }, []);
   return keys;
 };

@@ -129,6 +129,28 @@ const coachScope = (req: express.Request) => {
   return user?.role === 'coach' && user?.coach_id ? Number(user.coach_id) : null;
 };
 
+// Реєстрація: обов'язкові згоди перевіряються на сервері, а прийняття записується в тій самій заявці.
+export async function missingRequiredConsents(pool: any, consents: any): Promise<string[]> {
+  const docs = await listDocuments(pool);
+  return docs.filter((d: any) => d.required && consents?.[d.key] !== true).map((d: any) => d.title);
+}
+
+export async function recordRegistrationConsents(pool: any, req: express.Request, participantIds: number[], consents: any, signedName: string) {
+  const docs = await listDocuments(pool);
+  const ip = String(req.headers['x-forwarded-for'] || req.socket?.remoteAddress || '').split(',')[0].trim().slice(0, 64);
+  const ua = String(req.headers['user-agent'] || '').slice(0, 300);
+  for (const pid of participantIds) {
+    for (const d of docs) {
+      if (typeof consents?.[d.key] !== 'boolean' && !d.required) continue;
+      await pool.query(
+        `INSERT INTO club_document_acceptances (participant_id, document_key, version, accepted, accepted_by, login, ip, user_agent)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
+        [pid, d.key, d.version, consents?.[d.key] === true, String(signedName || '').slice(0, 120) || null, 'registration', ip, ua]
+      );
+    }
+  }
+}
+
 export async function runHealthReminders(pool: any, notifyParent: Deps['notifyParent']) {
   await ensureSchema(pool);
   // Найновіший дійсний (не відхилений) медогляд кожного учня, термін якого спливає за 14 днів або вже сплив,
@@ -284,7 +306,19 @@ export function registerDocumentsAndHealth(deps: Deps) {
     const clean: any = {};
     for (const k of Object.keys(DEFAULT_LEGAL)) clean[k] = String(input[k] ?? '').trim().slice(0, 300);
     try {
+      await ensureSchema(pool);
+      const before = await readLegal(pool);
       await pool.query('INSERT INTO settings (key, value) VALUES ($1, $2) ON CONFLICT (key) DO UPDATE SET value = $2', [LEGAL_DETAILS_KEY, JSON.stringify(clean)]);
+      // Змінились реквізити — це нова редакція документів, де вони підставляються; батьки підписують знову.
+      const changed = Object.keys(DEFAULT_LEGAL).filter((k) => String((before as any)[k] || '') !== String(clean[k] || ''));
+      if (changed.length) {
+        const docs = await pool.query('SELECT key, body FROM club_documents');
+        for (const d of docs.rows) {
+          if (changed.some((k) => String(d.body).includes(`{{${k}}}`))) {
+            await pool.query('UPDATE club_documents SET version = version + 1, updated_at = CURRENT_TIMESTAMP WHERE key = $1', [d.key]);
+          }
+        }
+      }
       res.json({ success: true, legal: clean });
     } catch (e) {
       res.status(500).json({ error: 'Не вдалося зберегти реквізити' });

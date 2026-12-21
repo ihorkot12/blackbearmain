@@ -295,7 +295,7 @@ export const HealthDocsPanel = () => {
     window.open(URL.createObjectURL(blob), '_blank');
   };
 
-  const problem = (r: any) => !r.medical || dLeft(r.medical.valid_until) < 14 || r.medical.status === 'pending' || r.documents.some((d: any) => d.required && d.accepted !== true);
+  const problem = (r: any) => !r.medical || dLeft(r.medical.valid_until) < 14 || r.medical.status === 'pending' || r.insurance?.status === 'pending' || r.documents.some((d: any) => d.required && d.accepted !== true);
   const visible = filter === 'problems' ? rows.filter(problem) : rows;
 
   return (
@@ -336,18 +336,25 @@ export const HealthDocsPanel = () => {
                     </div>
                     <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
                       <span className={medBad ? 'text-[#ff4d63]' : m?.status === 'pending' ? 'text-amber-400' : 'text-zinc-400'}>{medText}</span>
-                      {r.insurance && <span className="text-zinc-500">Страховка до {fmt(r.insurance.valid_until)}</span>}
+                      {r.insurance && <span className={r.insurance.status === 'pending' ? 'text-amber-400' : 'text-zinc-500'}>Страховка до {fmt(r.insurance.valid_until)}{r.insurance.status === 'pending' ? ' · на перевірці' : ''}</span>}
                       <span className={signed ? 'text-zinc-400' : 'text-[#ff4d63]'}>{signed ? 'Договір підписано' : 'Договір не підписано'}</span>
                       {media === false && <span className="text-amber-400">без фото й відео</span>}
                     </div>
                     <div className="flex flex-wrap gap-2">
-                      {m?.has_file && <button type="button" onClick={() => openFile(m.id)} className="h-8 px-3 rounded-lg border border-white/15 text-xs text-zinc-200">Фото довідки</button>}
-                      {m?.status === 'pending' && (
-                        <>
-                          <button type="button" onClick={() => review(m.id, 'confirmed')} className="h-8 px-3 rounded-lg bg-white text-black text-xs font-semibold">Прийняти</button>
-                          <button type="button" onClick={() => review(m.id, 'rejected')} className="h-8 px-3 rounded-lg border border-white/15 text-xs text-zinc-200">Відхилити</button>
-                        </>
-                      )}
+                      {[m, r.insurance].filter(Boolean).map((rec: any) => {
+                        const label = rec.kind === 'insurance' ? 'страховку' : 'медогляд';
+                        return (
+                          <React.Fragment key={rec.id}>
+                            {rec.has_file && <button type="button" onClick={() => openFile(rec.id)} className="h-8 px-3 rounded-lg border border-white/15 text-xs text-zinc-200">Фото: {label}</button>}
+                            {rec.status === 'pending' && (
+                              <>
+                                <button type="button" onClick={() => review(rec.id, 'confirmed')} className="h-8 px-3 rounded-lg bg-white text-black text-xs font-semibold">Прийняти {label}</button>
+                                <button type="button" onClick={() => review(rec.id, 'rejected')} className="h-8 px-3 rounded-lg border border-white/15 text-xs text-zinc-200">Відхилити</button>
+                              </>
+                            )}
+                          </React.Fragment>
+                        );
+                      })}
                       <button type="button" onClick={() => setAddFor(addFor === r.id ? null : r.id)} className="h-8 px-3 rounded-lg border border-white/15 text-xs text-zinc-200">Внести паперову</button>
                     </div>
                     {addFor === r.id && (

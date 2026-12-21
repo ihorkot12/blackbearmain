@@ -21,7 +21,7 @@ import { Button } from './components/Button';
 import { toast } from 'sonner';
 import SEO from './components/SEO';
 import { BELT_OPTIONS } from './belts';
-import { RegistrationConsents, useRequiredDocKeys, submitConsents } from './club/ClubDocs';
+import { RegistrationConsents, useRequiredDocKeys } from './club/ClubDocs';
 
 type RegistrationType = 'parent_child' | 'adult';
 
@@ -221,7 +221,12 @@ export const RegisterMember = () => {
       return;
     }
 
-    if ((requiredDocKeys || []).some(key => consents[key] !== true)) {
+    if (requiredDocKeys === null) {
+      toast.error('Договір ще завантажується. Спробуйте за кілька секунд.');
+      return;
+    }
+
+    if (requiredDocKeys.some(key => consents[key] !== true)) {
       toast.error('Погодьтесь з договором і обов\'язковими згодами');
       return;
     }
@@ -245,7 +250,9 @@ export const RegisterMember = () => {
           parent_phone: phone,
           parent_email: email,
           password: accountInfo.password,
-          telegram_opt_in: accountInfo.telegram_opt_in
+          telegram_opt_in: accountInfo.telegram_opt_in,
+          consents: Object.fromEntries(Object.entries(consents).map(([k, v]) => [k, v === true])),
+          signed_name: isAdult ? adultName : accountInfo.parent_name.trim()
         })
       });
 
@@ -276,8 +283,6 @@ export const RegisterMember = () => {
             localStorage.removeItem('admin_role');
             localStorage.setItem('parent_token', auth.token);
             localStorage.setItem('parent_name', auth.name || '');
-            // Фіксуємо згоди з форми реєстрації за новим акаунтом.
-            await submitConsents(consents, isAdult ? (members[0]?.name.trim() || '') : accountInfo.parent_name.trim()).catch(() => false);
           }
         }
       } catch {
