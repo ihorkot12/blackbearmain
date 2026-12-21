@@ -15,7 +15,7 @@ export const AppHome = () => {
   const navigate = useNavigate();
 
   return (
-    <div className="min-h-[100svh] bg-black text-white flex flex-col">
+    <div className="min-h-[100svh] bg-black text-white flex flex-col w-full md:max-w-[480px] md:mx-auto md:border-x md:border-white/10">
       <section className="relative h-[58svh] min-h-[360px] overflow-hidden">
         <img
           src="/kids/coach-kid.webp"
