@@ -22,7 +22,8 @@ import {
 } from './_homeworkLibrary.js';
 import shingiHandler from './_shingi/handler.js';
 import { registerShopRoutes } from './_shop/routes.js';
-import { getVapidKeys, savePushSubscription, deletePushSubscription } from './_shared/web-push.js';
+import { getVapidKeys, savePushSubscription, deletePushSubscription, sendPushToParticipant } from './_shared/web-push.js';
+import { registerParticipantTools } from './_admin/participant-tools.js';
 import {
   attendanceChatData,
   attendanceState,
@@ -1120,6 +1121,18 @@ async function startServer() {
     });
   };
 
+  // Тільки працівники клубу (адмін або тренер); батьківський токен сюди не пускається.
+  const requireStaff = (req: express.Request, res: express.Response, next: express.NextFunction) => {
+    requireAuth(req, res, () => {
+      const role = (req as any).user?.role;
+      if (role && role !== 'parent') {
+        next();
+      } else {
+        res.status(403).json({ error: 'Forbidden: staff access required' });
+      }
+    });
+  };
+
   const getParentParticipantId = async (req: express.Request): Promise<number | null> => {
     const authHeader = req.headers.authorization;
     if (authHeader?.startsWith('Bearer ')) {
@@ -1433,6 +1446,13 @@ async function startServer() {
         "INSERT INTO notifications (participant_id, type, message) VALUES ($1, $2, $3)",
         [participantId, type, message]
       );
+
+      // 2a. Пуш у додаток батьків (якщо вони дозволили сповіщення).
+      sendPushToParticipant(pool, participantId, {
+        title: participant.name ? `Black Bear Dojo · ${participant.name}` : 'Black Bear Dojo',
+        body: message,
+        url: type === 'payment' ? '/parent?tab=payments' : '/parent?tab=notifications',
+      }).catch((error: any) => console.warn('Parent push failed:', error));
 
       // 3. Send to Parent Telegram only for direct, intentional messages.
       const parentTelegramTypes = new Set(['manual', 'message', 'coach_message', 'announcement', 'payment', 'homework', 'homework_review']);
@@ -5004,6 +5024,7 @@ async function startServer() {
 
   // Магазин мерчу (сайт і додаток)
   registerShopRoutes({ app, pool, requireAuth, requireAdmin, sendTelegramMessage, verifyToken: verifyAuthToken });
+  registerParticipantTools({ app, pool, requireStaff, requireAdmin, getParentParticipantId, getParentFamilyParticipantIds, logAuditAction });
 
   // Видалення акаунта з мобільного додатка (App Store 5.1.1(v)): запит фіксується і йде адміну в Telegram.
   app.post('/api/account/delete-request', requireAuth, async (req, res) => {
@@ -7669,7 +7690,7 @@ ${isHashed ? '\n<i>Примітка: Ваш пароль зашифровано.
     }
   });
 
-  app.post("/api/payments", requireAuth, async (req, res) => {
+  app.post("/api/payments", requireStaff, async (req, res) => {
     if (!pool) return res.status(500).json({ error: "Database not configured" });
       const { participant_id, amount, date, month, year, type, method, notes } = req.body;
 
@@ -7708,6 +7729,10 @@ ${isHashed ? '\n<i>Примітка: Ваш пароль зашифровано.
 
       logAuditAction(coachId, userRole, `Проведено оплату: ${amount} ₴ (${type})`, 'payment', participant_id, { month, year, method });
 
+      const methodLabel = (method || 'cash') === 'cash' ? 'готівкою' : (method === 'card' ? 'карткою' : 'онлайн');
+      notifyParent(Number(participant_id), 'payment', `Оплату зараховано: ${numAmount} грн ${methodLabel}.`, undefined, true)
+        .catch((error: any) => console.warn('Payment parent notification failed:', error));
+
       res.json({ success: true, id: result.rows[0].id });
     } catch (e) {
       console.error("Failed to create payment:", e);
@@ -7715,10 +7740,21 @@ ${isHashed ? '\n<i>Примітка: Ваш пароль зашифровано.
     }
   });
 
-  app.delete("/api/payments/:id", requireAuth, async (req, res) => {
+  app.delete("/api/payments/:id", requireStaff, async (req, res) => {
     if (!pool) return res.status(500).json({ error: "Database not configured" });
     try {
-      await pool.query("DELETE FROM payments WHERE id = $1", [req.params.id]);
+      const removed = await pool.query("DELETE FROM payments WHERE id = $1 RETURNING participant_id, type, month, year", [req.params.id]);
+      const row = removed.rows[0];
+      const now = new Date();
+      if (row && row.type === 'subscription' && Number(row.month) === now.getMonth() + 1 && Number(row.year) === now.getFullYear()) {
+        const left = await pool.query(
+          "SELECT 1 FROM payments WHERE participant_id = $1 AND type = 'subscription' AND month = $2 AND year = $3 LIMIT 1",
+          [row.participant_id, row.month, row.year]
+        );
+        if (left.rows.length === 0) {
+          await pool.query("UPDATE participants SET payment_status = 'unpaid' WHERE id = $1", [row.participant_id]);
+        }
+      }
       res.json({ success: true });
     } catch (e) {
       res.status(500).json({ error: "Failed to delete payment" });
@@ -8184,7 +8220,7 @@ ${isHashed ? '\n<i>Примітка: Ваш пароль зашифровано.
   });
 
   // Settings
-  app.get("/api/settings", requireAuth, async (req, res) => {
+  app.get("/api/settings", requireStaff, async (req, res) => {
     if (!pool) return res.json({});
     try {
       const result = await pool.query("SELECT * FROM settings");
@@ -8198,7 +8234,7 @@ ${isHashed ? '\n<i>Примітка: Ваш пароль зашифровано.
     }
   });
 
-  app.post("/api/settings", requireAuth, async (req, res) => {
+  app.post("/api/settings", requireStaff, async (req, res) => {
     if (!pool) return res.status(500).json({ error: "Database not configured" });
     const settings = req.body;
     try {

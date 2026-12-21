@@ -29,6 +29,7 @@
   }
 
   function isPaymentButton(button) {
+    if (button.dataset && button.dataset.bbMonoPay === 'true') return true;
     const text = normalize(button.textContent);
     return (
       (text.includes('оплат') && text.includes('онлайн')) ||
@@ -388,7 +389,9 @@
 
     const caption = document.createElement('div');
     caption.className = 'bb-mono-caption';
-    caption.textContent = 'Сума оплати, грн';
+    caption.textContent = discountPercent > 0
+      ? `Абонемент на місяць: ${monthlyFee} грн − ${discountPercent}% (${discountLabel}) = ${monthlyPrice} грн`
+      : `Абонемент на місяць: ${monthlyPrice} грн`;
 
     const row = document.createElement('div');
     row.className = 'bb-mono-row';
@@ -400,19 +403,29 @@
     amountInput.max = '100000';
     amountInput.step = '10';
     amountInput.inputMode = 'decimal';
-    amountInput.value = window.localStorage.getItem('bb_mono_last_amount') || String(monthlyPrice);
+    // Одна кнопка з готовою сумою абонемента; інша сума — тільки якщо батьки самі відкриють поле.
+    amountInput.value = String(monthlyPrice);
     amountInput.setAttribute('aria-label', 'Сума оплати в гривнях');
 
     const month = document.createElement('button');
     month.type = 'button';
     month.className = 'bb-mono-caption';
-    month.style.cssText = 'cursor:pointer;background:none;border:0;padding:0;text-transform:none;letter-spacing:0;font-size:12px;font-weight:800;text-decoration:underline;color:#f87171;';
-    month.textContent = discountPercent > 0
-      ? `Місяць ${monthlyFee} грн − ${discountPercent}% (${discountLabel}) = ${monthlyPrice} грн · підставити`
-      : `Місяць ${monthlyPrice} грн · підставити`;
+    month.style.cssText = 'cursor:pointer;background:none;border:0;padding:0;text-transform:none;letter-spacing:0;font-size:13px;font-weight:600;text-decoration:underline;color:#a1a1aa;justify-self:start;';
+    month.textContent = 'Інша сума';
+    amountInput.hidden = true;
+    amountInput.style.display = 'none';
     month.addEventListener('click', () => {
-      amountInput.value = String(monthlyPrice);
-      amountInput.dispatchEvent(new Event('input', { bubbles: true }));
+      const show = amountInput.hidden;
+      amountInput.hidden = !show;
+      amountInput.style.display = show ? '' : 'none';
+      month.textContent = show ? 'Сума абонемента' : 'Інша сума';
+      if (show) {
+        amountInput.focus();
+        amountInput.select();
+      } else {
+        amountInput.value = String(monthlyPrice);
+        amountInput.dispatchEvent(new Event('input', { bubbles: true }));
+      }
     });
 
     const breakdown = document.createElement('div');
@@ -420,11 +433,12 @@
     breakdown.style.cssText = 'text-transform:none;letter-spacing:0;font-size:12px;line-height:1.5;font-weight:700;';
     const renderBreakdown = () => {
       const q = quote(String(amountInput.value || '').replace(',', '.'));
-      breakdown.textContent = q.base > 0
-        ? (q.fee > 0
-          ? `Внесок ${q.base} грн + комісія банку ${feePercent}% (${q.fee} грн) = до сплати ${q.total} грн`
-          : `До сплати ${q.total} грн`)
+      breakdown.textContent = q.base > 0 && q.fee > 0
+        ? `${q.base} грн + комісія банку ${feePercent}% (${q.fee} грн)`
         : '';
+      if (!button.disabled) {
+        button.textContent = q.total > 0 ? `Оплатити ${q.total} грн карткою` : 'Оплатити карткою';
+      }
     };
     amountInput.addEventListener('input', renderBreakdown);
     renderBreakdown();
@@ -432,15 +446,15 @@
     const status = document.createElement('div');
     status.className = 'bb-mono-status';
 
-    button.textContent = 'Оплатити через monobank';
     button.type = 'button';
+    button.dataset.bbMonoPay = 'true';
 
     row.appendChild(amountInput);
     row.appendChild(button);
     panel.appendChild(caption);
-    panel.appendChild(month);
     panel.appendChild(row);
     panel.appendChild(breakdown);
+    panel.appendChild(month);
     panel.appendChild(status);
     parent.appendChild(panel);
 
