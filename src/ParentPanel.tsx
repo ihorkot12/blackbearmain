@@ -192,6 +192,8 @@ const ParentPanel = () => {
   const [payments, setPayments] = useState<any[]>([]);
   const [announcements, setAnnouncements] = useState<any[]>([]);
   const [notifications, setNotifications] = useState<any[]>([]);
+  const [showAllNotifications, setShowAllNotifications] = useState(false);
+  const [beltScale, setBeltScale] = useState<any[]>([]);
   const [homeworkItems, setHomeworkItems] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   // Вкладка з адреси (?tab=...) — щоб пуш відкривав потрібний розділ
@@ -199,6 +201,7 @@ const ParentPanel = () => {
     const allowed = ['overview', 'family', 'schedule', 'attendance', 'progress', 'homework', 'manual', 'payments', 'notifications', 'messages'];
     try {
       const tab = new URLSearchParams(window.location.search).get('tab') || '';
+      if (tab === 'notifications') return 'messages';
       return allowed.includes(tab) ? tab : 'overview';
     } catch {
       return 'overview';
@@ -366,7 +369,15 @@ const ParentPanel = () => {
   useEffect(() => {
     fetchData(true);
     const interval = setInterval(fetchData, 30000); // Fetch every 30s
-    return () => clearInterval(interval);
+    // Повернулись у додаток — одразу підтягуємо свіже (оплата готівкою, відмітки тренера).
+    const onVisible = () => { if (document.visibilityState === 'visible') fetchData(); };
+    document.addEventListener('visibilitychange', onVisible);
+    window.addEventListener('focus', onVisible);
+    return () => {
+      clearInterval(interval);
+      document.removeEventListener('visibilitychange', onVisible);
+      window.removeEventListener('focus', onVisible);
+    };
   }, []);
 
   const fetchData = async (isInitial = false) => {
@@ -422,6 +433,10 @@ const ParentPanel = () => {
       setAnnouncements(annData);
       setNotifications(notifData);
       setHomeworkItems(Array.isArray(homeworkData) ? homeworkData : []);
+      parentFetch('/api/parent/belt-scale')
+        .then(r => (r.ok ? r.json() : null))
+        .then(data => setBeltScale(Array.isArray(data?.children) ? data.children : []))
+        .catch(() => {});
     } catch (e) {
       toast.error('Помилка завантаження даних');
     } finally {
@@ -557,7 +572,7 @@ const ParentPanel = () => {
   const currentSkillChecklist = normalizeSkillChecklist(participant?.skill_checklist);
   const isAdultMember = participant?.member_type === 'adult';
   const switchParentTab = (tab: string) => {
-    setActiveTab(tab);
+    setActiveTab(tab === 'notifications' ? 'messages' : tab);
     setIsMobileMenuOpen(false);
   };
   const openPortalTabFromAthlete = (tab: string) => {
@@ -578,6 +593,7 @@ const ParentPanel = () => {
         : homeworkDueText
     : 'немає активних завдань';
   const unreadNotificationsCount = notifications.filter(n => !n.is_read).length;
+  const currentBeltScale = beltScale.find(item => Number(item.id) === Number(participant?.id)) || null;
   const importantNotifications = notifications
     .filter(n => !n.is_read || isHomeworkNotification(n) || ['payment', 'announcement'].includes(String(n.type || '')))
     .slice(0, 3);
@@ -721,7 +737,7 @@ const ParentPanel = () => {
                 value: unreadNotificationsCount > 0 ? `${unreadNotificationsCount} нових` : 'все прочитано',
                 text: firstImportantNotification?.message || 'Важливі повідомлення зʼявляться тут',
                 icon: Bell,
-                tab: 'notifications',
+                tab: 'messages',
                 tone: 'text-blue-400',
                 border: 'hover:border-blue-400/30'
               },
@@ -880,7 +896,6 @@ const ParentPanel = () => {
                 { id: 'homework', label: 'Домашні', icon: ClipboardCheck },
                 { id: 'manual', label: 'Методичка', icon: BookOpen },
                 { id: 'payments', label: 'Оплата', icon: CreditCard },
-                { id: 'notifications', label: 'Сповіщення', icon: AlertCircle },
                 { id: 'messages', label: 'Повідомлення', icon: MessageSquare },
                 { id: 'shop', label: 'Магазин', icon: ShoppingBag },
               ].map(item => (
@@ -988,7 +1003,6 @@ const ParentPanel = () => {
             { id: 'homework', label: 'Домашні', icon: ClipboardCheck },
             { id: 'manual', label: 'Методичка', icon: BookOpen },
             { id: 'payments', label: 'Оплата', icon: CreditCard },
-            { id: 'notifications', label: 'Сповіщення', icon: AlertCircle },
             { id: 'messages', label: 'Повідомлення', icon: MessageSquare },
             { id: 'shop', label: 'Магазин', icon: ShoppingBag },
           ].map(item => (
@@ -1054,7 +1068,7 @@ const ParentPanel = () => {
           </div>
           <div className="flex items-center gap-6">
             <button 
-              onClick={() => setActiveTab('notifications')}
+              onClick={() => setActiveTab('messages')}
               className="relative p-3 bg-white/5 rounded-xl text-zinc-400 hover:text-white transition-colors group"
             >
               <Bell size={20} />
@@ -1255,6 +1269,27 @@ const ParentPanel = () => {
           {activeTab === 'overview' && (
             <div className="space-y-10">
               <header className="space-y-5">
+                {children.length > 1 && (
+                  <div className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-1" role="tablist" aria-label="Діти">
+                    {children.map(child => {
+                      const isCurrent = Number(child.id) === Number(participant?.id);
+                      return (
+                        <button
+                          key={child.id}
+                          type="button"
+                          role="tab"
+                          aria-selected={isCurrent}
+                          onClick={() => { if (!isCurrent) handleSwitchChild(child.id); }}
+                          className={`shrink-0 h-10 rounded-full px-4 text-sm font-semibold transition-colors ${
+                            isCurrent ? 'bg-white text-black' : 'border border-white/15 text-zinc-300 hover:text-white'
+                          }`}
+                        >
+                          {String(child.name || '').split(' ')[0] || child.name}
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
                 <div>
                   <h1 className="text-[32px] font-black leading-[1.05] tracking-[-0.03em] sm:text-5xl">
                     {isAdultMember ? 'Ваші тренування' : participant?.name || 'Кабінет учня'}
@@ -1262,6 +1297,22 @@ const ParentPanel = () => {
                   <p className="mt-2 text-[15px] text-zinc-400">
                     {participant?.belt ? `${normalizeBeltName(participant.belt)} пояс` : dashboardSubtitle}
                   </p>
+                  {currentBeltScale?.required && currentBeltScale?.nextBelt && (
+                    <div className="mt-4">
+                      <div className="flex items-baseline justify-between gap-3 text-sm">
+                        <span className="text-zinc-300">До поясу «{currentBeltScale.nextBelt}»</span>
+                        <span className="shrink-0 whitespace-nowrap font-semibold text-white">{Math.min(currentBeltScale.trainings, currentBeltScale.required)} з {currentBeltScale.required}</span>
+                      </div>
+                      <div className="mt-2 h-2 w-full overflow-hidden rounded-full bg-white/10" role="progressbar" aria-valuemin={0} aria-valuemax={currentBeltScale.required} aria-valuenow={Math.min(currentBeltScale.trainings, currentBeltScale.required)}>
+                        <div className="h-full rounded-full bg-[#C8102E] transition-[width] duration-500" style={{ width: `${Math.min(100, Math.round((currentBeltScale.trainings / currentBeltScale.required) * 100))}%` }} />
+                      </div>
+                      <p className="mt-2 text-xs text-zinc-500">
+                        {currentBeltScale.trainings >= currentBeltScale.required
+                          ? 'Тренувань достатньо — про атестацію вирішує тренер.'
+                          : `Ще ${currentBeltScale.required - currentBeltScale.trainings} тренувань. Рахуються відмічені присутності після останнього поясу.`}
+                      </p>
+                    </div>
+                  )}
                 </div>
                 <button
                   type="button"
@@ -1811,8 +1862,8 @@ const ParentPanel = () => {
                       {isAttendanceFrozen ? formatAttendanceFreezeLabel(participant) : participant?.payment_status === 'paid' ? 'Все оплачено' : 'Потрібна оплата'}
                     </div>
                   </div>
-                  <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
-                    <button className="px-8 py-4 bg-red-600 text-white rounded-2xl font-black uppercase tracking-widest text-xs hover:bg-red-700 transition-all shadow-lg shadow-red-600/20">
+                  <div className="flex flex-col-reverse gap-3 sm:flex-row-reverse sm:items-center sm:justify-end">
+                    <button type="button" data-bb-mono-pay="true" className="px-8 py-4 bg-red-600 text-white rounded-2xl font-black uppercase tracking-widest text-xs hover:bg-red-700 transition-all shadow-lg shadow-red-600/20">
                       Оплатити онлайн
                     </button>
                     {isPaymentDue && (
@@ -1921,11 +1972,19 @@ const ParentPanel = () => {
             </div>
           )}
 
-          {activeTab === 'notifications' && (
-            <div className="space-y-8">
-              <h2 className="text-4xl font-black uppercase tracking-tighter">Ваші <span className="text-red-600">сповіщення</span></h2>
-              <div className="space-y-4">
-                {notifications.length > 0 ? notifications.map((n, i) => (
+          {activeTab === 'messages' && (
+            <div className="space-y-4">
+              <div className="flex items-end justify-between gap-4">
+                <h2 className="text-3xl font-black tracking-tight">Повідомлення</h2>
+                {notifications.length > 4 && (
+                  <button type="button" onClick={() => setShowAllNotifications(v => !v)} className="text-sm font-semibold text-zinc-400 hover:text-white">
+                    {showAllNotifications ? 'Згорнути' : `Усі (${notifications.length})`}
+                  </button>
+                )}
+              </div>
+              <p className="text-sm text-zinc-500 -mt-2">Від клубу: оплата, відвідування, домашні, оголошення. Нижче — чат з тренером.</p>
+              <div className="space-y-3">
+                {notifications.length > 0 ? (showAllNotifications ? notifications : notifications.slice(0, 4)).map((n, i) => (
                   <motion.button
                     type="button"
                     key={i}
@@ -1967,9 +2026,9 @@ const ParentPanel = () => {
                     </div>
                   </motion.button>
                 )) : (
-                  <div className="p-20 text-center bg-zinc-900/20 rounded-[3rem] border border-dashed border-white/5">
+                  <div className="p-8 text-center bg-zinc-900/20 rounded-3xl border border-dashed border-white/5">
                     <AlertCircle size={48} className="mx-auto text-zinc-700 mb-4 opacity-20" />
-                    <p className="text-zinc-500 font-bold uppercase tracking-widest text-xs">Сповіщень поки немає</p>
+                    <p className="text-zinc-500 text-sm">Сповіщень від клубу поки немає</p>
                   </div>
                 )}
               </div>
@@ -1978,7 +2037,7 @@ const ParentPanel = () => {
 
           {activeTab === 'messages' && (
             <div className="space-y-8">
-              <h2 className="text-4xl font-black uppercase tracking-tighter">Повідомлення від <span className="text-red-600">додзьо</span></h2>
+              <h3 className="mt-4 text-xl font-bold tracking-tight">Чат з тренером</h3>
               
               <div className="grid lg:grid-cols-3 gap-8">
                 <div className="lg:col-span-2 space-y-6">

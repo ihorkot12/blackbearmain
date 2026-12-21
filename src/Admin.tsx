@@ -21,6 +21,7 @@ import {
 } from 'recharts';
 import { motion, AnimatePresence } from 'motion/react';
 import { ClubEmblem } from './components/ClubEmblem';
+import { BeltRequirementsCard, DuplicateMergePanel } from './admin/StaffTools';
 import { toast, Toaster } from 'sonner';
 import { BELT_OPTIONS, getBeltColorClass, hasSilverStripe, normalizeBeltName } from './belts';
 import KarateManual from './KarateManual';
@@ -1466,7 +1467,7 @@ export const AdminPage = () => {
           </div>
         </header>
 
-        <main ref={mainContentRef} className="flex-1 p-6 pb-28 lg:p-12 max-w-7xl mx-auto w-full overflow-y-auto custom-scrollbar">
+        <main ref={mainContentRef} data-bb-tab={activeTab} className="flex-1 p-6 pb-28 lg:p-12 max-w-7xl mx-auto w-full overflow-y-auto custom-scrollbar">
           <AnimatePresence mode="wait">
             <motion.div
               key={activeTab}
@@ -2805,6 +2806,7 @@ const SettingsEditor = () => {
 
   return (
     <div className="space-y-8">
+      <BeltRequirementsCard />
       <div className="flex justify-between items-center">
         <h2 className="text-4xl font-black uppercase tracking-tight">Налаштування системи</h2>
         <button 
@@ -3574,6 +3576,8 @@ const ParticipantsEditor = ({ initialAction, onActionComplete, role, coachId }: 
         </div>
       </div>
 
+      <DuplicateMergePanel onMerged={fetchData} />
+
       <div className="flex flex-col sm:flex-row gap-4">
         <div className="flex-1 relative">
           <Search className="absolute left-4 top-1/2 -translate-y-1/2 text-zinc-500" size={16} />
@@ -3615,7 +3619,7 @@ const ParticipantsEditor = ({ initialAction, onActionComplete, role, coachId }: 
                         {p.name?.[0] || '?'}
                       </div>
                       <div className="min-w-0">
-                        <div className="font-bold text-sm lg:text-base truncate">{p.name}</div>
+                        <div className="font-bold text-sm lg:text-base truncate">{p.name} <span className="font-normal text-xs text-zinc-600">#{p.id}</span></div>
                         <div className="text-[10px] mt-1 flex flex-wrap items-center gap-2">
                           <div className="flex items-center gap-1.5 bg-white/5 px-2 py-0.5 rounded-md border border-white/5">
                             <span className="text-zinc-600 font-black">L:</span>
@@ -4405,6 +4409,7 @@ const TodayTraining = ({ role, coachId }: { role: string, coachId: number | null
   const [savingAttendance, setSavingAttendance] = useState<number | null>(null);
   const [savingPoints, setSavingPoints] = useState<number | null>(null);
   const [pointDrafts, setPointDrafts] = useState<Record<number, { points: string, note: string }>>({});
+  const [pointsOpenId, setPointsOpenId] = useState<number | null>(null);
 
   const fetchData = async () => {
     const token = localStorage.getItem('admin_token');
@@ -4629,7 +4634,7 @@ const TodayTraining = ({ role, coachId }: { role: string, coachId: number | null
         </div>
       </div>
 
-      <div className="grid md:grid-cols-4 gap-3 lg:gap-4">
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-3 lg:gap-4">
         {[
           { label: 'У групі', value: groupParticipants.length, icon: Users, color: 'text-zinc-100' },
           { label: 'Присутні', value: presentCount, icon: CheckCircle2, color: 'text-green-500' },
@@ -4689,7 +4694,8 @@ const TodayTraining = ({ role, coachId }: { role: string, coachId: number | null
         </div>
       )}
 
-      <div className="space-y-4">
+      <p className="text-xs text-zinc-500">Дотик по учню — є / нема. Блискавка — бали.</p>
+      <div className="rounded-[1.25rem] border border-white/10 divide-y divide-white/10 overflow-hidden">
         {groupParticipants.map(participant => {
           const status = attendance[participant.id];
           const isPresent = status === 'present';
@@ -4698,95 +4704,69 @@ const TodayTraining = ({ role, coachId }: { role: string, coachId: number | null
           const isFrozen = isAttendanceFreezeActive(participant);
 
           return (
-            <div key={participant.id} className="rounded-[2rem] border border-white/5 bg-zinc-900/35 p-5 lg:p-6">
-              <div className="grid lg:grid-cols-[minmax(0,1fr)_auto] gap-5">
-                <div className="min-w-0">
-                  <div className="flex flex-wrap items-center gap-3 mb-3">
-                    <h3 className="text-lg lg:text-xl font-black uppercase tracking-tight truncate">{participant.name}</h3>
-                    <span className={`px-3 py-1 rounded-xl text-[9px] font-black uppercase tracking-widest ${
-                      isFrozen
-                        ? 'bg-amber-500/10 text-amber-300 border border-amber-500/20'
-                        : participant.payment_status === 'paid'
-                        ? 'bg-green-500/10 text-green-500 border border-green-500/20'
-                        : 'bg-red-500/10 text-red-500 border border-red-500/20'
-                    }`}>
-                      {isFrozen ? 'Канікули' : participant.payment_status === 'paid' ? 'Оплачено' : 'Борг'}
-                    </span>
-                    <span className="px-3 py-1 rounded-xl bg-white/5 text-zinc-400 border border-white/5 text-[9px] font-black uppercase tracking-widest">
-                      {attendanceStatusLabel(status)}
-                    </span>
-                  </div>
-
-                  <div className="flex flex-wrap items-center gap-3 text-xs text-zinc-500">
-                    <span>{normalizeBeltName(participant.belt)}</span>
-                    <span className="w-1 h-1 rounded-full bg-zinc-700" />
-                    <span>{participant.rank_points || 0} балів</span>
-                    {participant.parent_name && (
-                      <>
-                        <span className="w-1 h-1 rounded-full bg-zinc-700" />
-                        <span>{participant.parent_name}</span>
-                      </>
-                    )}
-                  </div>
-                </div>
-
-                <div className="grid grid-cols-2 gap-2 lg:w-[260px]">
-                  <button
-                    type="button"
-                    onClick={() => updateStatus(participant.id, 'present')}
-                    disabled={savingAttendance === participant.id}
-                    className={`h-12 rounded-2xl text-[10px] font-black uppercase tracking-widest transition-all flex items-center justify-center gap-2 ${
-                      isPresent
-                        ? 'bg-green-600 text-white shadow-lg shadow-green-600/20'
-                        : 'bg-white/5 text-zinc-400 hover:bg-green-600/15 hover:text-green-400 border border-white/5'
-                    } disabled:opacity-50`}
-                  >
-                    <CheckCircle2 size={16} />
-                    Є
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => updateStatus(participant.id, 'absent')}
-                    disabled={savingAttendance === participant.id}
-                    className={`h-12 rounded-2xl text-[10px] font-black uppercase tracking-widest transition-all flex items-center justify-center gap-2 ${
-                      isAbsent
-                        ? 'bg-red-600 text-white shadow-lg shadow-red-600/20'
-                        : 'bg-white/5 text-zinc-400 hover:bg-red-600/15 hover:text-red-400 border border-white/5'
-                    } disabled:opacity-50`}
-                  >
-                    <XCircle size={16} />
-                    Нема
-                  </button>
-                </div>
-              </div>
-
-              <div className="mt-5 grid md:grid-cols-[88px_minmax(0,1fr)_auto] gap-3">
-                <input
-                  type="number"
-                  min="-50"
-                  max="50"
-                  value={draft.points}
-                  onChange={e => setDraft(participant.id, { points: e.target.value })}
-                  className="h-12 rounded-2xl bg-black border border-white/10 px-4 text-sm font-black text-white outline-none focus:border-red-600"
-                  aria-label="Бали"
-                />
-                <input
-                  type="text"
-                  value={draft.note}
-                  onChange={e => setDraft(participant.id, { note: e.target.value })}
-                  placeholder="Коротка нотатка для батьків, якщо потрібно"
-                  className="h-12 rounded-2xl bg-black border border-white/10 px-4 text-sm text-white outline-none focus:border-red-600 placeholder:text-zinc-700"
-                />
+            <div key={participant.id} className="bg-zinc-950">
+              <div className="flex items-center gap-3 px-4 py-3 min-h-[64px]">
                 <button
                   type="button"
-                  onClick={() => addPoints(participant.id)}
-                  disabled={savingPoints === participant.id}
-                  className="h-12 px-5 rounded-2xl bg-red-600 hover:bg-red-700 disabled:bg-zinc-700 disabled:text-zinc-400 text-white text-[10px] font-black uppercase tracking-widest transition-all flex items-center justify-center gap-2"
+                  onClick={() => updateStatus(participant.id, isPresent ? 'absent' : 'present')}
+                  disabled={savingAttendance === participant.id}
+                  aria-label={`${participant.name}: ${isPresent ? 'позначити відсутнім' : 'позначити присутнім'}`}
+                  className="flex-1 min-w-0 flex items-center gap-3 text-left disabled:opacity-60"
+                >
+                  <span className={`w-11 h-11 shrink-0 rounded-full flex items-center justify-center text-sm font-bold transition-colors duration-150 ${
+                    isPresent ? 'bg-green-600 text-white' : isAbsent ? 'bg-red-600/15 text-red-400 border border-red-600/40' : 'bg-white/5 text-zinc-400 border border-white/10'
+                  }`}>
+                    {isPresent ? <CheckCircle2 size={20} /> : isAbsent ? <XCircle size={20} /> : String(participant.name || '?').trim().charAt(0).toUpperCase()}
+                  </span>
+                  <span className="min-w-0">
+                    <span className="block text-[15px] font-semibold text-white truncate">{participant.name}</span>
+                    <span className="block text-xs text-zinc-500 truncate">
+                      {normalizeBeltName(participant.belt)} · {participant.rank_points || 0} балів
+                      {isFrozen ? ' · канікули' : participant.payment_status === 'paid' ? '' : ' · борг'}
+                    </span>
+                  </span>
+                </button>
+                <span className={`shrink-0 text-xs font-semibold ${isPresent ? 'text-green-400' : isAbsent ? 'text-red-400' : 'text-zinc-600'}`}>
+                  {isPresent ? 'Є' : isAbsent ? 'Нема' : '—'}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setPointsOpenId(current => current === participant.id ? null : participant.id)}
+                  aria-label={`Бали для ${participant.name}`}
+                  aria-expanded={pointsOpenId === participant.id}
+                  className={`shrink-0 w-10 h-10 rounded-full flex items-center justify-center border transition-colors ${pointsOpenId === participant.id ? 'bg-white text-black border-white' : 'bg-transparent text-zinc-400 border-white/10 hover:text-white'}`}
                 >
                   <Zap size={16} />
-                  Додати
                 </button>
               </div>
+              {pointsOpenId === participant.id && (
+                <div className="px-4 pb-4 grid grid-cols-[72px_minmax(0,1fr)_auto] gap-2">
+                  <input
+                    type="number"
+                    min="-50"
+                    max="50"
+                    value={draft.points}
+                    onChange={e => setDraft(participant.id, { points: e.target.value })}
+                    className="h-11 rounded-xl bg-black border border-white/10 px-3 text-sm font-semibold text-white outline-none focus:border-red-600"
+                    aria-label="Бали"
+                  />
+                  <input
+                    type="text"
+                    value={draft.note}
+                    onChange={e => setDraft(participant.id, { note: e.target.value })}
+                    placeholder="Нотатка для батьків"
+                    className="h-11 rounded-xl bg-black border border-white/10 px-3 text-sm text-white outline-none focus:border-red-600 placeholder:text-zinc-600"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => addPoints(participant.id)}
+                    disabled={savingPoints === participant.id}
+                    className="h-11 px-4 rounded-xl bg-[#C8102E] hover:bg-[#a50d26] disabled:bg-zinc-700 text-white text-sm font-semibold"
+                  >
+                    Додати
+                  </button>
+                </div>
+              )}
             </div>
           );
         })}
