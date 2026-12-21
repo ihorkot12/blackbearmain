@@ -87,6 +87,12 @@ const readRequirements = async (pool: any): Promise<Record<string, number>> => {
   }
 };
 
+// Тренер працює тільки зі своїми групами; записи без групи (нові реєстрації) йому теж видно.
+const coachScope = (req: express.Request) => {
+  const user = (req as any).user;
+  return user?.role === 'coach' && user?.coach_id ? Number(user.coach_id) : null;
+};
+
 export function registerParticipantTools(deps: Deps) {
   const { app, pool, requireStaff, requireAdmin, getParentParticipantId, getParentFamilyParticipantIds, logAuditAction } = deps;
 
@@ -169,14 +175,17 @@ export function registerParticipantTools(deps: Deps) {
   // ---------- Дублі й об'єднання ----------
 
   // Можливі дублі: однакове ім'я дитини (без урахування регістру й пробілів) у різних записах.
-  app.get('/api/admin/participants/duplicates', requireStaff, async (_req, res) => {
+  app.get('/api/admin/participants/duplicates', requireStaff, async (req, res) => {
     try {
+      const coachId = coachScope(req);
       const result = await pool.query(
         `SELECT p.id, p.name, p.birthday, p.belt, p.parent_name, p.parent_phone, p.phone, p.parent_login,
                 p.created_at, g.name AS group_name
            FROM participants p
            LEFT JOIN groups g ON g.id = p.group_id
-          WHERE COALESCE(p.status, 'active') <> 'deleted'`
+          WHERE COALESCE(p.status, 'active') <> 'deleted'
+            AND ($1::int IS NULL OR p.group_id IS NULL OR g.coach_id = $1)`,
+        [coachId]
       );
       const groups = new Map<string, any[]>();
       for (const row of result.rows) {
@@ -216,6 +225,20 @@ export function registerParticipantTools(deps: Deps) {
       if (!primary || !secondary) {
         await client.query('ROLLBACK');
         return res.status(404).json({ error: 'Запис не знайдено' });
+      }
+
+      const coachId = coachScope(req);
+      if (coachId !== null) {
+        const scope = await client.query(
+          `SELECT p.id, p.group_id, g.coach_id FROM participants p LEFT JOIN groups g ON g.id = p.group_id WHERE p.id = ANY($1::int[])`,
+          [[primaryId, secondaryId]]
+        );
+        const allowed = scope.rows.every((r: any) => r.group_id === null || Number(r.coach_id) === coachId);
+        const ownsOne = scope.rows.some((r: any) => r.group_id !== null && Number(r.coach_id) === coachId);
+        if (!allowed || !ownsOne) {
+          await client.query('ROLLBACK');
+          return res.status(403).json({ error: 'Можна об\'єднувати тільки учнів своїх груп' });
+        }
       }
 
       // Усі входи (логін + пароль) кожного запису: основний вхід батьків і додаткові доступи.
@@ -265,7 +288,15 @@ export function registerParticipantTools(deps: Deps) {
       }
 
       // ----- Та сама дитина -----
-      // 1) Рядки, що конфліктували б з унікальними ключами, прибираємо з другого запису.
+      // 1) Рядки, що конфліктували б з унікальними ключами. Присутність не губимо:
+      //    якщо в другому записі дитина «є», а в першому ні — перший стає «є».
+      await client.query(
+        `UPDATE attendance p SET status = 'present'
+           FROM attendance s
+          WHERE p.participant_id = $1 AND s.participant_id = $2 AND p.date = s.date
+            AND s.status = 'present' AND p.status IS DISTINCT FROM 'present'`,
+        [primaryId, secondaryId]
+      );
       await client.query(
         `DELETE FROM attendance s WHERE s.participant_id = $2
            AND EXISTS (SELECT 1 FROM attendance p WHERE p.participant_id = $1 AND p.date = s.date)`,
@@ -276,6 +307,16 @@ export function registerParticipantTools(deps: Deps) {
         return Boolean(r.rows[0]?.t);
       };
       if (await tableExists('homework_assignment_participants')) {
+        // Для того самого завдання лишаємо повніший запис (далі за статусом, більше щоденника, хвилин, балів).
+        const progressRank = `(CASE status WHEN 'approved' THEN 5 WHEN 'submitted' THEN 4 WHEN 'needs_work' THEN 3 WHEN 'in_progress' THEN 2 WHEN 'assigned' THEN 1 ELSE 0 END)`;
+        const score = (alias: string) => `(${progressRank.replace(/status/g, `${alias}.status`)} * 1000000 + COALESCE(jsonb_array_length(${alias}.diary_entries), 0) * 1000 + COALESCE(${alias}.total_minutes, 0) + COALESCE(${alias}.points_awarded, 0))`;
+        await client.query(
+          `DELETE FROM homework_assignment_participants p
+            USING homework_assignment_participants s
+            WHERE p.participant_id = $1 AND s.participant_id = $2 AND p.assignment_id = s.assignment_id
+              AND ${score('s')} > ${score('p')}`,
+          [primaryId, secondaryId]
+        );
         await client.query(
           `DELETE FROM homework_assignment_participants s WHERE s.participant_id = $2
              AND EXISTS (SELECT 1 FROM homework_assignment_participants p WHERE p.participant_id = $1 AND p.assignment_id = s.assignment_id)`,
