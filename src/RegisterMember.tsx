@@ -21,6 +21,7 @@ import { Button } from './components/Button';
 import { toast } from 'sonner';
 import SEO from './components/SEO';
 import { BELT_OPTIONS } from './belts';
+import { RegistrationConsents, useRequiredDocKeys } from './club/ClubDocs';
 
 type RegistrationType = 'parent_child' | 'adult';
 
@@ -60,6 +61,8 @@ export const RegisterMember = () => {
   const [loading, setLoading] = useState(true);
   const [copiedField, setCopiedField] = useState<string | null>(null);
 
+  const [consents, setConsents] = useState<Record<string, boolean | undefined>>({});
+  const requiredDocKeys = useRequiredDocKeys();
   const [accountInfo, setAccountInfo] = useState({
     parent_name: '',
     parent_phone: '',
@@ -218,6 +221,16 @@ export const RegisterMember = () => {
       return;
     }
 
+    if (requiredDocKeys === null) {
+      toast.error('Договір ще завантажується. Спробуйте за кілька секунд.');
+      return;
+    }
+
+    if (requiredDocKeys.some(key => consents[key] !== true)) {
+      toast.error('Погодьтесь з договором і обов\'язковими згодами');
+      return;
+    }
+
     setIsSubmitting(true);
 
     try {
@@ -237,7 +250,9 @@ export const RegisterMember = () => {
           parent_phone: phone,
           parent_email: email,
           password: accountInfo.password,
-          telegram_opt_in: accountInfo.telegram_opt_in
+          telegram_opt_in: accountInfo.telegram_opt_in,
+          consents: Object.fromEntries(Object.entries(consents).map(([k, v]) => [k, v === true])),
+          signed_name: isAdult ? adultName : accountInfo.parent_name.trim()
         })
       });
 
@@ -696,6 +711,8 @@ export const RegisterMember = () => {
                 </span>
               </label>
             </section>
+
+            <RegistrationConsents answers={consents} onChange={setConsents} />
 
             <div className="pt-2">
               <Button type="submit" className="w-full min-h-[62px]" disabled={isSubmitting}>

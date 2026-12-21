@@ -24,6 +24,7 @@ import shingiHandler from './_shingi/handler.js';
 import { registerShopRoutes } from './_shop/routes.js';
 import { getVapidKeys, savePushSubscription, deletePushSubscription, sendPushToParticipant } from './_shared/web-push.js';
 import { registerParticipantTools } from './_admin/participant-tools.js';
+import { registerDocumentsAndHealth, runHealthReminders, missingRequiredConsents, recordRegistrationConsents } from './_club/documents-health.js';
 import {
   attendanceChatData,
   attendanceState,
@@ -3419,7 +3420,12 @@ async function startServer() {
 
     try {
       const result = await sendCoachMorningDigests(req);
-      res.json({ success: true, ...result });
+      // Щоранку: нагадування батькам про медогляд/страховку, що закінчуються за 14 днів.
+      const health = await runHealthReminders(pool, (id, type, message) => notifyParent(id, type, message)).catch((error: any) => {
+        console.warn('Health reminders failed:', error);
+        return { healthReminders: 0 };
+      });
+      res.json({ success: true, ...result, ...health });
     } catch (e) {
       console.error('Failed to send coach digest:', e);
       res.status(500).json({ error: "Failed to send coach digest" });
@@ -5026,6 +5032,7 @@ async function startServer() {
   // Магазин мерчу (сайт і додаток)
   registerShopRoutes({ app, pool, requireAuth, requireAdmin, sendTelegramMessage, verifyToken: verifyAuthToken });
   registerParticipantTools({ app, pool, requireStaff, requireAdmin, getParentParticipantId, getParentFamilyParticipantIds, logAuditAction });
+  registerDocumentsAndHealth({ app, pool, requireStaff, requireAdmin, getParentParticipantId, getParentFamilyParticipantIds, notifyParent: (id, type, message) => notifyParent(id, type, message), logAuditAction });
 
   // Видалення акаунта з мобільного додатка (App Store 5.1.1(v)): запит фіксується і йде адміну в Telegram.
   app.post('/api/account/delete-request', requireAuth, async (req, res) => {
@@ -5198,6 +5205,16 @@ async function startServer() {
     }
 
     try {
+      const missingConsents = await missingRequiredConsents(pool, req.body?.consents);
+      if (missingConsents.length) {
+        return res.status(400).json({ error: `Потрібно погодитись: ${missingConsents.join(', ')}` });
+      }
+    } catch (e) {
+      console.error('Consent check failed:', e);
+      return res.status(503).json({ error: 'Не вдалося перевірити договір. Спробуйте ще раз.' });
+    }
+
+    try {
       const hashedPassword = await bcrypt.hash(rawPassword, 10);
       const results: number[] = [];
 
@@ -5230,6 +5247,9 @@ async function startServer() {
       }
 
       console.log('Member registration saved; Telegram delivery remains limited to important messages.');
+
+      await recordRegistrationConsents(pool, req, results, req.body?.consents, String(req.body?.signed_name || parent_name || '').trim())
+        .catch((error: any) => console.error('Registration consents were not recorded; parents will be asked to sign in the cabinet:', error));
 
       if (results.length > 0) {
         (req.session as any).participantId = results[0];

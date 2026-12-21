@@ -30,6 +30,7 @@ import {
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { ClubEmblem } from './components/ClubEmblem';
+import { ParentDocumentsCard, ParentHealthCard } from './club/ClubDocs';
 import { toast, Toaster } from 'sonner';
 import { normalizeBeltName } from './belts';
 import KarateManual from './KarateManual';
@@ -1330,6 +1331,11 @@ const ParentPanel = () => {
                   <ChevronRight className="ml-auto shrink-0 text-zinc-400" size={20} />
                 </button>
               </header>
+
+              <div className="space-y-3">
+                <ParentDocumentsCard />
+                <ParentHealthCard participantId={participant?.id} />
+              </div>
 
               <section className="grid gap-4 xl:grid-cols-[1.12fr_0.88fr]">
                 <motion.button
