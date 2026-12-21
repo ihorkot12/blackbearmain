@@ -21,7 +21,7 @@ import {
 } from 'recharts';
 import { motion, AnimatePresence } from 'motion/react';
 import { ClubEmblem } from './components/ClubEmblem';
-import { BeltRequirementsCard, DuplicateMergePanel } from './admin/StaffTools';
+import { BeltRequirementsCard, DuplicateMergePanel, HealthDocsPanel, DocumentsEditorCard } from './admin/StaffTools';
 import { toast, Toaster } from 'sonner';
 import { BELT_OPTIONS, getBeltColorClass, hasSilverStripe, normalizeBeltName } from './belts';
 import KarateManual from './KarateManual';
@@ -2807,6 +2807,7 @@ const SettingsEditor = () => {
   return (
     <div className="space-y-8">
       <BeltRequirementsCard />
+      <DocumentsEditorCard />
       <div className="flex justify-between items-center">
         <h2 className="text-4xl font-black uppercase tracking-tight">Налаштування системи</h2>
         <button 
@@ -3576,6 +3577,7 @@ const ParticipantsEditor = ({ initialAction, onActionComplete, role, coachId }: 
         </div>
       </div>
 
+      <HealthDocsPanel />
       <DuplicateMergePanel onMerged={fetchData} />
 
       <div className="flex flex-col sm:flex-row gap-4">

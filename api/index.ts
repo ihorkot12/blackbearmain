@@ -24,6 +24,7 @@ import shingiHandler from './_shingi/handler.js';
 import { registerShopRoutes } from './_shop/routes.js';
 import { getVapidKeys, savePushSubscription, deletePushSubscription, sendPushToParticipant } from './_shared/web-push.js';
 import { registerParticipantTools } from './_admin/participant-tools.js';
+import { registerDocumentsAndHealth, runHealthReminders } from './_club/documents-health.js';
 import {
   attendanceChatData,
   attendanceState,
@@ -3419,7 +3420,12 @@ async function startServer() {
 
     try {
       const result = await sendCoachMorningDigests(req);
-      res.json({ success: true, ...result });
+      // Щоранку: нагадування батькам про медогляд/страховку, що закінчуються за 14 днів.
+      const health = await runHealthReminders(pool, (id, type, message) => notifyParent(id, type, message)).catch((error: any) => {
+        console.warn('Health reminders failed:', error);
+        return { healthReminders: 0 };
+      });
+      res.json({ success: true, ...result, ...health });
     } catch (e) {
       console.error('Failed to send coach digest:', e);
       res.status(500).json({ error: "Failed to send coach digest" });
@@ -5026,6 +5032,7 @@ async function startServer() {
   // Магазин мерчу (сайт і додаток)
   registerShopRoutes({ app, pool, requireAuth, requireAdmin, sendTelegramMessage, verifyToken: verifyAuthToken });
   registerParticipantTools({ app, pool, requireStaff, requireAdmin, getParentParticipantId, getParentFamilyParticipantIds, logAuditAction });
+  registerDocumentsAndHealth({ app, pool, requireStaff, requireAdmin, getParentParticipantId, getParentFamilyParticipantIds, notifyParent: (id, type, message) => notifyParent(id, type, message), logAuditAction });
 
   // Видалення акаунта з мобільного додатка (App Store 5.1.1(v)): запит фіксується і йде адміну в Telegram.
   app.post('/api/account/delete-request', requireAuth, async (req, res) => {

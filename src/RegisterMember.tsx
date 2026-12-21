@@ -21,6 +21,7 @@ import { Button } from './components/Button';
 import { toast } from 'sonner';
 import SEO from './components/SEO';
 import { BELT_OPTIONS } from './belts';
+import { RegistrationConsents, useRequiredDocKeys, submitConsents } from './club/ClubDocs';
 
 type RegistrationType = 'parent_child' | 'adult';
 
@@ -60,6 +61,8 @@ export const RegisterMember = () => {
   const [loading, setLoading] = useState(true);
   const [copiedField, setCopiedField] = useState<string | null>(null);
 
+  const [consents, setConsents] = useState<Record<string, boolean | undefined>>({});
+  const requiredDocKeys = useRequiredDocKeys();
   const [accountInfo, setAccountInfo] = useState({
     parent_name: '',
     parent_phone: '',
@@ -218,6 +221,11 @@ export const RegisterMember = () => {
       return;
     }
 
+    if ((requiredDocKeys || []).some(key => consents[key] !== true)) {
+      toast.error('Погодьтесь з договором і обов\'язковими згодами');
+      return;
+    }
+
     setIsSubmitting(true);
 
     try {
@@ -268,6 +276,8 @@ export const RegisterMember = () => {
             localStorage.removeItem('admin_role');
             localStorage.setItem('parent_token', auth.token);
             localStorage.setItem('parent_name', auth.name || '');
+            // Фіксуємо згоди з форми реєстрації за новим акаунтом.
+            await submitConsents(consents, isAdult ? (members[0]?.name.trim() || '') : accountInfo.parent_name.trim()).catch(() => false);
           }
         }
       } catch {
@@ -696,6 +706,8 @@ export const RegisterMember = () => {
                 </span>
               </label>
             </section>
+
+            <RegistrationConsents answers={consents} onChange={setConsents} />
 
             <div className="pt-2">
               <Button type="submit" className="w-full min-h-[62px]" disabled={isSubmitting}>
