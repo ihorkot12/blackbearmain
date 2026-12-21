@@ -1124,8 +1124,9 @@ async function startServer() {
   // Тільки працівники клубу (адмін або тренер); батьківський токен сюди не пускається.
   const requireStaff = (req: express.Request, res: express.Response, next: express.NextFunction) => {
     requireAuth(req, res, () => {
-      const role = (req as any).user?.role;
-      if (role && role !== 'parent') {
+      const user = (req as any).user;
+      // Батьки завжди мають role = 'parent'; працівники — рядок admin_users (роль може бути порожньою в старих записах).
+      if (user && user.role !== 'parent') {
         next();
       } else {
         res.status(403).json({ error: 'Forbidden: staff access required' });
@@ -3293,7 +3294,7 @@ async function startServer() {
     });
   });
 
-  app.get("/api/admin/coach-telegram", requireAuth, async (req, res) => {
+  app.get("/api/admin/coach-telegram", requireStaff, async (req, res) => {
     if (!pool) return res.status(500).json({ error: "Database not configured" });
 
     const user = (req as any).user;
@@ -3597,7 +3598,7 @@ async function startServer() {
   }
 
   // Leads
-  app.get("/api/leads", requireAuth, async (req, res) => {
+  app.get("/api/leads", requireStaff, async (req, res) => {
     if (!pool) return res.json([]);
     const user = (req as any).user;
     try {
@@ -3622,7 +3623,7 @@ async function startServer() {
   });
 
   // Delete all leads
-  app.delete('/api/leads/delete-all', requireAuth, async (req, res) => {
+  app.delete('/api/leads/delete-all', requireStaff, async (req, res) => {
     try {
       await pool.query('DELETE FROM leads');
       res.json({ message: 'All leads deleted' });
@@ -3671,7 +3672,7 @@ async function startServer() {
     return new Date().toISOString().split('T')[0];
   }
 
-  app.post("/api/attendance/bulk", requireAuth, async (req, res) => {
+  app.post("/api/attendance/bulk", requireStaff, async (req, res) => {
     if (!pool) return res.status(500).json({ error: "Database not configured" });
     const { participants, date, status } = req.body;
 
@@ -3952,7 +3953,7 @@ async function startServer() {
 
   // --- End Scheduled Tasks ---
 
-  app.delete("/api/leads/delete-all", requireAuth, async (req, res) => {
+  app.delete("/api/leads/delete-all", requireStaff, async (req, res) => {
     if (!pool) return res.status(500).json({ error: "Database not configured" });
     try {
       await pool.query("DELETE FROM leads");
@@ -3962,7 +3963,7 @@ async function startServer() {
     }
   });
 
-  app.delete("/api/leads/:id", requireAuth, async (req, res) => {
+  app.delete("/api/leads/:id", requireStaff, async (req, res) => {
     if (!pool) return res.status(500).json({ error: "Database not configured" });
     try {
       await pool.query("DELETE FROM leads WHERE id = $1", [req.params.id]);
@@ -3972,7 +3973,7 @@ async function startServer() {
     }
   });
 
-  app.put("/api/leads/:id", requireAuth, async (req, res) => {
+  app.put("/api/leads/:id", requireStaff, async (req, res) => {
     if (!pool) return res.status(500).json({ error: "Database not configured" });
     const { name, phone, age_group, location, status, value, assigned_coach_id, converted_participant_id } = req.body;
     try {
@@ -4308,7 +4309,7 @@ async function startServer() {
     }
   });
 
-  app.post("/api/content", requireAuth, async (req, res) => {
+  app.post("/api/content", requireStaff, async (req, res) => {
     if (!pool) return res.status(500).json({ error: "Database not configured" });
     const updates = req.body;
     try {
@@ -4382,7 +4383,7 @@ async function startServer() {
     }
   });
 
-  app.get("/api/coaches/:id", requireAuth, async (req, res) => {
+  app.get("/api/coaches/:id", requireStaff, async (req, res) => {
     if (!pool) return res.status(500).json({ error: "Database not configured" });
     try {
       const result = await pool.query("SELECT * FROM coaches WHERE id = $1", [req.params.id]);
@@ -4393,7 +4394,7 @@ async function startServer() {
     }
   });
 
-  app.post("/api/coaches", requireAuth, async (req, res) => {
+  app.post("/api/coaches", requireStaff, async (req, res) => {
     if (!pool) return res.status(500).json({ error: "Database not configured" });
     const { name, role, bio, achievements, photo, phone, telegram_username, telegram_chat_id } = req.body;
     try {
@@ -4421,7 +4422,7 @@ async function startServer() {
     }
   });
 
-  app.delete("/api/coaches/:id", requireAuth, async (req, res) => {
+  app.delete("/api/coaches/:id", requireStaff, async (req, res) => {
     if (!pool) return res.status(500).json({ error: "Database not configured" });
     try {
       await pool.query("DELETE FROM coaches WHERE id = $1", [req.params.id]);
@@ -4433,7 +4434,7 @@ async function startServer() {
     }
   });
 
-  app.post('/api/coaches/:id/photo', requireAuth, async (req, res) => {
+  app.post('/api/coaches/:id/photo', requireStaff, async (req, res) => {
     if (!pool) return res.status(500).json({ error: "Database not configured" });
     const { photo } = req.body;
     try {
@@ -4446,7 +4447,7 @@ async function startServer() {
     }
   });
 
-  app.put('/api/coaches/:id/contact', requireAuth, async (req, res) => {
+  app.put('/api/coaches/:id/contact', requireStaff, async (req, res) => {
     if (!pool) return res.status(500).json({ error: "Database not configured" });
     const user = (req as any).user;
     const coachId = Number(req.params.id);
@@ -4482,7 +4483,7 @@ async function startServer() {
     }
   });
 
-  app.put('/api/coaches/:id', requireAuth, async (req, res) => {
+  app.put('/api/coaches/:id', requireStaff, async (req, res) => {
     const { name, role, bio, achievements, photo, phone, telegram_username, telegram_chat_id } = req.body;
     try {
       let query = `UPDATE coaches
@@ -4537,7 +4538,7 @@ async function startServer() {
     }
   });
 
-  app.post("/api/locations", requireAuth, async (req, res) => {
+  app.post("/api/locations", requireStaff, async (req, res) => {
     if (!pool) return res.status(500).json({ error: "Database not configured" });
     const { name, address, map_link, order_index } = req.body;
     try {
@@ -4553,7 +4554,7 @@ async function startServer() {
     }
   });
 
-  app.put("/api/locations/:id", requireAuth, async (req, res) => {
+  app.put("/api/locations/:id", requireStaff, async (req, res) => {
     if (!pool) return res.status(500).json({ error: "Database not configured" });
     const { name, address, map_link, order_index } = req.body;
     try {
@@ -4569,7 +4570,7 @@ async function startServer() {
     }
   });
 
-  app.delete("/api/locations/:id", requireAuth, async (req, res) => {
+  app.delete("/api/locations/:id", requireStaff, async (req, res) => {
     if (!pool) return res.status(500).json({ error: "Database not configured" });
     try {
       await pool.query("DELETE FROM locations WHERE id = $1", [req.params.id]);
@@ -4601,7 +4602,7 @@ async function startServer() {
     }
   });
 
-  app.get("/api/admin/recent-messages", requireAuth, async (req, res) => {
+  app.get("/api/admin/recent-messages", requireStaff, async (req, res) => {
     if (!pool) return res.json([]);
     try {
       const result = await pool.query(`
@@ -4619,7 +4620,7 @@ async function startServer() {
     }
   });
 
-  app.get("/api/admin/schedule", requireAuth, async (req, res) => {
+  app.get("/api/admin/schedule", requireStaff, async (req, res) => {
     if (!pool) return res.json([]);
     const user = (req as any).user;
     try {
@@ -4642,7 +4643,7 @@ async function startServer() {
     }
   });
 
-  app.post("/api/schedule", requireAuth, async (req, res) => {
+  app.post("/api/schedule", requireStaff, async (req, res) => {
     if (!pool) return res.status(500).json({ error: "Database not configured" });
     const { location_id, coach_id, day_of_week, start_time, end_time, group_name, price, order_index } = req.body;
     try {
@@ -4659,7 +4660,7 @@ async function startServer() {
     }
   });
 
-  app.put("/api/schedule/:id", requireAuth, async (req, res) => {
+  app.put("/api/schedule/:id", requireStaff, async (req, res) => {
     if (!pool) return res.status(500).json({ error: "Database not configured" });
     const { location_id, coach_id, day_of_week, start_time, end_time, group_name, price, order_index } = req.body;
     try {
@@ -4676,7 +4677,7 @@ async function startServer() {
     }
   });
 
-  app.delete("/api/schedule/:id", requireAuth, async (req, res) => {
+  app.delete("/api/schedule/:id", requireStaff, async (req, res) => {
     if (!pool) return res.status(500).json({ error: "Database not configured" });
     try {
       await pool.query("DELETE FROM schedule WHERE id = $1", [req.params.id]);
@@ -4924,7 +4925,7 @@ async function startServer() {
   });
 
   // Admin Users Management
-  app.get("/api/admin/users", requireAuth, async (req, res) => {
+  app.get("/api/admin/users", requireStaff, async (req, res) => {
     if ((req as any).user.role !== 'admin') return res.status(403).json({ error: "Forbidden" });
     try {
       const result = await pool.query("SELECT id, login, role, name, coach_id FROM admin_users ORDER BY id ASC");
@@ -4934,7 +4935,7 @@ async function startServer() {
     }
   });
 
-  app.post("/api/admin/users", requireAuth, async (req, res) => {
+  app.post("/api/admin/users", requireStaff, async (req, res) => {
     if ((req as any).user.role !== 'admin') return res.status(403).json({ error: "Forbidden" });
     const { login, password, role, name, coach_id } = req.body;
     try {
@@ -4949,7 +4950,7 @@ async function startServer() {
     }
   });
 
-  app.put("/api/admin/users/:id", requireAuth, async (req, res) => {
+  app.put("/api/admin/users/:id", requireStaff, async (req, res) => {
     if ((req as any).user.role !== 'admin') return res.status(403).json({ error: "Forbidden" });
     const { login, password, role, name, coach_id } = req.body;
     try {
@@ -4971,7 +4972,7 @@ async function startServer() {
     }
   });
 
-  app.delete("/api/admin/users/:id", requireAuth, async (req, res) => {
+  app.delete("/api/admin/users/:id", requireStaff, async (req, res) => {
     if ((req as any).user.role !== 'admin') return res.status(403).json({ error: "Forbidden" });
     try {
       await pool.query("DELETE FROM admin_users WHERE id = $1", [req.params.id]);
@@ -5098,7 +5099,7 @@ async function startServer() {
     }
   });
 
-  app.get("/api/participants/export", requireAuth, async (req, res) => {
+  app.get("/api/participants/export", requireStaff, async (req, res) => {
     if (!pool) return res.status(500).json({ error: "Database not configured" });
     try {
       const result = await pool.query(`
@@ -5319,7 +5320,7 @@ async function startServer() {
     }
   });
 
-  app.post("/api/parent/send-credentials", requireAuth, async (req, res) => {
+  app.post("/api/parent/send-credentials", requireStaff, async (req, res) => {
     if (!pool) return res.status(500).json({ error: "Database not configured" });
     const { participantId } = req.body;
 
@@ -5658,7 +5659,7 @@ ${isHashed ? '\n<i>Примітка: Ваш пароль зашифровано.
     });
   };
 
-  app.post("/api/participants/import", requireAuth, handleImportUpload, async (req, res) => {
+  app.post("/api/participants/import", requireStaff, handleImportUpload, async (req, res) => {
     if (!pool) return res.status(500).json({ error: "Database not configured" });
 
     let data: any[] = [];
@@ -6010,7 +6011,7 @@ ${isHashed ? '\n<i>Примітка: Ваш пароль зашифровано.
       res.status(500).json({ error: `Failed to import participants: ${e.message}` });
     }
   });
-  app.get("/api/participants", requireAuth, async (req, res) => {
+  app.get("/api/participants", requireStaff, async (req, res) => {
     if (!pool) return res.json([]);
     const user = (req as any).user;
     const search = req.query.search as string;
@@ -6048,7 +6049,7 @@ ${isHashed ? '\n<i>Примітка: Ваш пароль зашифровано.
     }
   });
 
-  app.post("/api/participants", requireAuth, async (req, res) => {
+  app.post("/api/participants", requireStaff, async (req, res) => {
     if (!pool) return res.status(500).json({ error: "Database not configured" });
     const {
       name,
@@ -6120,7 +6121,7 @@ ${isHashed ? '\n<i>Примітка: Ваш пароль зашифровано.
     }
   });
 
-  app.put("/api/participants/:id", requireAuth, async (req, res) => {
+  app.put("/api/participants/:id", requireStaff, async (req, res) => {
     if (!pool) return res.status(500).json({ error: "Database not configured" });
 
     try {
@@ -6477,7 +6478,7 @@ ${isHashed ? '\n<i>Примітка: Ваш пароль зашифровано.
     }
   });
 
-  app.delete("/api/participants/:id", requireAuth, async (req, res) => {
+  app.delete("/api/participants/:id", requireStaff, async (req, res) => {
     if (!pool) return res.status(500).json({ error: "Database not configured" });
     try {
       const user = (req as any).user;
@@ -6491,7 +6492,7 @@ ${isHashed ? '\n<i>Примітка: Ваш пароль зашифровано.
     }
   });
 
-  app.put("/api/participants/:id/progress", requireAuth, async (req, res) => {
+  app.put("/api/participants/:id/progress", requireStaff, async (req, res) => {
     if (!pool) return res.status(500).json({ error: "Database not configured" });
     const { id } = req.params;
     const { exam_readiness, skill_checklist } = req.body;
@@ -6510,7 +6511,7 @@ ${isHashed ? '\n<i>Примітка: Ваш пароль зашифровано.
     }
   });
 
-  app.put("/api/participants/:id/rank", requireAuth, async (req, res) => {
+  app.put("/api/participants/:id/rank", requireStaff, async (req, res) => {
     if (!pool) return res.status(500).json({ error: "Database not configured" });
     const { belt, rank_points } = req.body;
     try {
@@ -6534,7 +6535,7 @@ ${isHashed ? '\n<i>Примітка: Ваш пароль зашифровано.
     }
   });
 
-  app.post("/api/participants/:id/points", requireAuth, async (req, res) => {
+  app.post("/api/participants/:id/points", requireStaff, async (req, res) => {
     if (!pool) return res.status(500).json({ error: "Database not configured" });
 
     const user = (req as any).user;
@@ -6600,7 +6601,7 @@ ${isHashed ? '\n<i>Примітка: Ваш пароль зашифровано.
   });
 
   // Badges (Achievements)
-  app.get("/api/badges", requireAuth, async (req, res) => {
+  app.get("/api/badges", requireStaff, async (req, res) => {
     if (!pool) return res.json([]);
     const user = (req as any).user;
     try {
@@ -6623,7 +6624,7 @@ ${isHashed ? '\n<i>Примітка: Ваш пароль зашифровано.
     }
   });
 
-  app.get("/api/participants/:id/badges", requireAuth, async (req, res) => {
+  app.get("/api/participants/:id/badges", requireStaff, async (req, res) => {
     if (!pool) return res.json([]);
     const user = (req as any).user;
     try {
@@ -6647,7 +6648,7 @@ ${isHashed ? '\n<i>Примітка: Ваш пароль зашифровано.
     }
   });
 
-  app.post("/api/badges", requireAuth, async (req, res) => {
+  app.post("/api/badges", requireStaff, async (req, res) => {
     if (!pool) return res.status(500).json({ error: "Database not configured" });
     const { participant_id, type, date } = req.body;
     const normalizedDate = normalizeDate(date);
@@ -6692,7 +6693,7 @@ ${isHashed ? '\n<i>Примітка: Ваш пароль зашифровано.
     }
   });
 
-  app.delete("/api/badges/:id", requireAuth, async (req, res) => {
+  app.delete("/api/badges/:id", requireStaff, async (req, res) => {
     if (!pool) return res.status(500).json({ error: "Database not configured" });
     try {
       await pool.query("BEGIN");
@@ -6731,7 +6732,7 @@ ${isHashed ? '\n<i>Примітка: Ваш пароль зашифровано.
   });
 
   // Competitions
-  app.get("/api/competitions", requireAuth, async (req, res) => {
+  app.get("/api/competitions", requireStaff, async (req, res) => {
     if (!pool) return res.json([]);
     const user = (req as any).user;
     try {
@@ -6754,7 +6755,7 @@ ${isHashed ? '\n<i>Примітка: Ваш пароль зашифровано.
     }
   });
 
-  app.get("/api/participants/:id/competitions", requireAuth, async (req, res) => {
+  app.get("/api/participants/:id/competitions", requireStaff, async (req, res) => {
     if (!pool) return res.json([]);
     const user = (req as any).user;
     try {
@@ -6778,7 +6779,7 @@ ${isHashed ? '\n<i>Примітка: Ваш пароль зашифровано.
     }
   });
 
-  app.post("/api/competitions", requireAuth, async (req, res) => {
+  app.post("/api/competitions", requireStaff, async (req, res) => {
     if (!pool) return res.status(500).json({ error: "Database not configured" });
     const { participant_id, name, result, date, type = 'competition' } = req.body;
     if (!participant_id || !name) {
@@ -6843,7 +6844,7 @@ ${isHashed ? '\n<i>Примітка: Ваш пароль зашифровано.
     }
   });
 
-  app.delete("/api/competitions/:id", requireAuth, async (req, res) => {
+  app.delete("/api/competitions/:id", requireStaff, async (req, res) => {
     if (!pool) return res.status(500).json({ error: "Database not configured" });
     try {
       await pool.query("BEGIN");
@@ -6881,7 +6882,7 @@ ${isHashed ? '\n<i>Примітка: Ваш пароль зашифровано.
   });
 
   // Groups
-  app.get("/api/groups", requireAuth, async (req, res) => {
+  app.get("/api/groups", requireStaff, async (req, res) => {
     if (!pool) return res.json([]);
     const user = (req as any).user;
     try {
@@ -6912,7 +6913,7 @@ ${isHashed ? '\n<i>Примітка: Ваш пароль зашифровано.
     }
   });
 
-  app.post("/api/groups", requireAuth, async (req, res) => {
+  app.post("/api/groups", requireStaff, async (req, res) => {
     if (!pool) return res.status(500).json({ error: "Database not configured" });
     const { name, location_id, coach_id, order_index } = req.body;
     const user = (req as any).user;
@@ -6929,7 +6930,7 @@ ${isHashed ? '\n<i>Примітка: Ваш пароль зашифровано.
     }
   });
 
-  app.put("/api/groups/:id", requireAuth, async (req, res) => {
+  app.put("/api/groups/:id", requireStaff, async (req, res) => {
     if (!pool) return res.status(500).json({ error: "Database not configured" });
     const { name, location_id, coach_id, order_index } = req.body;
     const user = (req as any).user;
@@ -6952,7 +6953,7 @@ ${isHashed ? '\n<i>Примітка: Ваш пароль зашифровано.
     }
   });
 
-  app.delete("/api/groups/:id", requireAuth, async (req, res) => {
+  app.delete("/api/groups/:id", requireStaff, async (req, res) => {
     if (!pool) return res.status(500).json({ error: "Database not configured" });
     const user = (req as any).user;
     try {
@@ -6970,7 +6971,7 @@ ${isHashed ? '\n<i>Примітка: Ваш пароль зашифровано.
   });
 
   // Homework
-  app.get("/api/homework/library", requireAuth, async (req, res) => {
+  app.get("/api/homework/library", requireStaff, async (req, res) => {
     try {
       const library = await getRuntimeHomeworkLibrary();
       res.json({
@@ -6984,7 +6985,7 @@ ${isHashed ? '\n<i>Примітка: Ваш пароль зашифровано.
     }
   });
 
-  app.post("/api/homework/library/sync", requireAuth, async (req, res) => {
+  app.post("/api/homework/library/sync", requireStaff, async (req, res) => {
     if (!pool) return res.status(500).json({ error: "Database not configured" });
     const user = (req as any).user;
     if (user?.role !== 'admin') return res.status(403).json({ error: "Only admin can sync homework library" });
@@ -7092,7 +7093,7 @@ ${isHashed ? '\n<i>Примітка: Ваш пароль зашифровано.
     }
   });
 
-  app.post("/api/homework/generate", requireAuth, async (req, res) => {
+  app.post("/api/homework/generate", requireStaff, async (req, res) => {
     try {
       const library = await getRuntimeHomeworkLibrary();
       res.json({
@@ -7108,7 +7109,7 @@ ${isHashed ? '\n<i>Примітка: Ваш пароль зашифровано.
     }
   });
 
-  app.get("/api/homework", requireAuth, async (req, res) => {
+  app.get("/api/homework", requireStaff, async (req, res) => {
     if (!pool) return res.json([]);
     const user = (req as any).user;
 
@@ -7148,7 +7149,7 @@ ${isHashed ? '\n<i>Примітка: Ваш пароль зашифровано.
     }
   });
 
-  app.get("/api/homework/submissions", requireAuth, async (req, res) => {
+  app.get("/api/homework/submissions", requireStaff, async (req, res) => {
     if (!pool) return res.json([]);
     const user = (req as any).user;
 
@@ -7209,7 +7210,7 @@ ${isHashed ? '\n<i>Примітка: Ваш пароль зашифровано.
     }
   });
 
-  app.post("/api/homework", requireAuth, async (req, res) => {
+  app.post("/api/homework", requireStaff, async (req, res) => {
     if (!pool) return res.status(500).json({ error: "Database not configured" });
     const user = (req as any).user;
     const {
@@ -7327,7 +7328,7 @@ ${isHashed ? '\n<i>Примітка: Ваш пароль зашифровано.
     }
   });
 
-  app.patch("/api/homework/:id/archive", requireAuth, async (req, res) => {
+  app.patch("/api/homework/:id/archive", requireStaff, async (req, res) => {
     if (!pool) return res.status(500).json({ error: "Database not configured" });
     const user = (req as any).user;
     try {
@@ -7348,7 +7349,7 @@ ${isHashed ? '\n<i>Примітка: Ваш пароль зашифровано.
     }
   });
 
-  app.delete("/api/homework/:id", requireAuth, async (req, res) => {
+  app.delete("/api/homework/:id", requireStaff, async (req, res) => {
     if (!pool) return res.status(500).json({ error: "Database not configured" });
     const user = (req as any).user;
     const client = await pool.connect();
@@ -7401,7 +7402,7 @@ ${isHashed ? '\n<i>Примітка: Ваш пароль зашифровано.
     }
   });
 
-  app.patch("/api/homework/submissions/:id/review", requireAuth, async (req, res) => {
+  app.patch("/api/homework/submissions/:id/review", requireStaff, async (req, res) => {
     if (!pool) return res.status(500).json({ error: "Database not configured" });
     const user = (req as any).user;
     const status = ['approved', 'needs_work'].includes(String(req.body?.status)) ? String(req.body.status) : 'approved';
@@ -7540,12 +7541,12 @@ ${isHashed ? '\n<i>Примітка: Ваш пароль зашифровано.
     }
   };
 
-  app.post("/api/admin/run-workflows", requireAuth, async (req, res) => {
+  app.post("/api/admin/run-workflows", requireStaff, async (req, res) => {
     await runWorkflows();
     res.json({ success: true });
   });
 
-  app.get("/api/dashboard/stats", requireAuth, async (req, res) => {
+  app.get("/api/dashboard/stats", requireStaff, async (req, res) => {
     if (!pool) return res.status(500).json({ error: "Database not configured" });
     const user = (req as any).user;
     try {
@@ -7646,7 +7647,7 @@ ${isHashed ? '\n<i>Примітка: Ваш пароль зашифровано.
   });
 
   // Payments API
-  app.get("/api/payments", requireAuth, async (req, res) => {
+  app.get("/api/payments", requireStaff, async (req, res) => {
     if (!pool) return res.json([]);
     const user = (req as any).user;
     const { month, year, participant_id } = req.query;
@@ -7761,7 +7762,7 @@ ${isHashed ? '\n<i>Примітка: Ваш пароль зашифровано.
     }
   });
 
-  app.post("/api/payment-reminders", requireAuth, async (req, res) => {
+  app.post("/api/payment-reminders", requireStaff, async (req, res) => {
     if (!pool) return res.status(500).json({ error: "Database not configured" });
     const user = (req as any).user;
 
@@ -7829,7 +7830,7 @@ ${isHashed ? '\n<i>Примітка: Ваш пароль зашифровано.
     }
   });
 
-  app.get("/api/notifications", requireAuth, async (req, res) => {
+  app.get("/api/notifications", requireStaff, async (req, res) => {
     if (!pool) return res.json([]);
     const user = (req as any).user;
     try {
@@ -7852,7 +7853,7 @@ ${isHashed ? '\n<i>Примітка: Ваш пароль зашифровано.
     }
   });
 
-  app.delete("/api/notifications", requireAuth, async (req, res) => {
+  app.delete("/api/notifications", requireStaff, async (req, res) => {
     if (!pool) return res.status(500).json({ error: "Database not configured" });
     const user = (req as any).user;
     try {
@@ -7877,7 +7878,7 @@ ${isHashed ? '\n<i>Примітка: Ваш пароль зашифровано.
     }
   });
 
-  app.delete("/api/notifications/:id", requireAuth, async (req, res) => {
+  app.delete("/api/notifications/:id", requireStaff, async (req, res) => {
     if (!pool) return res.status(500).json({ error: "Database not configured" });
     try {
       await pool.query("DELETE FROM notifications WHERE id = $1", [req.params.id]);
@@ -7887,7 +7888,7 @@ ${isHashed ? '\n<i>Примітка: Ваш пароль зашифровано.
     }
   });
 
-  app.delete("/api/messages", requireAuth, async (req, res) => {
+  app.delete("/api/messages", requireStaff, async (req, res) => {
     if (!pool) return res.status(500).json({ error: "Database not configured" });
     const user = (req as any).user;
     try {
@@ -7914,7 +7915,7 @@ ${isHashed ? '\n<i>Примітка: Ваш пароль зашифровано.
   });
 
   // Financial Reports
-  app.get("/api/reports/finance", requireAuth, async (req, res) => {
+  app.get("/api/reports/finance", requireStaff, async (req, res) => {
     if (!pool) return res.json({});
     const user = (req as any).user;
     const { year } = req.query;
@@ -7975,7 +7976,7 @@ ${isHashed ? '\n<i>Примітка: Ваш пароль зашифровано.
     }
   });
 
-  app.post("/api/admin/notify", requireAuth, async (req, res) => {
+  app.post("/api/admin/notify", requireStaff, async (req, res) => {
     if (!pool) return res.status(500).json({ error: "DB error" });
     const { participantId, message } = req.body;
     try {
@@ -7991,7 +7992,7 @@ ${isHashed ? '\n<i>Примітка: Ваш пароль зашифровано.
     }
   });
 
-  app.post("/api/admin/notify/mass", requireAuth, async (req, res) => {
+  app.post("/api/admin/notify/mass", requireStaff, async (req, res) => {
     if (!pool) return res.status(500).json({ error: "DB error" });
     const { message, group_id } = req.body;
     const coachName = (req as any).user?.name || 'Адмін';
@@ -8034,7 +8035,7 @@ ${isHashed ? '\n<i>Примітка: Ваш пароль зашифровано.
     }
   });
 
-  app.post("/api/bug-report", requireAuth, async (req, res) => {
+  app.post("/api/bug-report", requireStaff, async (req, res) => {
     const user = (req as any).user || {};
     const { message, page, activeTab, role, userName, userAgent } = req.body || {};
     const text = String(message || '').trim();
@@ -8251,7 +8252,7 @@ ${isHashed ? '\n<i>Примітка: Ваш пароль зашифровано.
   });
 
   // Attendance
-  app.get("/api/attendance/:date", requireAuth, async (req, res) => {
+  app.get("/api/attendance/:date", requireStaff, async (req, res) => {
     if (!pool) return res.json([]);
     const user = (req as any).user;
     try {
@@ -8277,7 +8278,7 @@ ${isHashed ? '\n<i>Примітка: Ваш пароль зашифровано.
     }
   });
 
-  app.post("/api/attendance", requireAuth, async (req, res) => {
+  app.post("/api/attendance", requireStaff, async (req, res) => {
     if (!pool) return res.status(500).json({ error: "Database not configured" });
     const { participant_id, date, status, notes } = req.body;
     const coach_id = (req as any).user?.role === 'coach' ? (req as any).user?.id : null;
@@ -8366,7 +8367,7 @@ ${isHashed ? '\n<i>Примітка: Ваш пароль зашифровано.
     }
   });
 
-  app.get("/api/audit-logs", requireAuth, async (req, res) => {
+  app.get("/api/audit-logs", requireStaff, async (req, res) => {
     if (!pool) return res.json([]);
     try {
       const { limit = 100 } = req.query;
@@ -8431,7 +8432,7 @@ ${isHashed ? '\n<i>Примітка: Ваш пароль зашифровано.
   });
 
   // Ratings and Birthdays
-  app.get("/api/ratings", requireAuth, async (req, res) => {
+  app.get("/api/ratings", requireStaff, async (req, res) => {
     if (!pool) return res.json([]);
     const { period, global } = req.query; // 'month', 'season', 'year', global: 'true'
     const user = (req as any).user;
@@ -8523,7 +8524,7 @@ ${isHashed ? '\n<i>Примітка: Ваш пароль зашифровано.
     }
   });
 
-  app.get("/api/birthdays", requireAuth, async (req, res) => {
+  app.get("/api/birthdays", requireStaff, async (req, res) => {
     if (!pool) return res.json([]);
     const user = (req as any).user;
     const daysWindow = Math.max(0, Math.min(365, Number(req.query.days || 0)));
@@ -8600,7 +8601,7 @@ ${isHashed ? '\n<i>Примітка: Ваш пароль зашифровано.
   });
 
   // Image Upload and Serving
-  app.post("/api/upload", requireAuth, async (req, res) => {
+  app.post("/api/upload", requireStaff, async (req, res) => {
     if (!pool) return res.status(500).json({ error: "Database not configured" });
     const { image } = req.body;
     const imageData = parseSafeImageData(image);
@@ -8673,7 +8674,7 @@ ${isHashed ? '\n<i>Примітка: Ваш пароль зашифровано.
     }
   });
 
-  app.post("/api/announcements", requireAuth, async (req, res) => {
+  app.post("/api/announcements", requireStaff, async (req, res) => {
     if (!pool) return res.status(500).json({ error: "Database not configured" });
     const { title, content } = req.body;
     const adminId = (req as any).adminId;
@@ -8696,7 +8697,7 @@ ${isHashed ? '\n<i>Примітка: Ваш пароль зашифровано.
     }
   });
 
-  app.delete("/api/announcements/:id", requireAuth, async (req, res) => {
+  app.delete("/api/announcements/:id", requireStaff, async (req, res) => {
     if (!pool) return res.status(500).json({ error: "Database not configured" });
     const { id } = req.params;
     try {
@@ -9273,7 +9274,7 @@ ${isHashed ? '\n<i>Примітка: Ваш пароль зашифровано.
     });
 
     // ===== COACH ROUTES =====
-    app.post('/api/coach/attendance/bulk', requireAuth, async (req, res) => {
+    app.post('/api/coach/attendance/bulk', requireStaff, async (req, res) => {
       try {
         const user = (req as any).user;
         const { attendance_records } = req.body; // [{participant_id, date, status}]
@@ -9310,7 +9311,7 @@ ${isHashed ? '\n<i>Примітка: Ваш пароль зашифровано.
       }
     });
 
-    app.post('/api/coach/notes/:participantId', requireAuth, async (req, res) => {
+    app.post('/api/coach/notes/:participantId', requireStaff, async (req, res) => {
       try {
         const user = (req as any).user;
         const { participantId } = req.params;
