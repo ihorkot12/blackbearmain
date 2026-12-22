@@ -76,6 +76,30 @@ const dayIndex = (value: any) => {
   return full >= 0 ? full : DAYS.indexOf(text);
 };
 
+/** Найближче заняття від поточного моменту, а не перший рядок розкладу. */
+export const nextTrainingEntry = (items: any[], now = new Date()) => {
+  const time = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+  const wait = (item: any) => {
+    const index = dayIndex(item.day_of_week);
+    if (index < 0) return 99;
+    const days = (index - now.getDay() + 7) % 7;
+    return days === 0 && String(item.end_time || item.start_time || '').padStart(5, '0') <= time ? 7 : days;
+  };
+  return [...(items || [])].sort((a, b) => wait(a) - wait(b) || String(a.start_time).padStart(5, '0').localeCompare(String(b.start_time).padStart(5, '0')))[0];
+};
+
+/** Дати найближчих занять за розкладом, у форматі РРРР-ММ-ДД. */
+export const nextTrainingDates = (items: any[], today: string, count: number): string[] => {
+  const days = new Set((items || []).map((i) => dayIndex(i.day_of_week)));
+  const [y, m, d] = today.split('-').map(Number);
+  const out: string[] = [];
+  for (let i = 0; i <= 30 && out.length < count; i += 1) {
+    const day = new Date(Date.UTC(y, m - 1, d + i));
+    if (days.has(day.getUTCDay())) out.push(day.toISOString().slice(0, 10));
+  }
+  return out;
+};
+
 export const ScheduleList = ({ items, fallbackGroup }: { items: any[]; fallbackGroup?: string }) => {
   const today = new Date().getDay();
   return (

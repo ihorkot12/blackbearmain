@@ -200,7 +200,7 @@ export const ParentDocumentsCard = () => {
 };
 
 // Зменшуємо фото довідки до 1600 px, щоб не вантажити 10-мегабайтні знімки з телефона.
-const fileToDataUrl = (file: File): Promise<string> =>
+export const fileToDataUrl = (file: File): Promise<string> =>
   new Promise((resolve, reject) => {
     if (file.type === 'application/pdf') {
       const r = new FileReader();

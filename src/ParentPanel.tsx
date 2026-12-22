@@ -36,7 +36,8 @@ import { normalizeBeltName } from './belts';
 import KarateManual from './KarateManual';
 import { HomeworkParentDiary } from './HomeworkModules';
 import { homePath } from './lib/appMode';
-import { AttendanceHistory, PaymentsList, ScheduleList, wasAtTraining } from './club/ParentLists';
+import { AttendanceHistory, PaymentsList, ScheduleList, nextTrainingEntry, wasAtTraining } from './club/ParentLists';
+import { AbsenceCard, CashPendingNote, IllnessCard, useClubRequests } from './club/ParentRequests';
 import { ParentTabBar } from './components/ParentTabBar';
 import { PushPrompt } from './components/PushPrompt';
 
@@ -466,9 +467,12 @@ const ParentPanel = () => {
     }
   };
 
+  const { data: clubRequests, reload: reloadClubRequests } = useClubRequests(participant?.id);
+  const cashPending = clubRequests?.cash?.status === 'pending';
+
   const handleMarkCashPayment = async () => {
     if (isMarkingCashPayment) return;
-    const confirmed = window.confirm('Підтвердити, що оплату готівкою передали на тренуванні? Статус буде змінено на “Оплачено”.');
+    const confirmed = window.confirm('Готівку вже віддали тренеру? Він отримає повідомлення і підтвердить оплату.');
     if (!confirmed) return;
 
     setIsMarkingCashPayment(true);
@@ -484,11 +488,11 @@ const ParentPanel = () => {
         return;
       }
 
-      setParticipant((prev: any) => prev ? { ...prev, payment_status: 'paid' } : prev);
-      await fetchData();
-      toast.success(data.alreadyPaid ? 'Оплата за цей місяць вже була зарахована' : 'Оплату готівкою зараховано');
+      if (data.alreadyPaid) setParticipant((prev: any) => prev ? { ...prev, payment_status: 'paid' } : prev);
+      await Promise.all([fetchData(), reloadClubRequests()]);
+      toast.success(data.alreadyPaid ? 'Оплата за цей місяць вже зарахована' : 'Тренеру надіслано. Чекаємо підтвердження');
     } catch {
-      toast.error('Помилка зарахування оплати');
+      toast.error('Не вдалося надіслати. Спробуйте ще раз');
     } finally {
       setIsMarkingCashPayment(false);
     }
@@ -618,7 +622,7 @@ const ParentPanel = () => {
   const manualCardText = isAdultMember
     ? 'Нормативи, техніка, словник і підготовка до пояса'
     : 'Нормативи, техніка і пояснення для учня та сімʼї';
-  const nextTraining = schedule?.[0];
+  const nextTraining = nextTrainingEntry(schedule);
   const nextTrainingText = formatTrainingTime(nextTraining);
   const nextTrainingMeta = [
     nextTraining?.group_name || participant?.group_name,
@@ -1298,6 +1302,7 @@ const ParentPanel = () => {
                   </div>
                   <ChevronRight className="ml-auto shrink-0 text-zinc-400" size={20} />
                 </button>
+                <AbsenceCard key={participant?.id} schedule={schedule} requests={clubRequests} reload={reloadClubRequests} />
               </header>
 
               <div className="space-y-3">
@@ -1327,7 +1332,7 @@ const ParentPanel = () => {
                 {[
                   { label: 'Відвідуваність', value: attendance.filter(wasAtTraining).length, hint: 'тренувань відвідано', icon: Activity, tab: 'attendance', tone: 'text-white' },
                   { label: 'Досягнення', value: totalAchievements, hint: 'відзнаки, семінари та події', icon: Award, tab: 'progress', tone: 'text-white' },
-                  { label: 'Оплата', value: isAttendanceFrozen ? 'Канікули' : participant?.payment_status === 'paid' ? 'ОК' : 'Борг', hint: isAttendanceFrozen ? formatAttendanceFreezeLabel(participant) : participant?.payment_status === 'paid' ? 'все оплачено' : 'потрібна увага', icon: CreditCard, tab: 'payments', tone: isAttendanceFrozen ? 'text-zinc-300' : participant?.payment_status === 'paid' ? 'text-white' : 'text-[#ff4d63]' },
+                  { label: 'Оплата', value: isAttendanceFrozen ? 'Канікули' : participant?.payment_status === 'paid' ? 'ОК' : cashPending ? 'Чекає' : 'Борг', hint: isAttendanceFrozen ? formatAttendanceFreezeLabel(participant) : participant?.payment_status === 'paid' ? 'все оплачено' : cashPending ? 'тренер підтвердить готівку' : clubRequests ? `до сплати ${clubRequests.due.dueUah} грн` : 'потрібна увага', icon: CreditCard, tab: 'payments', tone: isAttendanceFrozen ? 'text-zinc-300' : participant?.payment_status === 'paid' ? 'text-white' : 'text-[#ff4d63]' },
                   { label: 'Telegram', value: participant?.telegram_chat_id ? 'ОК' : isConnectingTelegram ? 'Відкриваю' : 'Підключити', hint: participant?.telegram_chat_id ? 'сповіщення активні' : lastTelegramConnectUrl ? 'натисніть ще раз, якщо Telegram не відкрився' : 'для важливих повідомлень', icon: MessageSquare, action: handleConnectTelegram, tone: participant?.telegram_chat_id ? 'text-white' : 'text-zinc-400' },
                 ].map((card, index) => (
                   <motion.button
@@ -1626,23 +1631,23 @@ const ParentPanel = () => {
                   <div>
                     <div className="text-zinc-500 text-[10px] font-black uppercase tracking-widest mb-2">Поточний статус</div>
                     <div className={`text-2xl font-black uppercase tracking-tight ${
-                      isAttendanceFrozen ? 'text-amber-300' : participant?.payment_status === 'paid' ? 'text-green-500' : 'text-red-500'
+                      isAttendanceFrozen ? 'text-amber-300' : participant?.payment_status === 'paid' ? 'text-green-500' : cashPending ? 'text-amber-300' : 'text-red-500'
                     }`}>
-                      {isAttendanceFrozen ? formatAttendanceFreezeLabel(participant) : participant?.payment_status === 'paid' ? 'Все оплачено' : 'Потрібна оплата'}
+                      {isAttendanceFrozen ? formatAttendanceFreezeLabel(participant) : participant?.payment_status === 'paid' ? 'Все оплачено' : cashPending ? 'Чекає підтвердження' : 'Потрібна оплата'}
                     </div>
                   </div>
-                  <div className="flex flex-col-reverse gap-3 sm:flex-row-reverse sm:items-center sm:justify-end">
+                  <div className={cashPending && isPaymentDue ? 'hidden' : 'flex flex-col-reverse gap-3 sm:flex-row-reverse sm:items-center sm:justify-end'}>
                     <button type="button" data-bb-mono-pay="true" className="px-8 py-4 bg-red-600 text-white rounded-2xl font-black uppercase tracking-widest text-xs hover:bg-red-700 transition-all shadow-lg shadow-red-600/20">
                       Оплатити онлайн
                     </button>
-                    {isPaymentDue && (
+                    {isPaymentDue && !cashPending && (
                       <button
                         type="button"
                         onClick={handleMarkCashPayment}
                         disabled={isMarkingCashPayment}
                         className="px-6 py-4 bg-white/10 text-white rounded-2xl font-black uppercase tracking-widest text-xs hover:bg-white/15 transition-all border border-white/10 disabled:opacity-50 disabled:cursor-not-allowed"
                       >
-                        {isMarkingCashPayment ? 'Зарахування...' : 'Оплатив(ла) готівкою'}
+                        {isMarkingCashPayment ? 'Надсилаємо...' : 'Оплатили готівкою'}
                       </button>
                     )}
                   </div>
@@ -1660,7 +1665,9 @@ const ParentPanel = () => {
                   </div>
                 )}
 
-                {isPaymentDue && (
+                {isPaymentDue && <CashPendingNote cash={clubRequests?.cash} />}
+
+                {isPaymentDue && !cashPending && (
                   <div className="bg-red-600/10 border border-red-600/20 rounded-[2rem] p-6">
                     <div className="flex flex-col gap-5 lg:flex-row lg:items-start lg:justify-between">
                       <div className="flex items-start gap-4">
@@ -1671,7 +1678,7 @@ const ParentPanel = () => {
                           <div className="text-[10px] font-black uppercase tracking-widest text-red-400 mb-2">Нагадування про оплату</div>
                           <h3 className="text-xl font-black uppercase tracking-tight text-white">Оплата за {currentPaymentMonth} до 5 числа</h3>
                           <p className="mt-3 max-w-2xl text-sm leading-6 text-zinc-300">
-                            Віддали готівку на тренуванні? Натисніть «Оплатив(ла) готівкою». Якщо вже оплатили, а статус не змінився, зверніться до {coachContactText}.
+                            Віддали готівку на тренуванні? Натисніть «Оплатили готівкою», і тренер підтвердить. Якщо вже оплатили, а статус не змінився, зверніться до {coachContactText}.
                           </p>
                           <div className="mt-3 space-y-1 text-sm font-bold text-zinc-200">
                             {coachPhone && <div>Телефон: {coachPhone}</div>}
@@ -1700,6 +1707,8 @@ const ParentPanel = () => {
                   </div>
                 )}
                 
+                <IllnessCard requests={clubRequests} reload={reloadClubRequests} />
+
                 <PaymentsList payments={payments} />
               </div>
             </div>

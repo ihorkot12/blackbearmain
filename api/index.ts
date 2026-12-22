@@ -24,6 +24,8 @@ import shingiHandler from './_shingi/handler.js';
 import { registerShopRoutes } from './_shop/routes.js';
 import { getVapidKeys, savePushSubscription, deletePushSubscription, sendPushToParticipant } from './_shared/web-push.js';
 import { registerParticipantTools } from './_admin/participant-tools.js';
+import { registerPaymentsAndAbsence } from './_club/payments-absence.js';
+import { rolloverMonth } from './_shared/billing.js';
 import { registerDocumentsAndHealth, runHealthReminders, missingRequiredConsents, recordRegistrationConsents } from './_club/documents-health.js';
 import {
   attendanceChatData,
@@ -1444,8 +1446,8 @@ async function startServer() {
       if (!participant) return;
 
       // 2. Save to DB
-      await pool.query(
-        "INSERT INTO notifications (participant_id, type, message) VALUES ($1, $2, $3)",
+      const saved = await pool.query(
+        "INSERT INTO notifications (participant_id, type, message) VALUES ($1, $2, $3) RETURNING id",
         [participantId, type, message]
       );
 
@@ -1462,7 +1464,15 @@ async function startServer() {
         const text = `<b>🔔 Сповіщення для батьків ${participant.name}</b>\n\n${message}`;
         const recipients = await getParentTelegramNotificationRecipients(participantId, participant.telegram_chat_id);
         for (const chatId of recipients) {
-          await sendParentTelegramNotification(chatId, text);
+          const delivered = await sendParentTelegramNotification(chatId, text);
+          // Позначаємо доставленим, інакше ранкова розсилка надішле те саме вдруге.
+          if (delivered) {
+            await pool.query(
+              `INSERT INTO telegram_notification_deliveries (notification_id, participant_id, telegram_chat_id, status, sent_at)
+               VALUES ($1, $2, $3, 'sent', CURRENT_TIMESTAMP) ON CONFLICT (notification_id, telegram_chat_id) DO NOTHING`,
+              [saved.rows[0].id, participantId, String(chatId)]
+            ).catch((error: any) => console.warn('Telegram delivery mark failed:', error?.message));
+          }
         }
       }
 
@@ -1565,145 +1575,6 @@ async function startServer() {
     return `${day}.${month}.${year}`;
   };
 
-  const parsePaymentAmount = (value: unknown) => {
-    const parsed = Number(String(value ?? '').replace(',', '.').replace(/\s/g, ''));
-    return Number.isFinite(parsed) && parsed > 0 ? parsed : null;
-  };
-
-  async function getDefaultCashPaymentAmount(rawAmount?: unknown) {
-    const directAmount = parsePaymentAmount(rawAmount);
-    if (directAmount) return directAmount;
-    if (!pool) return 2500;
-
-    try {
-      const settings = await pool.query(
-        `SELECT value
-         FROM settings
-         WHERE key = ANY($1)
-         ORDER BY CASE key
-           WHEN 'parent_cash_payment_amount' THEN 1
-           WHEN 'monthly_subscription_amount' THEN 2
-           WHEN 'subscription_amount' THEN 3
-           WHEN 'default_payment_amount' THEN 4
-           WHEN 'club_monthly_fee' THEN 5
-           ELSE 6
-         END
-         LIMIT 1`,
-        [[
-          'parent_cash_payment_amount',
-          'monthly_subscription_amount',
-          'subscription_amount',
-          'default_payment_amount',
-          'club_monthly_fee'
-        ]]
-      );
-      const configuredAmount = parsePaymentAmount(settings.rows[0]?.value);
-      if (configuredAmount) return configuredAmount;
-    } catch (e) {
-      console.warn('Failed to read default cash payment amount:', e);
-    }
-
-    return 2500;
-  }
-
-  async function recordParentCashTrainingPayment(
-    participantId: number,
-    source: 'portal' | 'telegram',
-    rawAmount?: unknown,
-    actorLabel?: string
-  ) {
-    if (!pool) throw new Error('Database not configured');
-
-    const today = getKyivDateString();
-    const [yearRaw, monthRaw] = today.split('-');
-    const year = Number(yearRaw);
-    const month = Number(monthRaw);
-    const amount = await getDefaultCashPaymentAmount(rawAmount);
-
-    const participantResult = await pool.query(
-      `SELECT p.id, p.name, p.payment_status, p.telegram_chat_id, g.name AS group_name, c.name AS coach_name
-       FROM participants p
-       LEFT JOIN groups g ON g.id = p.group_id
-       LEFT JOIN coaches c ON c.id = g.coach_id
-       WHERE p.id = $1
-       LIMIT 1`,
-      [participantId]
-    );
-    const participant = participantResult.rows[0];
-    if (!participant) throw new Error('Participant not found');
-
-    const existing = await pool.query(
-      `SELECT id, amount, date, method
-       FROM payments
-       WHERE participant_id = $1
-         AND month = $2
-         AND year = $3
-         AND COALESCE(type, 'subscription') = 'subscription'
-       ORDER BY created_at DESC NULLS LAST, id DESC
-       LIMIT 1`,
-      [participantId, month, year]
-    );
-
-    if (existing.rows[0]) {
-      await pool.query("UPDATE participants SET payment_status = 'paid' WHERE id = $1", [participantId]);
-      return {
-        success: true,
-        alreadyPaid: true,
-        id: existing.rows[0].id,
-        amount: Number(existing.rows[0].amount || amount),
-        month,
-        year,
-        participantName: participant.name
-      };
-    }
-
-    const notes = [
-      source === 'telegram' ? 'Відмічено батьком/учасником через Telegram-бот' : 'Відмічено батьком/учасником у кабінеті',
-      actorLabel ? `Джерело: ${actorLabel}` : '',
-      participant.group_name ? `Група: ${participant.group_name}` : '',
-      participant.coach_name ? `Тренер: ${participant.coach_name}` : ''
-    ].filter(Boolean).join('. ');
-
-    const payment = await pool.query(
-      `INSERT INTO payments (participant_id, amount, date, month, year, type, method, notes)
-       VALUES ($1, $2, $3, $4, $5, 'subscription', 'cash', $6)
-       RETURNING id`,
-      [participantId, amount, today, month, year, notes]
-    );
-
-    await pool.query("UPDATE participants SET payment_status = 'paid' WHERE id = $1", [participantId]);
-
-    const message = `Оплата готівкою на тренуванні зарахована: ${amount} грн.`;
-    await notifyParent(participantId, 'payment', message, undefined, true);
-    await logAuditAction(null as any, source === 'telegram' ? 'parent_telegram' : 'parent_portal', `Батьки відмітили оплату готівкою: ${amount} ₴`, 'payment', participantId, {
-      source,
-      amount,
-      month,
-      year,
-      participantName: participant.name
-    });
-
-    const adminText = [
-      '<b>Оплата готівкою зарахована</b>',
-      `Учасник: <b>${participant.name}</b>`,
-      `Сума: ${amount} грн`,
-      `Період: ${String(month).padStart(2, '0')}.${year}`,
-      `Джерело: ${source === 'telegram' ? 'Telegram-бот батьків' : 'кабінет батьків/учасника'}`
-    ].join('\n');
-    await sendTelegramMessage(adminText).catch((error) => {
-      console.warn('Cash payment admin Telegram notification failed:', error);
-    });
-
-    return {
-      success: true,
-      alreadyPaid: false,
-      id: payment.rows[0].id,
-      amount,
-      month,
-      year,
-      participantName: participant.name
-    };
-  }
 
   const getCoachDayAliases = (dateString: string) => {
     const day = new Date(`${dateString}T12:00:00Z`).getUTCDay();
@@ -3419,13 +3290,15 @@ async function startServer() {
     if (!pool) return res.status(500).json({ error: "Database not configured" });
 
     try {
+      // Спершу новий місяць: боржники в ранковому зведенні мають бути вже за нього.
+      const rollover = await rolloverMonth(pool).catch((error: any) => { console.error('Month rollover failed:', error); return null; });
       const result = await sendCoachMorningDigests(req);
       // Щоранку: нагадування батькам про медогляд/страховку, що закінчуються за 14 днів.
       const health = await runHealthReminders(pool, (id, type, message) => notifyParent(id, type, message)).catch((error: any) => {
         console.warn('Health reminders failed:', error);
         return { healthReminders: 0 };
       });
-      res.json({ success: true, ...result, ...health });
+      res.json({ success: true, ...result, ...health, rollover });
     } catch (e) {
       console.error('Failed to send coach digest:', e);
       res.status(500).json({ error: "Failed to send coach digest" });
@@ -5032,6 +4905,12 @@ async function startServer() {
   // Магазин мерчу (сайт і додаток)
   registerShopRoutes({ app, pool, requireAuth, requireAdmin, sendTelegramMessage, verifyToken: verifyAuthToken });
   registerParticipantTools({ app, pool, requireStaff, requireAdmin, getParentParticipantId, getParentFamilyParticipantIds, logAuditAction });
+  registerPaymentsAndAbsence({
+    app, pool, requireStaff, getParentParticipantId, getParentFamilyParticipantIds, logAuditAction,
+    notifyParent: (id, type, message) => notifyParent(id, type, message, undefined, true),
+    sendAdminTelegram: (text) => sendTelegramMessage(text),
+    sendCoachTelegram: (chatId, text) => sendCoachTelegramBotMessage(chatId, text),
+  });
   registerDocumentsAndHealth({ app, pool, requireStaff, requireAdmin, getParentParticipantId, getParentFamilyParticipantIds, notifyParent: (id, type, message) => notifyParent(id, type, message), logAuditAction });
 
   // Видалення акаунта з мобільного додатка (App Store 5.1.1(v)): запит фіксується і йде адміну в Telegram.
@@ -8902,6 +8781,7 @@ ${isHashed ? '\n<i>Примітка: Ваш пароль зашифровано.
 
         const participant = result.rows[0];
         delete participant.parent_password; // Security
+        if (String(participant.coach_phone || '').replace(/\D/g, '').endsWith('0671234567')) participant.coach_phone = null; // номер-заглушка
         res.json(participant);
       } catch (e) {
         res.status(500).json({ error: "Failed to fetch parent data" });
@@ -9000,19 +8880,6 @@ ${isHashed ? '\n<i>Примітка: Ваш пароль зашифровано.
       }
     });
 
-    app.post("/api/parent/payments/cash", async (req, res) => {
-      if (!pool) return res.status(500).json({ error: "Database not configured" });
-      const participantId = await getParentParticipantId(req);
-      if (!participantId) return res.status(401).json({ error: "Not logged in as parent" });
-
-      try {
-        const result = await recordParentCashTrainingPayment(participantId, 'portal', req.body?.amount, 'parent_portal');
-        res.json(result);
-      } catch (e) {
-        console.error("Failed to mark parent cash payment:", e);
-        res.status(500).json({ error: "Failed to mark cash payment" });
-      }
-    });
 
     app.get("/api/parent/badges", async (req, res) => {
       if (!pool) return res.status(500).json({ error: "Database not configured" });
