@@ -344,10 +344,10 @@ export const HomeworkCoachModule = ({ role }: { role: string; coachId: number | 
   );
   // Дитина іншого віку в групі отримає невідповідне навантаження, тому показуємо її окремо.
   const misfits = useMemo(
-    () => chosen.filter(item => { const id = ageGroupOf(pupilAge(item), ages); return id !== null && id !== ageId; }),
+    () => chosen.filter(item => { const years = pupilAge(item); return years !== null && ages.length > 0 && ageGroupOf(years, ages) !== ageId; }),
     [chosen, ages, ageId]
   );
-  const excluding = misfits.length > 0 && onlyMatchingAge && misfits.length < chosen.length;
+  const excluding = misfits.length > 0 && onlyMatchingAge;
   const recipients = excluding ? chosen.filter(item => !misfits.includes(item)) : chosen;
   const youngest = recipients.reduce((min: number, item) => Math.min(min, pupilAge(item) ?? 99), age?.min ?? 99);
 
@@ -492,7 +492,7 @@ export const HomeworkCoachModule = ({ role }: { role: string; coachId: number | 
       return;
     }
     if (recipients.length === 0) {
-      toast.error(selectedGroupId ? 'У групі ще немає учнів' : 'Оберіть групу або окремих учнів');
+      toast.error(excluding ? 'Нікому з обраних цей блок не підходить за віком' : selectedGroupId ? 'У групі ще немає учнів' : 'Оберіть групу або окремих учнів');
       return;
     }
 
@@ -648,7 +648,7 @@ export const HomeworkCoachModule = ({ role }: { role: string; coachId: number | 
             <p className="mb-2 text-sm font-semibold text-zinc-300">Вік</p>
             <div className="grid grid-cols-2 gap-2 sm:grid-cols-4" role="group" aria-label="Вік">
               {ages.map(item => (
-                <button key={item.id} type="button" aria-pressed={ageId === item.id} onClick={() => { setAgeId(item.id); setSelectedSuggestion(null); setSuggestions([]); }}
+                <button key={item.id} type="button" aria-pressed={ageId === item.id} onClick={() => { setAgeId(item.id); setOnlyMatchingAge(true); setSelectedSuggestion(null); setSuggestions([]); }}
                   className={`min-h-12 rounded-2xl border text-sm font-semibold ${ageId === item.id ? 'border-red-500 bg-red-600/15 text-white' : 'border-white/10 bg-zinc-900/50 text-zinc-400'}`}>{item.label}</button>
               ))}
             </div>
@@ -666,7 +666,7 @@ export const HomeworkCoachModule = ({ role }: { role: string; coachId: number | 
           </div>
         </div>
 
-        {misfits.length > 0 && misfits.length < chosen.length && (
+        {misfits.length > 0 && (
           <div className="rounded-2xl border border-amber-500/30 bg-amber-500/10 p-4 text-sm">
             <p className="text-amber-100">Інший вік: {misfits.map(item => `${item.name} (${pupilAge(item)})`).join(', ')}. Для них краще окремий блок.</p>
             <label className="mt-2 flex min-h-11 items-center gap-3">
@@ -688,7 +688,7 @@ export const HomeworkCoachModule = ({ role }: { role: string; coachId: number | 
 
         {selectedSuggestion && createPortal(
           <div className="bb-calm fixed inset-x-4 bottom-[calc(5.5rem+env(safe-area-inset-bottom))] z-40 flex flex-col gap-3 text-white rounded-3xl border border-white/15 bg-zinc-900 p-4 shadow-2xl sm:flex-row sm:items-center lg:bottom-24 lg:left-auto lg:right-12 lg:w-[34rem]">
-            <p className="min-w-0 flex-1 text-sm text-zinc-300"><span className="block font-semibold text-white">{selectedSuggestion.title}</span>{recipients.length > 0 ? `Отримають: ${recipients.length}` : 'Оберіть групу або учнів угорі'}</p>
+            <p className="min-w-0 flex-1 text-sm text-zinc-300"><span className="block font-semibold text-white">{selectedSuggestion.title}</span>{recipients.length > 0 ? `Отримають: ${recipients.length}` : excluding ? 'Нікому з обраних цей блок не підходить за віком' : 'Оберіть групу або учнів угорі'}</p>
             <button type="button" onClick={handleSend} disabled={isSending || recipients.length === 0} className="flex min-h-12 items-center justify-center gap-2 rounded-2xl bg-red-600 px-6 font-semibold text-white disabled:opacity-40">
               {isSending ? <Loader2 className="animate-spin" size={18} /> : <Send size={18} />}Надіслати в кабінети
             </button>

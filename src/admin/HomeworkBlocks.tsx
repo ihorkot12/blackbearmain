@@ -24,7 +24,7 @@ export const pupilAge = (p: any): number | null => {
   return Number.isFinite(age) && age >= 2 && age < 100 ? age : null;
 };
 
-export const ageGroupOf = (age: number | null, ages: AgeGroup[]) => (age === null ? null : ages.find((a) => age <= a.max)?.id || null);
+export const ageGroupOf = (age: number | null, ages: AgeGroup[]) => (age === null ? null : ages.find((a) => age >= a.min && age <= a.max)?.id || null);
 
 /** Вік групи — за віком учнів, а якщо його не вказано, за назвою групи. */
 export const guessAgeGroup = (pupils: any[], groupName: string, ages: AgeGroup[]): string | null => {
