@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { 
+import { Send, 
   ShoppingBag,
   User, 
   Calendar, 
@@ -36,6 +36,7 @@ import { normalizeBeltName } from './belts';
 import KarateManual from './KarateManual';
 import { HomeworkParentDiary } from './HomeworkModules';
 import { homePath } from './lib/appMode';
+import { AttendanceHistory, PaymentsList, ScheduleList, wasAtTraining } from './club/ParentLists';
 import { ParentTabBar } from './components/ParentTabBar';
 import { PushPrompt } from './components/PushPrompt';
 
@@ -1100,68 +1101,35 @@ const ParentPanel = () => {
           {activeTab === 'family' && (
             <div className="space-y-12">
               <header>
-                <h1 className="text-5xl font-black uppercase tracking-tighter mb-4">Моя <span className="text-red-600">Сім'я</span></h1>
-                <p className="text-zinc-500 font-medium max-w-2xl">Керуйте профілями всіх ваших дітей в одному місці.</p>
+                <h1 className="text-5xl font-black uppercase tracking-tighter mb-4">Моя сім'я</h1>
+                <p className="text-zinc-500 font-medium max-w-2xl">Торкніться дитини, щоб відкрити її кабінет.</p>
               </header>
 
               <div className="grid gap-6">
                 {children.map(child => {
                   const childFrozen = isAttendanceFreezeActive(child);
                   return (
-                  <div key={child.id} className="bg-zinc-900/50 p-8 rounded-[3rem] border border-white/5 flex flex-col md:flex-row items-center gap-8 group hover:border-red-600/20 transition-all">
-                    <div className="w-24 h-24 bg-red-600/20 text-red-600 rounded-[2rem] flex items-center justify-center font-black text-3xl group-hover:scale-110 transition-transform">
-                      {child.name?.[0]}
-                    </div>
-                    
-                    <div className="flex-1 text-center md:text-left">
-                      <h3 className="text-2xl font-black uppercase tracking-tight mb-2">{child.name}</h3>
-                      <div className="flex flex-wrap justify-center md:justify-start gap-3 mb-4">
-                        <span className="px-4 py-1.5 bg-white/5 rounded-full text-[10px] font-black uppercase tracking-widest text-zinc-400 border border-white/5">
-                          {child.group_name}
-                        </span>
-                        <span className="px-4 py-1.5 bg-red-600/10 rounded-full text-[10px] font-black uppercase tracking-widest text-red-500 border border-red-600/10">
-                          {normalizeBeltName(child.belt)} пояс
-                        </span>
-                      </div>
-                      
-                      <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
-                        <div className="bg-black/40 p-4 rounded-2xl border border-white/5">
-                          <div className="text-[8px] font-black uppercase tracking-widest text-zinc-500 mb-1">Оплата</div>
-                          <div className={`text-xs font-black uppercase ${childFrozen ? 'text-amber-300' : child.payment_status === 'paid' ? 'text-green-500' : 'text-red-500'}`}>
-                            {childFrozen ? 'Канікули' : child.payment_status === 'paid' ? 'Оплачено' : 'Борг'}
-                          </div>
-                        </div>
-                        <div className="bg-black/40 p-4 rounded-2xl border border-white/5">
-                          <div className="text-[8px] font-black uppercase tracking-widest text-zinc-500 mb-1">Сьогодні</div>
-                          <div className={`text-xs font-black uppercase ${child.today_status === 'present' ? 'text-green-500' : 'text-zinc-500'}`}>
-                            {child.today_status === 'present' ? 'Присутній' : 'Немає'}
-                          </div>
-                        </div>
-                        <div className="bg-black/40 p-4 rounded-2xl border border-white/5">
-                          <div className="text-[8px] font-black uppercase tracking-widest text-zinc-500 mb-1">Streak</div>
-                          <div className="text-xs font-black text-orange-500 flex items-center gap-1">
-                            <Flame size={12} /> {child.streak || 0}
-                          </div>
-                        </div>
-                        <div className="bg-black/40 p-4 rounded-2xl border border-white/5">
-                          <div className="text-[8px] font-black uppercase tracking-widest text-zinc-500 mb-1">Прогрес</div>
-                          <div className="text-xs font-black text-white">{clampProgress(child.exam_readiness)}%</div>
-                        </div>
-                      </div>
-                    </div>
-
-                    <button 
-                      onClick={() => handleSwitchChild(child.id)}
-                      disabled={child.id === participant?.id}
-                      className={`px-8 py-4 rounded-2xl font-black uppercase tracking-widest text-[10px] transition-all ${
-                        child.id === participant?.id 
-                        ? 'bg-zinc-800 text-zinc-500 cursor-default' 
-                        : 'bg-red-600 hover:bg-red-700 text-white shadow-lg shadow-red-600/20'
-                      }`}
-                    >
-                      {child.id === participant?.id ? 'Обрано' : 'Обрати'}
-                    </button>
-                  </div>
+                  <button
+                    key={child.id}
+                    type="button"
+                    onClick={() => { if (child.id !== participant?.id) handleSwitchChild(child.id); }}
+                    aria-pressed={child.id === participant?.id}
+                    className={`flex w-full items-center gap-4 rounded-3xl border p-5 text-left transition-colors ${child.id === participant?.id ? 'border-white/40 bg-white/[0.07]' : 'border-white/10 bg-zinc-900/50 hover:border-white/25'}`}
+                  >
+                    <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-white/10 text-lg font-bold">{child.name?.[0]}</span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate text-lg font-bold">{child.name}</span>
+                      <span className="block text-sm text-zinc-400">
+                        {[`${normalizeBeltName(child.belt)} пояс`, child.group_name].filter(Boolean).join(', ')}
+                      </span>
+                      <span className={`mt-0.5 block text-sm font-semibold ${childFrozen ? 'text-amber-300' : child.payment_status === 'paid' ? 'text-emerald-400' : 'text-[#ff4d63]'}`}>
+                        {childFrozen ? 'Канікули' : child.payment_status === 'paid' ? 'Абонемент оплачено' : 'Абонемент не оплачено'}
+                      </span>
+                    </span>
+                    {child.id === participant?.id
+                      ? <span className="shrink-0 text-sm font-semibold text-zinc-300">Відкрито</span>
+                      : <ChevronRight size={20} className="shrink-0 text-zinc-500" />}
+                  </button>
                 )})}
               </div>
 
@@ -1211,7 +1179,7 @@ const ParentPanel = () => {
                 </div>
 
                 <div className="bg-black/30 border border-white/5 rounded-3xl p-5 md:p-6 space-y-5">
-                  <div className="grid md:grid-cols-5 gap-4">
+                  <div className="grid grid-cols-1 md:grid-cols-5 gap-4">
                     <select
                       value={familyAccessDraft.access_type}
                       onChange={e => setFamilyAccessDraft({ ...familyAccessDraft, access_type: e.target.value })}
@@ -1337,77 +1305,27 @@ const ParentPanel = () => {
                 <ParentHealthCard participantId={participant?.id} />
               </div>
 
-              <section className="grid gap-4 xl:grid-cols-[1.12fr_0.88fr]">
-                <motion.button
-                  type="button"
-                  onClick={() => switchParentTab('homework')}
-                  whileHover={{ y: -3 }}
-                  whileTap={{ scale: 0.99 }}
-                  className="group relative min-h-60 overflow-hidden rounded-[2rem] border border-red-600/25 bg-gradient-to-br from-red-600/20 via-zinc-950 to-zinc-950 p-6 text-left shadow-2xl shadow-red-950/20 focus:outline-none focus-visible:ring-2 focus-visible:ring-red-500/60"
-                >
-                  <div className="absolute right-6 top-6 opacity-10 transition-transform duration-500 group-hover:scale-110">
-                    <ClipboardCheck size={112} />
-                  </div>
-                  <div className="relative z-10 flex h-full flex-col justify-between gap-10">
-                    <div>
-                      <div className="mb-5 flex items-center gap-3">
-                        <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-red-600 text-white shadow-lg shadow-red-600/25">
-                          <ClipboardCheck size={24} />
-                        </span>
-                        <span className="rounded-full border border-red-500/30 bg-red-600/10 px-3 py-1 text-[10px] font-black uppercase tracking-widest text-red-300">
-                          {homeworkNeedsAction.length > 0 ? `${homeworkNeedsAction.length} активні` : 'все спокійно'}
-                        </span>
-                      </div>
-                      <h2 className="max-w-xl text-3xl font-black uppercase tracking-tighter text-white sm:text-4xl">Домашні завдання</h2>
-                      <p className="mt-3 max-w-xl text-sm leading-relaxed text-zinc-400">
-                        {urgentHomework?.title ? urgentHomework.title : 'Коли тренер надішле завдання, воно одразу зʼявиться тут.'}
-                      </p>
-                    </div>
-                    <div className="flex flex-wrap items-center gap-3">
-                      <span className="rounded-2xl bg-black/40 px-4 py-3 text-xs font-black uppercase tracking-widest text-white">{homeworkStatusText}</span>
-                      <span className="flex items-center gap-2 text-xs font-black uppercase tracking-widest text-red-300">
-                        Відкрити <ChevronRight size={14} />
-                      </span>
-                    </div>
-                  </div>
-                </motion.button>
-
-                <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-1">
-                  <motion.button
-                    type="button"
-                    onClick={() => switchParentTab('manual')}
-                    whileHover={{ y: -3 }}
-                    whileTap={{ scale: 0.99 }}
-                    className="group relative overflow-hidden rounded-[2rem] border border-white/5 bg-zinc-900/50 p-6 text-left transition-colors hover:border-white/15 hover:bg-zinc-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-red-500/50"
-                  >
-                    <BookOpen className="mb-6 text-white" size={26} strokeWidth={1.8} />
-                    <h3 className="text-xl font-black text-white">Методичка: техніка і пояси</h3>
-                    <p className="mt-3 text-sm leading-relaxed text-zinc-500">{manualCardText}</p>
-                    <ChevronRight className="absolute right-6 top-6 text-zinc-700 transition-colors group-hover:text-white" size={20} />
-                  </motion.button>
-
-                  <motion.button
-                    type="button"
-                    onClick={openImportantNotification}
-                    whileHover={{ y: -3 }}
-                    whileTap={{ scale: 0.99 }}
-                    className="group relative overflow-hidden rounded-[2rem] border border-white/5 bg-zinc-900/50 p-6 text-left transition-colors hover:border-white/15 hover:bg-zinc-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-red-500/50"
-                  >
-                    <Bell className={`mb-6 ${unreadNotificationsCount > 0 ? 'text-[#ff4d63]' : 'text-white'}`} size={26} strokeWidth={1.8} />
-                    <h3 className="text-xl font-black text-white">
-                      {unreadNotificationsCount > 0 ? `Сповіщення: ${unreadNotificationsCount} нових` : 'Сповіщення'}
-                    </h3>
-                    <p className="mt-3 line-clamp-2 text-sm leading-relaxed text-zinc-500">
-                      {firstImportantNotification?.message || 'Нові повідомлення тренера, оплати і домашки будуть тут.'}
-                    </p>
-                    <ChevronRight className="absolute right-6 top-6 text-zinc-700 transition-colors group-hover:text-white" size={20} />
-                  </motion.button>
-                </div>
-              </section>
+              <div className="divide-y divide-white/10 overflow-hidden rounded-3xl border border-white/10 bg-zinc-900/50">
+                {[
+                  { title: 'Домашні завдання', text: urgentHomework?.title || homeworkStatusText, icon: ClipboardCheck, onClick: () => switchParentTab('homework'), count: homeworkNeedsAction.length },
+                  { title: 'Повідомлення', text: firstImportantNotification?.message || 'Від тренера і клубу', icon: Bell, onClick: openImportantNotification, count: unreadNotificationsCount },
+                  { title: 'Методичка', text: manualCardText, icon: BookOpen, onClick: () => switchParentTab('manual'), count: 0 },
+                ].map(row => (
+                  <button key={row.title} type="button" onClick={row.onClick} className="flex min-h-[72px] w-full items-center gap-4 px-5 py-4 text-left transition-colors hover:bg-white/[0.04] active:bg-white/[0.06]">
+                    <row.icon size={22} strokeWidth={1.8} className="shrink-0" />
+                    <span className="min-w-0 flex-1">
+                      <span className="block font-bold">{row.title}</span>
+                      <span className="block truncate text-sm text-zinc-400">{row.text}</span>
+                    </span>
+                    {row.count > 0 && <span className="flex h-6 min-w-6 shrink-0 items-center justify-center rounded-full bg-[#C8102E] px-1.5 text-xs font-bold text-white">{row.count}</span>}
+                    <ChevronRight size={18} className="shrink-0 text-zinc-600" />
+                  </button>
+                ))}
+              </div>
 
               <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
                 {[
-                  { label: 'Відвідуваність', value: attendance.length, hint: 'занять всього', icon: Activity, tab: 'attendance', tone: 'text-white' },
+                  { label: 'Відвідуваність', value: attendance.filter(wasAtTraining).length, hint: 'тренувань відвідано', icon: Activity, tab: 'attendance', tone: 'text-white' },
                   { label: 'Досягнення', value: totalAchievements, hint: 'відзнаки, семінари та події', icon: Award, tab: 'progress', tone: 'text-white' },
                   { label: 'Оплата', value: isAttendanceFrozen ? 'Канікули' : participant?.payment_status === 'paid' ? 'ОК' : 'Борг', hint: isAttendanceFrozen ? formatAttendanceFreezeLabel(participant) : participant?.payment_status === 'paid' ? 'все оплачено' : 'потрібна увага', icon: CreditCard, tab: 'payments', tone: isAttendanceFrozen ? 'text-zinc-300' : participant?.payment_status === 'paid' ? 'text-white' : 'text-[#ff4d63]' },
                   { label: 'Telegram', value: participant?.telegram_chat_id ? 'ОК' : isConnectingTelegram ? 'Відкриваю' : 'Підключити', hint: participant?.telegram_chat_id ? 'сповіщення активні' : lastTelegramConnectUrl ? 'натисніть ще раз, якщо Telegram не відкрився' : 'для важливих повідомлень', icon: MessageSquare, action: handleConnectTelegram, tone: participant?.telegram_chat_id ? 'text-white' : 'text-zinc-400' },
@@ -1465,94 +1383,9 @@ const ParentPanel = () => {
                 </div>
               )}
 
-              <div className="grid lg:grid-cols-2 gap-12">
+              {coachNotes.length > 0 && (
                 <section>
-                  <h2 className="text-2xl font-black uppercase tracking-tight mb-8">Наступні заняття</h2>
-                  <div className="space-y-4">
-                    {schedule.length > 0 ? schedule.map((item, i) => (
-                      <div key={i} className="bg-zinc-900/30 p-6 rounded-3xl border border-white/5 flex items-center justify-between group hover:bg-white/[0.02] transition-colors">
-                        <div className="flex items-center gap-6">
-                          <div className="w-12 h-12 bg-white/5 rounded-2xl flex items-center justify-center text-zinc-400 group-hover:text-red-600 transition-colors">
-                            <Clock size={24} />
-                          </div>
-                          <div>
-                            <div className="text-[9px] text-red-500 font-black uppercase tracking-widest mb-1">{item.group_name || participant?.group_name}</div>
-                            <div className="font-bold text-lg">{item.day_of_week}</div>
-                            <div className="text-xs text-zinc-500 font-medium">{item.start_time} - {item.end_time}</div>
-                          </div>
-                        </div>
-                        <div className="text-right">
-                          <div className="text-xs font-black uppercase tracking-widest text-zinc-500 mb-1">{item.location_name}</div>
-                          <div className="text-[10px] text-red-600 font-bold">{item.coach_name}</div>
-                        </div>
-                      </div>
-                    )) : (
-                      <div className="p-12 text-center bg-zinc-900/20 rounded-3xl border border-dashed border-white/5 text-zinc-500">
-                        Розклад поки не призначено
-                      </div>
-                    )}
-                  </div>
-                </section>
-
-                <section className="space-y-8">
-                  {/* BELT PROGRESS SECTION */}
-                  <div className="bg-zinc-900/50 rounded-[2.5rem] shadow-sm p-8 border border-white/5 border-t-4 border-yellow-500">
-                    <div className="flex items-center gap-3 mb-6">
-                      <Trophy className="text-yellow-500" size={24} />
-                      <h3 className="text-xl font-black uppercase tracking-tight">Прогрес поясів</h3>
-                    </div>
-                    <div className="space-y-4">
-                      {beltProgress?.map((child) => (
-                        <div key={child.id} className="border-l-4 border-orange-500/50 pl-4">
-                          <p className="font-bold text-white">{child.first_name}</p>
-                          <p className="text-sm text-zinc-400">Поточний пояс: <span className="font-black text-orange-500 uppercase tracking-widest text-xs">{normalizeBeltName(child.belt_level)}</span></p>
-                          <p className="text-[10px] text-zinc-500 font-bold uppercase tracking-widest mt-1">Оновлено: {child.belt_updated_at ? new Date(child.belt_updated_at).toLocaleDateString('uk-UA') : 'Ніколи'}</p>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-
-                  {/* ATTENDANCE STREAK SECTION */}
-                  <div className="bg-zinc-900/50 rounded-[2.5rem] shadow-sm p-8 border border-white/5 border-t-4 border-green-500">
-                    <div className="flex items-center gap-3 mb-6">
-                      <Activity className="text-green-500" size={24} />
-                      <h3 className="text-xl font-black uppercase tracking-tight">Відвідуваність за 30 днів</h3>
-                    </div>
-                    <div className="space-y-4">
-                      {attendanceStreak?.map((child) => (
-                        <div key={child.id} className="border-l-4 border-green-500/50 pl-4">
-                          <p className="font-bold text-white">{child.first_name}</p>
-                          <div className="flex items-center gap-3 mt-1">
-                            <p className="text-sm text-zinc-400">Заняття: <span className="font-black text-green-500 text-xs">{child.total_attendance || 0}</span> разів</p>
-                            <span className="text-[9px] font-black uppercase tracking-widest bg-green-500/10 text-green-500 px-2 py-1 rounded-lg">✓ Активно</span>
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-
-                  {/* QUICK MESSAGE TO COACH */}
-                  <div className="bg-zinc-900/50 rounded-[2.5rem] shadow-sm p-8 border border-white/5 border-t-4 border-blue-500">
-                    <div className="flex items-center gap-3 mb-6">
-                      <MessageSquare className="text-blue-500" size={24} />
-                      <h3 className="text-xl font-black uppercase tracking-tight">Зв'язок з тренером</h3>
-                    </div>
-                    <textarea
-                      value={coachMessage}
-                      onChange={(e) => setCoachMessage(e.target.value)}
-                      placeholder="Напишіть повідомлення тренеру (питання, причина відсутності тощо)..."
-                      className="w-full bg-black/40 p-4 border border-white/5 rounded-2xl text-sm mb-4 focus:outline-none focus:border-blue-500/50 text-white placeholder:text-zinc-600 transition-colors"
-                      rows={3}
-                    />
-                    <button
-                      onClick={handleSendMessage}
-                      className="w-full bg-blue-600 text-white py-4 rounded-2xl font-black uppercase tracking-widest text-xs hover:bg-blue-700 transition-all shadow-lg shadow-blue-600/20 active:scale-[0.98]"
-                    >
-                      Надіслати повідомлення
-                    </button>
-                  </div>
-
-                  <div className="bg-zinc-900/50 rounded-[2.5rem] shadow-sm p-8 border border-white/5 border-t-4 border-red-600">
+                  <div className="bg-zinc-900/50 rounded-[2.5rem] shadow-sm p-8 border border-white/5">
                     <div className="flex items-center gap-3 mb-6">
                       <MessageSquare className="text-red-600" size={24} />
                       <h3 className="text-xl font-black uppercase tracking-tight">Нотатки тренера</h3>
@@ -1577,98 +1410,28 @@ const ParentPanel = () => {
                     </div>
                   </div>
                 </section>
-              </div>
+              )}
 
             </div>
           )}
 
-          {activeTab === 'schedule' && (
-            <div className="space-y-8">
-              <h2 className="text-4xl font-black uppercase tracking-tighter">Повний <span className="text-red-600">розклад</span></h2>
-              <div className="grid gap-4">
-                {schedule.map((item, i) => (
-                  <div key={i} className="bg-zinc-900/50 p-8 rounded-[2rem] border border-white/5 flex flex-col md:flex-row md:items-center justify-between gap-6">
-                    <div className="flex items-center gap-6">
-                      <div className="w-16 h-16 bg-red-600/10 text-red-600 rounded-2xl flex items-center justify-center">
-                        <Calendar size={32} />
-                      </div>
-                      <div>
-                        <div className="text-2xl font-black">{item.day_of_week}</div>
-                        <div className="text-zinc-500 font-bold">{item.start_time} - {item.end_time}</div>
-                        <div className="text-[10px] text-red-500 font-black uppercase tracking-widest mt-2">{item.group_name || participant?.group_name}</div>
-                      </div>
-                    </div>
-                    <div className="flex flex-col md:items-end">
-                      <div className="flex items-center gap-2 text-zinc-300 mb-2">
-                        <MapPin size={16} className="text-red-600" />
-                        <span className="font-bold">{item.location_name}</span>
-                      </div>
-                      <div className="text-sm text-zinc-500">Тренер: <span className="text-white font-bold">{item.coach_name}</span></div>
-                    </div>
-                  </div>
-                ))}
-                {schedule.length === 0 && (
-                  <div className="p-16 text-center bg-zinc-900/20 rounded-[2rem] border border-dashed border-white/5">
-                    <Clock size={40} className="mx-auto text-zinc-700 mb-4 opacity-40" />
-                    <p className="text-zinc-500 font-bold uppercase tracking-widest text-xs">Розклад для цієї групи ще не призначено</p>
-                  </div>
-                )}
-              </div>
-            </div>
-          )}
+          {activeTab === 'schedule' && <ScheduleList items={schedule} fallbackGroup={participant?.group_name} />}
 
-          {activeTab === 'attendance' && (
-            <div className="space-y-8">
-              <h2 className="text-4xl font-black uppercase tracking-tighter">Історія <span className="text-red-600">відвідувань</span></h2>
-              <div className="bg-zinc-900/30 rounded-[2.5rem] border border-white/5 overflow-x-auto">
-                {attendance.length > 0 ? (
-                  <table className="w-full text-left border-collapse">
-                    <thead>
-                      <tr className="border-b border-white/5">
-                        <th className="p-8 text-[10px] font-black uppercase tracking-widest text-zinc-500">Дата</th>
-                        <th className="p-8 text-[10px] font-black uppercase tracking-widest text-zinc-500">Статус</th>
-                        <th className="p-8 text-[10px] font-black uppercase tracking-widest text-zinc-500">Примітка</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {attendance.map((record, i) => (
-                        <tr key={i} className="border-b border-white/5 hover:bg-white/[0.02] transition-colors">
-                          <td className="p-8 font-bold">{new Date(record.date).toLocaleDateString('uk-UA', { day: 'numeric', month: 'long', year: 'numeric' })}</td>
-                          <td className="p-8">
-                            <span className={`px-3 py-1 rounded-lg text-[10px] font-black uppercase tracking-widest ${
-                              record.status === 'present' ? 'bg-green-500/20 text-green-500' : 'bg-red-600/20 text-red-500'
-                            }`}>
-                              {record.status === 'present' ? 'Присутній' : 'Відсутній'}
-                            </span>
-                          </td>
-                          <td className="p-8 text-zinc-500 italic">{record.note || '—'}</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                ) : (
-                  <div className="p-20 text-center text-zinc-500 font-bold uppercase tracking-widest text-xs">
-                    Даних про відвідуваність поки немає
-                  </div>
-                )}
-              </div>
-            </div>
-          )}
+          {activeTab === 'attendance' && <AttendanceHistory records={attendance} />}
 
           {activeTab === 'progress' && (
             <div className="space-y-12">
-              <h2 className="text-4xl font-black uppercase tracking-tighter">Прогрес та <span className="text-red-600">досягнення</span></h2>
+              <h2 className="text-4xl font-black uppercase tracking-tighter">Прогрес</h2>
               
               <div className="grid lg:grid-cols-3 gap-8">
                 <div className="lg:col-span-1 space-y-6">
                   <h3 className="text-xl font-black uppercase tracking-tight">Поточний рівень</h3>
                   <div className="bg-zinc-900/50 p-10 rounded-[3rem] border border-white/5 text-center">
                     <div className="w-32 h-32 mx-auto bg-red-600/10 rounded-full flex items-center justify-center mb-6 relative">
-                      <div className="absolute inset-0 border-4 border-red-600/20 rounded-full border-t-red-600 animate-[spin_3s_linear_infinite]" />
                       <Trophy size={64} className="text-red-600" />
                     </div>
-                    <div className="text-3xl font-black mb-2">{normalizeBeltName(participant?.belt)} Пояс</div>
-                    <div className="text-zinc-500 font-bold uppercase tracking-widest text-xs">{participant?.rank_points} балів рейтингу</div>
+                    <div className="text-3xl font-black mb-2">{normalizeBeltName(participant?.belt)} пояс</div>
+                    <div className="text-zinc-500 font-bold uppercase tracking-widest text-xs">{participant?.rank_points || 0} балів рейтингу</div>
                   </div>
                 </div>
 
@@ -1857,7 +1620,7 @@ const ParentPanel = () => {
 
           {activeTab === 'payments' && (
             <div className="space-y-8">
-              <h2 className="text-4xl font-black uppercase tracking-tighter">Історія <span className="text-red-600">оплати</span></h2>
+              <h2 className="text-4xl font-black uppercase tracking-tighter">Оплата</h2>
               <div className="grid gap-6">
                 <div className="bg-zinc-900/50 p-8 rounded-[2.5rem] border border-white/5 flex flex-col gap-6 lg:flex-row lg:items-center lg:justify-between">
                   <div>
@@ -1908,8 +1671,7 @@ const ParentPanel = () => {
                           <div className="text-[10px] font-black uppercase tracking-widest text-red-400 mb-2">Нагадування про оплату</div>
                           <h3 className="text-xl font-black uppercase tracking-tight text-white">Оплата за {currentPaymentMonth} до 5 числа</h3>
                           <p className="mt-3 max-w-2xl text-sm leading-6 text-zinc-300">
-                            Якщо передали готівку на тренуванні, натисніть “Оплатив(ла) готівкою” — оплата за поточний місяць одразу зарахується в кабінеті.
-                            Якщо оплату вже зробили, але статус не оновився або бачите помилку, зверніться до {coachContactText}.
+                            Віддали готівку на тренуванні? Натисніть «Оплатив(ла) готівкою». Якщо вже оплатили, а статус не змінився, зверніться до {coachContactText}.
                           </p>
                           <div className="mt-3 space-y-1 text-sm font-bold text-zinc-200">
                             {coachPhone && <div>Телефон: {coachPhone}</div>}
@@ -1938,42 +1700,7 @@ const ParentPanel = () => {
                   </div>
                 )}
                 
-                <div className="bg-zinc-900/30 rounded-[2.5rem] border border-white/5 overflow-x-auto">
-                  {payments.length > 0 ? (
-                    <table className="w-full text-left border-collapse">
-                      <thead>
-                        <tr className="border-b border-white/5">
-                          <th className="p-8 text-[10px] font-black uppercase tracking-widest text-zinc-500">Місяць / Дата</th>
-                          <th className="p-8 text-[10px] font-black uppercase tracking-widest text-zinc-500">Сума</th>
-                          <th className="p-8 text-[10px] font-black uppercase tracking-widest text-zinc-500">Тип</th>
-                          <th className="p-8 text-[10px] font-black uppercase tracking-widest text-zinc-500">Статус</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {payments.map((payment, i) => (
-                          <tr key={i} className="border-b border-white/5 hover:bg-white/[0.02] transition-colors">
-                            <td className="p-8 font-bold">
-                              {payment.month && payment.year 
-                                ? `${['Січень', 'Лютий', 'Березень', 'Квітень', 'Травень', 'Червень', 'Липень', 'Серпень', 'Вересень', 'Жовтень', 'Листопад', 'Грудень'][payment.month - 1]} ${payment.year}`
-                                : new Date(payment.date).toLocaleDateString('uk-UA')}
-                            </td>
-                            <td className="p-8">{payment.amount} грн</td>
-                            <td className="p-8 text-xs text-zinc-500 uppercase tracking-widest font-bold">
-                              {payment.type === 'subscription' ? 'Абонемент' : payment.type === 'exam' ? 'Атестація' : 'Інше'}
-                            </td>
-                            <td className="p-8">
-                              <span className="px-3 py-1 rounded-lg text-[10px] font-black uppercase tracking-widest bg-green-500/20 text-green-500">Оплачено</span>
-                            </td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  ) : (
-                    <div className="p-20 text-center text-zinc-500 font-bold uppercase tracking-widest text-xs">
-                      Історія оплат порожня
-                    </div>
-                  )}
-                </div>
+                <PaymentsList payments={payments} />
               </div>
             </div>
           )}
@@ -1998,7 +1725,7 @@ const ParentPanel = () => {
                     initial={{ opacity: 0, x: -20 }}
                     animate={{ opacity: 1, x: 0 }}
                     transition={{ delay: i * 0.05 }}
-                    className={`w-full bg-zinc-900/30 p-6 rounded-3xl border border-white/5 flex items-start gap-6 group text-left transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-red-500/50 ${isHomeworkNotification(n) ? 'hover:bg-white/[0.04] cursor-pointer' : 'cursor-default'}`}
+                    className={`w-full bg-zinc-900/30 p-4 rounded-3xl border border-white/10 flex items-start gap-4 group text-left transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-red-500/50 ${isHomeworkNotification(n) ? 'hover:bg-white/[0.04] cursor-pointer' : 'cursor-default'}`}
                   >
                     <div className={`w-12 h-12 rounded-2xl flex items-center justify-center shrink-0 ${
                       n.type === 'attendance' ? 'bg-orange-500/10 text-orange-500' :
@@ -2047,11 +1774,11 @@ const ParentPanel = () => {
               
               <div className="grid lg:grid-cols-3 gap-8">
                 <div className="lg:col-span-2 space-y-6">
-                  <div className="bg-zinc-900/50 p-8 rounded-[2.5rem] border border-white/5 h-[500px] flex flex-col">
-                    <div className="flex-1 overflow-y-auto space-y-4 pr-4 custom-scrollbar">
+                  <div className="flex flex-col rounded-3xl border border-white/10 bg-zinc-900/50 p-4 lg:p-6">
+                    <div className="max-h-[420px] min-h-24 overflow-y-auto space-y-3 custom-scrollbar">
                       {messages.length === 0 ? (
-                        <div className="h-full flex items-center justify-center text-zinc-600 text-sm italic">
-                          Історія повідомлень порожня
+                        <div className="flex min-h-24 items-center justify-center text-center text-sm text-zinc-500">
+                          Напишіть перше повідомлення: питання або причину пропуску.
                         </div>
                       ) : (
                         messages.map((msg, i) => (
@@ -2073,20 +1800,21 @@ const ParentPanel = () => {
                       )}
                     </div>
                     
-                    <div className="mt-6 pt-6 border-t border-white/5 flex gap-3">
+                    <div className="mt-4 flex gap-2">
                       <input 
                         type="text"
                         value={coachMessage}
                         onChange={(e) => setCoachMessage(e.target.value)}
                         onKeyDown={(e) => e.key === 'Enter' && handleSendMessage()}
                         placeholder="Напишіть тренеру..."
-                        className="flex-1 bg-black/40 border border-white/10 rounded-xl px-4 py-3 text-sm focus:outline-none focus:border-red-600/50 transition-all"
+                        className="min-w-0 flex-1 bg-black/40 border border-white/10 rounded-xl px-4 py-3 text-base focus:outline-none focus:border-red-600/50 transition-all"
                       />
                       <button 
                         onClick={handleSendMessage}
-                        className="bg-red-600 hover:bg-red-700 text-white p-3 rounded-xl transition-all shadow-lg shadow-red-600/20"
+                        aria-label="Надіслати повідомлення"
+                        className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-red-600 text-white transition-colors hover:bg-red-700"
                       >
-                        <MessageSquare size={20} />
+                        <Send size={20} />
                       </button>
                     </div>
                   </div>

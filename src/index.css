@@ -244,3 +244,24 @@
 main[data-bb-tab]:not([data-bb-tab="dashboard"]) #bb-admin-coach-telegram-panel,
 main[data-bb-tab]:not([data-bb-tab="dashboard"]) [data-bb-coach-scope-banner] { display: none !important; }
 main[data-bb-tab]:not([data-bb-tab="homework"]) [data-bb-homework-scope-note] { display: none !important; }
+
+/* «Режим тренера» і примітка до домашніх пояснюють очевидне і займають пів екрана. */
+[data-bb-coach-scope-banner], [data-bb-homework-scope-note] { display: none !important; }
+
+/* Телефон: один розмір заголовка, один радіус, однакові відступи карток на всіх вкладках кабінетів. */
+@media (max-width: 767px) {
+  .bb-calm main h1[class*="text-5xl"], .bb-calm main h2[class*="text-5xl"],
+  .bb-calm main h1[class*="text-4xl"], .bb-calm main h2[class*="text-4xl"],
+  .bb-calm main h1[class*="text-3xl"], .bb-calm main h2[class*="text-3xl"] { font-size: 28px; line-height: 1.12; }
+  .bb-calm main h1[class*="mb-"], .bb-calm main h2[class*="mb-"] { margin-bottom: 4px; }
+  .bb-calm main [class*="rounded-[2rem]"], .bb-calm main [class*="rounded-[2.5rem]"], .bb-calm main [class*="rounded-[3rem]"] { border-radius: 24px; }
+  .bb-calm main .bb-motion-page [class~="p-8"], .bb-calm main .bb-motion-page [class~="p-10"], .bb-calm main .bb-motion-page [class~="p-12"] { padding: 20px; }
+  .bb-calm main .space-y-12 > :not(:last-child) { margin-bottom: 28px; }
+  .bb-calm main .space-y-10 > :not(:last-child) { margin-bottom: 24px; }
+  /* один бічний відступ 16px замість двох вкладених */
+  .bb-calm main[data-bb-tab] { padding-left: 0; padding-right: 0; }
+  .bb-calm main[data-bb-tab] > #bb-admin-coach-telegram-panel { margin-left: 16px; margin-right: 16px; }
+  .bb-calm input, .bb-calm select, .bb-calm textarea { min-width: 0; max-width: 100%; }
+  /* поля 16px: iPhone не збільшує екран при натисканні на поле */
+  .bb-calm input:not([type="checkbox"]):not([type="radio"]), .bb-calm select, .bb-calm textarea { font-size: 16px; }
+}

@@ -629,7 +629,7 @@ export const HomeworkCoachModule = ({ role, coachId }: { role: string; coachId: 
 
       <div className="grid gap-8 xl:grid-cols-[0.92fr_1.08fr]">
         <section className="space-y-5 rounded-[2rem] border border-white/10 bg-zinc-950 p-6">
-          <div className="flex items-center justify-between gap-4">
+          <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
             <div>
               <h3 className="text-2xl font-black uppercase text-white">Генератор</h3>
               <p className="mt-1 text-sm text-zinc-500">Оберіть акцент, рівень групи і згенеруйте 6-24 різні варіанти.</p>
@@ -638,7 +638,7 @@ export const HomeworkCoachModule = ({ role, coachId }: { role: string; coachId: 
               type="button"
               onClick={handleGenerate}
               disabled={isGenerating}
-              className="flex h-12 items-center gap-2 rounded-2xl bg-red-600 px-5 text-sm font-black uppercase text-white transition-all hover:bg-red-700 disabled:opacity-50"
+              className="flex h-12 shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-2xl bg-red-600 px-5 text-sm font-black uppercase text-white transition-all hover:bg-red-700 disabled:opacity-50"
             >
               {isGenerating ? <Loader2 className="animate-spin" size={18} /> : <Sparkles size={18} />}
               Генерувати
