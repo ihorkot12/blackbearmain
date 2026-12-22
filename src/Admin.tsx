@@ -23,6 +23,7 @@ import { motion, AnimatePresence } from 'motion/react';
 import { ClubEmblem } from './components/ClubEmblem';
 import { BeltRequirementsCard, DuplicateMergePanel, HealthDocsPanel, DocumentsEditorCard } from './admin/StaffTools';
 import { ParticipantCards } from './admin/ParticipantCards';
+import { RatingScreen } from './admin/RatingScreen';
 import { CoachRequestsPanel, useAbsences } from './admin/CoachRequests';
 import { toast, Toaster } from 'sonner';
 import { BELT_OPTIONS, getBeltColorClass, hasSilverStripe, normalizeBeltName } from './belts';
@@ -1407,7 +1408,7 @@ export const AdminPage = () => {
               {activeTab === 'today' && <TodayTraining role={role} coachId={coachId} />}
               {activeTab === 'attendance' && <AttendanceEditor role={role} coachId={coachId} initialAction={initialAction} onActionComplete={() => setInitialAction(null)} />}
               {activeTab === 'notifications' && <NotificationsViewer />}
-              {activeTab === 'rating' && <RatingEditor />}
+              {activeTab === 'rating' && <RatingScreen />}
               {activeTab === 'rank_management' && <RankManagement initialAction={initialAction} onActionComplete={() => setInitialAction(null)} />}
               {activeTab === 'homework' && <HomeworkCoachModule role={role} coachId={coachId} />}
               {activeTab === 'manual' && <KarateManual audience={role === 'coach' ? 'coach' : 'admin'} />}
@@ -1631,7 +1632,7 @@ const RankManagement = ({ initialAction, onActionComplete }: { initialAction?: s
           participant_id: participantId, 
           name: compName, 
           type: compType,
-          result: compResult,
+          result: compType === 'competition' ? compResult : '',
           date: compDate
         })
       });
@@ -1992,7 +1993,8 @@ const RankManagement = ({ initialAction, onActionComplete }: { initialAction?: s
                   </select>
                 </div>
                 <div>
-                  <label className="block text-xs font-black uppercase tracking-widest text-zinc-500 mb-2">Бали рейтингу</label>
+                  <label className="block text-xs font-black uppercase tracking-widest text-zinc-500 mb-2">Усього балів</label>
+                  <p className="mb-2 text-sm text-zinc-400">Виправляє загальну суму. На рейтинг місяця не впливає.</p>
                   <input 
                     type="number"
                     value={editingRank.rank_points}
@@ -2397,243 +2399,6 @@ const NotificationsViewer = () => {
               )}
             </tbody>
           </table>
-        </div>
-      </div>
-    </div>
-  );
-};
-
-const RatingEditor = () => {
-  const [period, setPeriod] = useState<'month' | 'season' | 'year'>('month');
-  const [isGlobal, setIsGlobal] = useState(false);
-  const [ratings, setRatings] = useState<any[]>([]);
-  const [loading, setLoading] = useState(true);
-
-  const fetchRatings = async () => {
-    setLoading(true);
-    const token = localStorage.getItem('admin_token');
-    try {
-      const res = await fetch(`/api/ratings?period=${period}${isGlobal ? '&global=true' : ''}`, {
-        headers: { 'Authorization': `Bearer ${token}` }
-      }).then(r => r.json());
-      setRatings(Array.isArray(res) ? res : []);
-    } catch (e) {
-      console.error('Fetch ratings failed', e);
-    }
-    setLoading(false);
-  };
-
-  useEffect(() => {
-    fetchRatings();
-  }, [period, isGlobal]);
-
-  const getPeriodLabel = () => {
-    const base = isGlobal ? 'Клубний рейтинг' : 'Мій рейтинг';
-    if (period === 'month') return `${base}: Спортсмен місяця`;
-    if (period === 'season') return `${base}: Спортсмен сезону`;
-    return `${base}: Спортсмен року`;
-  };
-
-  return (
-    <div className="space-y-12 pb-20">
-      <div className="flex flex-col md:flex-row justify-between items-start md:items-end gap-6">
-        <div>
-          <h2 className="text-5xl font-black uppercase tracking-tighter mb-3">Рейтинг</h2>
-          <p className="text-zinc-500 font-medium text-lg">Бали за тренування, домашні, змагання, атестації і семінари</p>
-        </div>
-        
-        <div className="flex flex-col gap-4">
-          <div className="flex bg-zinc-900/50 p-1 rounded-2xl border border-white/5 self-end">
-            <button
-              onClick={() => setIsGlobal(false)}
-              className={`px-6 py-2 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all ${
-                !isGlobal ? 'bg-zinc-800 text-white' : 'text-zinc-500 hover:text-white'
-              }`}
-            >
-              Мої групи
-            </button>
-            <button
-              onClick={() => setIsGlobal(true)}
-              className={`px-6 py-2 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all ${
-                isGlobal ? 'bg-red-600 text-white shadow-lg shadow-red-600/20' : 'text-zinc-500 hover:text-white'
-              }`}
-            >
-              Весь клуб
-            </button>
-          </div>
-
-          <div className="flex bg-zinc-900/50 p-1 rounded-2xl border border-white/5">
-            {(['month', 'season', 'year'] as const).map((p) => (
-              <button
-                key={p}
-                onClick={() => setPeriod(p)}
-                className={`px-6 py-3 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all ${
-                  period === p ? 'bg-red-600 text-white shadow-lg shadow-red-600/20' : 'text-zinc-500 hover:text-white'
-                }`}
-              >
-                {p === 'month' ? 'Місяць' : p === 'season' ? 'Сезон' : 'Рік'}
-              </button>
-            ))}
-          </div>
-        </div>
-      </div>
-
-      <div className="grid lg:grid-cols-3 gap-8">
-        <div className="lg:col-span-2 bg-zinc-900/30 backdrop-blur-md p-10 rounded-[3rem] border border-white/5">
-          <h3 className="text-xl font-black uppercase tracking-tight mb-8 flex items-center gap-3">
-            <Trophy size={24} className="text-amber-500" />
-            {getPeriodLabel()}
-          </h3>
-
-          {loading ? (
-            <div className="flex items-center justify-center h-64">
-              <RefreshCw className="animate-spin text-red-600" size={32} />
-            </div>
-          ) : (
-            <div className="space-y-3">
-              {ratings.map((r, i) => (
-                <motion.div
-                  key={r.id}
-                  initial={{ opacity: 0, x: -20 }}
-                  animate={{ opacity: 1, x: 0 }}
-                  transition={{ delay: i * 0.05 }}
-                  className="flex items-center justify-between p-5 bg-white/[0.03] hover:bg-white/[0.06] rounded-2xl border border-white/5 transition-all group"
-                >
-                  <div className="flex items-center gap-6">
-                    <div className={`w-10 h-10 rounded-xl flex items-center justify-center font-black text-sm ${
-                      i === 0 ? 'bg-amber-500 text-black' : 
-                      i === 1 ? 'bg-zinc-300 text-black' : 
-                      i === 2 ? 'bg-amber-700 text-white' : 
-                      'bg-zinc-800 text-zinc-500'
-                    }`}>
-                      {i + 1}
-                    </div>
-                      <div className="min-w-0">
-                        <p className="text-sm font-black uppercase tracking-tight">{r.name}</p>
-                        <div className="flex flex-wrap items-center gap-2">
-                          <p className="text-[10px] text-zinc-500 font-bold uppercase tracking-widest">{r.group_name}</p>
-                          {isGlobal && r.location_name && (
-                            <>
-                            <span className="w-1 h-1 bg-zinc-700 rounded-full" />
-                              <p className="text-[10px] text-red-500/70 font-bold uppercase tracking-widest">{r.location_name}</p>
-                            </>
-                          )}
-                          <span className="w-1 h-1 bg-zinc-700 rounded-full" />
-                          <p className="text-[10px] text-emerald-400/80 font-bold uppercase tracking-widest">
-                            ДЗ: {r.homework_approved_count || 0} / +{r.homework_points || 0}
-                          </p>
-                          {Number(r.homework_completion_rate || 0) > 0 && (
-                            <>
-                              <span className="w-1 h-1 bg-zinc-700 rounded-full" />
-                              <p className="text-[10px] text-zinc-500 font-bold uppercase tracking-widest">{r.homework_completion_rate}% виконання</p>
-                            </>
-                          )}
-                        </div>
-                      </div>
-                  </div>
-                  <div className="flex items-center gap-4">
-                    <div className="text-right">
-                      <p className="text-xl font-black text-white leading-none">{r.total_points}</p>
-                      <p className="text-[8px] text-zinc-600 font-black uppercase tracking-widest mt-1">Балів</p>
-                    </div>
-                    {i < 3 && <Trophy size={20} className={i === 0 ? 'text-amber-500' : i === 1 ? 'text-zinc-300' : 'text-amber-700'} />}
-                  </div>
-                </motion.div>
-              ))}
-              {ratings.length === 0 && (
-                <div className="text-center py-20 text-zinc-500 font-bold italic">Даних за цей період поки немає</div>
-              )}
-            </div>
-          )}
-        </div>
-
-        <div className="space-y-8">
-          <div className="bg-zinc-900/30 backdrop-blur-md p-10 rounded-[3rem] border border-white/5">
-            <h3 className="text-xl font-black uppercase tracking-tight mb-6">Як нараховуються бали?</h3>
-            <div className="space-y-6">
-              <div className="flex items-start gap-4">
-                <div className="w-8 h-8 bg-green-500/10 text-green-500 rounded-lg flex items-center justify-center shrink-0">
-                  <CheckCircle2 size={16} />
-                </div>
-                <div>
-                  <p className="text-sm font-bold text-white uppercase tracking-tight">Відвідування</p>
-                  <p className="text-xs text-zinc-500 font-medium">+1 бал за кожне тренування</p>
-                </div>
-              </div>
-              <div className="flex items-start gap-4">
-                <div className="w-8 h-8 bg-emerald-500/10 text-emerald-400 rounded-lg flex items-center justify-center shrink-0">
-                  <FileText size={16} />
-                </div>
-                <div>
-                  <p className="text-sm font-bold text-white uppercase tracking-tight">Домашнє завдання</p>
-                  <p className="text-xs text-zinc-500 font-medium">0-50 балів після перевірки тренером. На правки - без балів.</p>
-                </div>
-              </div>
-              <div className="flex items-start gap-4">
-                <div className="w-8 h-8 bg-amber-500/10 text-amber-500 rounded-lg flex items-center justify-center shrink-0">
-                  <Trophy size={16} />
-                </div>
-                <div>
-                  <p className="text-sm font-bold text-white uppercase tracking-tight">1 місце</p>
-                  <p className="text-xs text-zinc-500 font-medium">+30 балів за перемогу</p>
-                </div>
-              </div>
-              <div className="flex items-start gap-4">
-                <div className="w-8 h-8 bg-zinc-300/10 text-zinc-300 rounded-lg flex items-center justify-center shrink-0">
-                  <Trophy size={16} />
-                </div>
-                <div>
-                  <p className="text-sm font-bold text-white uppercase tracking-tight">2 місце</p>
-                  <p className="text-xs text-zinc-500 font-medium">+20 балів</p>
-                </div>
-              </div>
-              <div className="flex items-start gap-4">
-                <div className="w-8 h-8 bg-amber-700/10 text-amber-700 rounded-lg flex items-center justify-center shrink-0">
-                  <Trophy size={16} />
-                </div>
-                <div>
-                  <p className="text-sm font-bold text-white uppercase tracking-tight">3 місце</p>
-                  <p className="text-xs text-zinc-500 font-medium">+15 балів</p>
-                </div>
-              </div>
-              <div className="flex items-start gap-4">
-                <div className="w-8 h-8 bg-zinc-500/10 text-zinc-500 rounded-lg flex items-center justify-center shrink-0">
-                  <Zap size={16} />
-                </div>
-                <div>
-                  <p className="text-sm font-bold text-white uppercase tracking-tight">Участь</p>
-                  <p className="text-xs text-zinc-500 font-medium">+5 балів за участь у змаганнях</p>
-                </div>
-              </div>
-              <div className="flex items-start gap-4">
-                <div className="w-8 h-8 bg-blue-500/10 text-blue-500 rounded-lg flex items-center justify-center shrink-0">
-                  <Book size={16} />
-                </div>
-                <div>
-                  <p className="text-sm font-bold text-white uppercase tracking-tight">Семінар</p>
-                  <p className="text-xs text-zinc-500 font-medium">+10 балів за навчальну подію</p>
-                </div>
-              </div>
-              <div className="flex items-start gap-4">
-                <div className="w-8 h-8 bg-red-500/10 text-red-500 rounded-lg flex items-center justify-center shrink-0">
-                  <ShieldCheck size={16} />
-                </div>
-                <div>
-                  <p className="text-sm font-bold text-white uppercase tracking-tight">Атестація</p>
-                  <p className="text-xs text-zinc-500 font-medium">+20 балів за успішну атестацію</p>
-                </div>
-              </div>
-            </div>
-          </div>
-
-          <div className="bg-red-600 p-10 rounded-[3rem] shadow-2xl shadow-red-600/20 relative overflow-hidden group">
-            <div className="absolute top-0 right-0 p-10 opacity-20 group-hover:scale-110 transition-transform duration-700">
-              <Trophy size={120} />
-            </div>
-            <h3 className="text-2xl font-black uppercase tracking-tighter mb-4 text-white">Мотивація</h3>
-            <p className="text-white/80 text-sm font-medium leading-relaxed mb-8">Рейтинг допомагає учням бачити свій прогрес та змагатися за звання найкращого спортсмена клубу.</p>
-            <div className="w-12 h-1 bg-white/30 rounded-full" />
-          </div>
         </div>
       </div>
     </div>
@@ -4462,20 +4227,11 @@ const TodayTraining = ({ role, coachId }: { role: string, coachId: number | null
         throw new Error(data.error || 'Attendance update failed');
       }
 
-      const delta = nextStatus === 'present' && previousStatus !== 'present'
-        ? 1
-        : previousStatus === 'present' && nextStatus !== 'present'
-          ? -1
-          : 0;
-
-      if (delta !== 0) {
-        setParticipants(current => current.map(participant => {
-          if (Number(participant.id) !== Number(participantId)) return participant;
-          return {
-            ...participant,
-            rank_points: Math.max(0, Number(participant.rank_points || 0) + delta)
-          };
-        }));
+      const saved = await res.json().catch(() => ({}));
+      if (Number.isFinite(Number(saved.rank_points))) {
+        setParticipants(current => current.map(participant => (
+          Number(participant.id) === Number(participantId) ? { ...participant, rank_points: Number(saved.rank_points) } : participant
+        )));
       }
 
       toast.success(attendanceStatusLabel(nextStatus));

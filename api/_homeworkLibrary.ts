@@ -24,6 +24,26 @@ export type HomeworkLibraryExercise = {
   diary_prompt: string;
 };
 
+/** З якого віку вправу можна задавати додому. Усе, чого тут немає, — з 7 років; молодшим — лише блоки 4–7. */
+export const EXERCISE_MIN_AGE: Record<string, number> = {
+  kata_sanchin_ibuki: 12,
+  tech_jodan_kicks: 10,
+  tech_tempo_combos: 10,
+  ofp_norm_9kyu: 8,
+  ofp_kicks_3min: 8,
+  ofp_norm_8_7kyu: 10,
+  ofp_norm_6_5kyu: 12,
+  ofp_norm_4_3kyu: 14,
+  ofp_norm_2_1kyu: 16,
+  ofp_jump_tobi: 12,
+  ofp_handstand: 12,
+  flex_split_prep: 9,
+  flex_active_hold: 9,
+  flex_back_bridge: 9,
+  flex_split_norm: 12,
+};
+const minAgeOf = (exercises: { id: string }[]) => Math.max(7, ...exercises.map((item) => EXERCISE_MIN_AGE[item.id] || 7));
+
 export const homeworkFocusLabels: Record<HomeworkFocus, string> = {
   technique: 'техніка',
   kata: 'ката',
@@ -180,7 +200,7 @@ export const BASE_HOMEWORK_LIBRARY: HomeworkLibraryExercise[] = [
     cues: ['кокуцу-дачі: вага на задній нозі', 'шуто ріже, а не махає', 'кожна секція має свій напрямок'],
     mistakes: ['вага завалюється на передню ногу', 'пропускає проміжні блоки', 'плутає порядок секцій'],
     safety: 'Розігріти ноги: кокуцу-дачі навантажує коліна.',
-    progression: 'Виконати одну секцію із заплющеними очима.',
+    progression: 'Виконати одну секцію без рахунку дорослого.',
     diary_prompt: 'Яка секція ката ще потребує підказки?',
   },
   {
@@ -252,7 +272,7 @@ export const BASE_HOMEWORK_LIBRARY: HomeworkLibraryExercise[] = [
     cues: ['санчін-дачі: коліна досередини, стопа закручена', 'видих гучний, від живота', 'плечі опущені попри напруження'],
     mistakes: ['дихає грудьми, а не животом', 'плечі підняті до вух', 'поспішає між рухами'],
     safety: 'Якщо паморочиться голова — зупинитись і подихати спокійно. Не виконувати на повний шлунок.',
-    progression: 'Батьки легко плескають по плечах/спині під час проходу — стійка не має ламатися.',
+    progression: 'Виконати прохід на один рахунок повільніше і не втратити стійку.',
     diary_prompt: 'Чи вдалося тримати дихання животом увесь прохід?',
   },
   {
@@ -542,7 +562,7 @@ export const BASE_HOMEWORK_LIBRARY: HomeworkLibraryExercise[] = [
     cues: ['висота центру ваги не стрибає', 'кожна стійка фіксується на мить', 'техніка завершується разом зі стійкою'],
     mistakes: ['підстрибує між стійками', 'стійки «розмиті», без фіксації', 'руки відстають від ніг'],
     safety: 'Коліна навантажені — робити на розігріті ноги.',
-    progression: 'Виконати цикл із заплющеними очима, зберігаючи напрямок.',
+    progression: 'Виконати цикл у зворотному напрямку, не дивлячись на ноги.',
     diary_prompt: 'Який перехід найчастіше ламає висоту стійки?',
   },
   {
@@ -593,11 +613,11 @@ export const BASE_HOMEWORK_LIBRARY: HomeworkLibraryExercise[] = [
     sets: 3,
     reps: '10 віджимань + 12 прес + 12 присідань за підхід',
     rest: '60 сек',
-    note: 'Плюс до нормативу 9 кю — 30 секунд стійки на голові з опорою (тільки під наглядом дорослого).',
+    note: 'У нормативі 9 кю є ще стійка на голові з опорою. Її вчимо лише в залі з тренером, вдома не робимо.',
     explanation: 'Кожен наступний кю додає ~5 повторень. Регулярна домашня робота робить цей приріст непомітним.',
     cues: ['темп рівний, без ривків', 'дихання не затримується', 'останній повтор такий самий чистий, як перший'],
     mistakes: ['гонить темп і втрачає форму', 'відпочиває посеред підходу', 'рахує нечесно'],
-    safety: 'Стійку на голові — тільки з дорослим і біля стіни.',
+    safety: 'Стійку на голові вдома не робити: шия дитини не готова до такого без тренера.',
     progression: 'Скоротити відпочинок до 45 сек.',
     diary_prompt: 'Який із трьох рухів зараз найслабший?',
   },
@@ -606,17 +626,17 @@ export const BASE_HOMEWORK_LIBRARY: HomeworkLibraryExercise[] = [
     focus: 'conditioning',
     level: 'beginner',
     equipment: 'таймер',
-    name: '3 хвилини ударів ногами',
+    name: '3 хвилини ударів ногами: частинами',
     target: 'Норматив 10 кю: витривалість ніг у базових ударах',
-    sets: 1,
-    reps: '3 хвилини безперервно',
-    rest: 'до відновлення дихання',
-    note: 'Чергувати: мае-гері, хіза-гері, кін-гері. Темп спокійний, головне — не зупинятися.',
+    sets: 3,
+    reps: '1 хвилина',
+    rest: '30 сек',
+    note: 'Чергувати: мае-гері, хіза-гері, кін-гері. Темп спокійний. Пауза коротшає, поки три хвилини не вийдуть поспіль.',
     explanation: 'На атестації 3 хвилини ударів ногами показують і техніку, і характер. Вдома це найкраще кардіо для каратиста.',
     cues: ['коліно вгору на кожному ударі', 'руки в захисті всі 3 хвилини', 'дихання в ритм ударів'],
     mistakes: ['перші 30 секунд — спринт, далі стоїть', 'махи замість ударів', 'руки падають на другій хвилині'],
     safety: 'Пити воду до і після, не бити через гострий біль.',
-    progression: 'Додати 30 секунд або порахувати кількість ударів і побити свій рекорд.',
+    progression: 'Скоротити паузи до 10 секунд, потім зробити три хвилини без зупинки.',
     diary_prompt: 'Скільки ударів вийшло за 3 хвилини?',
   },
   {
@@ -649,9 +669,9 @@ export const BASE_HOMEWORK_LIBRARY: HomeworkLibraryExercise[] = [
     rest: '50 сек',
     note: '8 кю: 35/40/40 + перекиди вперед-назад. 7 кю: 40/45/45 + гнучкість.',
     explanation: 'Синій пояс — перший «дорослий» рубіж фізики. Хто збирає ці цифри вдома, на екзамені має запас.',
-    cues: ['віджимання на кулаках, якщо тренер дозволив', 'прес без допомоги рук', 'присід глибокий, коліна за стопами'],
+    cues: ['віджимання на долонях; на кулаках — лише дорослим із дозволу тренера', 'прес без допомоги рук', 'присід глибокий, коліна за стопами'],
     mistakes: ['половинна амплітуда', 'зупинки всередині підходу', 'втрачає рахунок'],
-    safety: 'Віджимання на кулаках — лише на рівній мʼякій поверхні.',
+    safety: 'Дітям і підліткам віджиматися на долонях: кисть ще росте.',
     progression: 'Раз на тиждень — контрольний тест одним підходом.',
     diary_prompt: 'Наскільки близько ти до цифр свого кю одним підходом?',
   },
@@ -701,12 +721,12 @@ export const BASE_HOMEWORK_LIBRARY: HomeworkLibraryExercise[] = [
     sets: 3,
     reps: '5 перекидів у кожен бік',
     rest: '45 сек',
-    note: 'Перекид через плече, підборіддя притиснуте.',
+    note: 'Робити лише те, чого тренер уже навчив у залі. Перекид через плече, підборіддя притиснуте.',
     explanation: 'Перекиди вчать безпечно падати — це страховка на все життя, не тільки атестаційна вимога.',
     cues: ['підборіддя до грудей', 'котитися по діагоналі спини', 'вставати без допомоги рук'],
     mistakes: ['перекид через голову прямо', 'бʼється колінами об підлогу', 'встає з опорою на руки'],
-    safety: 'Тільки на мʼякій поверхні, простір без гострих кутів.',
-    progression: 'Перекид з кроку, потім із легкого розбігу.',
+    safety: 'Тільки на мʼякій поверхні, дорослий поруч, навколо немає гострих кутів.',
+    progression: 'Перекид із кроку. З розбігу — лише в залі.',
     diary_prompt: 'Перекид у який бік досі некомфортний?',
   },
   {
@@ -760,7 +780,7 @@ export const BASE_HOMEWORK_LIBRARY: HomeworkLibraryExercise[] = [
     cues: ['приземлення на подушечки стоп', 'коліна мʼякшать посадку', 'руки допомагають вистрибнути'],
     mistakes: ['приземлення на прямі ноги', 'нахил уперед у стрибку', 'стрибає без пауз, «на знос»'],
     safety: 'Не виконувати втомленим — стрибки люблять свіжі ноги.',
-    progression: 'Стрибок + мае-гері однією ногою у верхній точці.',
+    progression: 'Додати один стрибок у підхід. Удар у стрибку — лише в залі.',
     diary_prompt: 'Приземлення тихе чи гучне? (тихе = правильне)',
   },
   {
@@ -773,11 +793,11 @@ export const BASE_HOMEWORK_LIBRARY: HomeworkLibraryExercise[] = [
     sets: 4,
     reps: '20-30 сек біля стіни',
     rest: '60 сек',
-    note: 'Обличчям або спиною до стіни — як показував тренер. Дорослий поруч.',
+    note: 'Вдома — лише після дозволу тренера в залі. Дорослий стоїть поруч увесь час.',
     explanation: 'Стійка на руках будує плечі та контроль тіла догори ногами — атестаційна вимога жовтого пояса зі смужкою.',
     cues: ['пальці широко, тиснути в підлогу', 'тіло витягнуте в лінію', 'дихати, не затримувати'],
     mistakes: ['банан у попереку', 'зігнуті лікті', 'падає без страховки'],
-    safety: 'Тільки біля стіни і з дорослим поруч. Навчитися сходити вбік.',
+    safety: 'Тільки біля стіни і з дорослим поруч. Втомилися руки — сходимо вбік.',
     progression: 'Відірвати одну ногу від стіни на 5 секунд.',
     diary_prompt: 'Скільки секунд тримався без торкання стіни ногами?',
   },
@@ -883,12 +903,12 @@ export const BASE_HOMEWORK_LIBRARY: HomeworkLibraryExercise[] = [
     sets: 3,
     reps: '20 сек утримання',
     rest: '40 сек',
-    note: 'Спочатку «собака мордою вгору», потім місток з плечей або повний — за рівнем.',
+    note: 'Почати з мʼякого прогину лежачи на животі. Місток — лише якщо його вже дозволив тренер.',
     explanation: 'Жорстка спина обмежує уширо-гері і прогини в ката. Місток повертає спині рухливість.',
     cues: ['підніматися на видиху', 'вага рівномірно на руки і ноги', 'шия розслаблена'],
     mistakes: ['весь прогин у попереку', 'лікті розʼїжджаються', 'різко падає з містка'],
     safety: 'Повний місток — лише якщо тренер уже дозволив у залі.',
-    progression: 'З містка — погойдування вперед-назад.',
+    progression: 'Утримати місток на пʼять секунд довше.',
     diary_prompt: 'Наскільки випрямилися руки в містку?',
   },
   {
@@ -1538,12 +1558,11 @@ function clamp(value: number, min: number, max: number) {
   return Math.max(min, Math.min(max, value));
 }
 
+// Вік у назві групи не означає стаж: «старша» або «дорослі» можуть бути новачками.
 function inferDifficultyFromGroupName(value?: string): HomeworkDifficulty | null {
   const groupName = String(value || '').toLowerCase();
-  if (!groupName) return null;
-  if (groupName.includes('старш') || groupName.includes('дорос') || groupName.includes('12+') || groupName.includes('advanced')) return 'hard';
-  if (groupName.includes('серед') || groupName.includes('middle') || groupName.includes('8+') || groupName.includes('9+') || groupName.includes('10+')) return 'medium';
-  if (groupName.includes('молод') || groupName.includes('новач') || groupName.includes('почат') || groupName.includes('kids')) return 'easy';
+  if (/новач|почат|молод|kids/.test(groupName)) return 'easy';
+  if (/advanced|спортив|збірн/.test(groupName)) return 'hard';
   return null;
 }
 
@@ -1583,7 +1602,8 @@ function buildSuggestion(
     description: `${goal} Для кого: ${difficultyAudience[difficulty]}. Час: ~${minutes} хв. Як перевірити вдома: ${parentCheck}`,
     focus,
     difficulty,
-    recommended_for: difficultyAudience[difficulty],
+    recommended_for: `${difficultyAudience[difficulty]}, від ${minAgeOf(exercises)} років`,
+    min_age: minAgeOf(exercises),
     estimated_minutes: minutes,
     exercises,
     coach_note: `Перевірка: щоденник, стабільність форми і чесний коментар учня — не кількість заради кількості. Рекомендовані бали: ${config.points}.`,
@@ -1634,6 +1654,7 @@ export function generateHomeworkSuggestionsFromLibrary(library: HomeworkLibraryE
   const count = clamp(Number(params?.count) || 12, 3, 24);
 
   const byId = new Map(library.map(item => [item.id, item]));
+  const youngest = Number(params?.youngest_age) || 0;
 
   const matching = HOMEWORK_COMPLEXES
     .filter(complex => complex.focus === focus && complex.difficulty === difficulty)
@@ -1664,7 +1685,8 @@ export function generateHomeworkSuggestionsFromLibrary(library: HomeworkLibraryE
     return buildFallbackSuggestions(library, focus, difficulty, minutes, count);
   }
 
-  return resolved.slice(0, count);
+  const suitable = youngest ? resolved.filter(item => item.min_age <= youngest) : resolved;
+  return suitable.slice(0, count);
 }
 
 export function generateHomeworkSuggestions(params: any) {

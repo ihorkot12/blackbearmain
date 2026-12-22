@@ -36,6 +36,7 @@ import { normalizeBeltName } from './belts';
 import KarateManual from './KarateManual';
 import { HomeworkParentDiary } from './HomeworkModules';
 import { homePath } from './lib/appMode';
+import { plural, scoreParts } from './admin/RatingScreen';
 import { AttendanceHistory, PaymentsList, ScheduleList, nextTrainingEntry, wasAtTraining } from './club/ParentLists';
 import { AbsenceCard, CashPendingNote, IllnessCard, useClubRequests } from './club/ParentRequests';
 import { ParentTabBar } from './components/ParentTabBar';
@@ -167,7 +168,9 @@ const eventTypeLabel = (type?: string) => {
 const pointReasonLabel = (reason?: string) => {
   if (!reason) return 'Бали';
   if (reason === 'attendance') return 'Відвідування';
-  if (reason === 'attendance_removal') return 'Корекція відвідування';
+  if (reason === 'opening_balance') return 'Набрано раніше';
+  if (reason === 'balance_correction') return 'Уточнення суми';
+  if (reason === 'attendance_removal' || reason === 'attendance_clear') return 'Корекція відвідування';
   if (reason === 'coach_bonus') return 'Бали від тренера';
   if (reason === 'discipline') return 'Дисципліна';
   if (reason === 'technique') return 'Техніка';
@@ -571,9 +574,9 @@ const ParentPanel = () => {
     setActiveTab('homework');
   };
 
-  const bestAthlete = ratingsSummary?.bestAthlete;
-  const currentRank = ratingsSummary?.currentChild?.rank_position;
-  const currentPoints = ratingsSummary?.currentChild?.total_points ?? participant?.rank_points ?? 0;
+  const monthRow = ratingsSummary?.currentChild;
+  const currentRank = monthRow?.period_points > 0 ? monthRow.place : null;
+  const lastWinners: any[] = ratingsSummary?.lastMonth || [];
   const totalAchievements = badges.length + events.length;
   const currentSkillChecklist = normalizeSkillChecklist(participant?.skill_checklist);
   const isAdultMember = participant?.member_type === 'adult';
@@ -1355,37 +1358,14 @@ const ParentPanel = () => {
 
               <div id="bb-parent-telegram-social-anchor" className="bb-parent-connect-anchor" />
 
-              {(bestAthlete || currentRank) && (
-                <div className="grid lg:grid-cols-2 gap-6">
-                  <div className="bg-zinc-900/50 p-8 rounded-[2.5rem] border border-amber-500/20 relative overflow-hidden">
-                    <div className="absolute top-0 right-0 p-8 opacity-10">
-                      <Trophy size={96} />
-                    </div>
-                    <div className="text-[10px] font-black uppercase tracking-[0.2em] text-amber-500 mb-4">Кращий спортсмен групи</div>
-                    <div className="text-2xl font-black uppercase tracking-tight mb-2">{bestAthlete?.name || 'Поки немає даних'}</div>
-                    <div className="text-sm text-zinc-400">
-                      {bestAthlete
-                        ? `${bestAthlete.total_points} балів • ${bestAthlete.attendance_count} відвідувань • ДЗ +${bestAthlete.homework_points || 0}`
-                        : 'Рейтинг зʼявиться після перших балів'}
-                    </div>
-                  </div>
-
-                  <div className="bg-zinc-900/50 p-8 rounded-[2.5rem] border border-white/5 relative overflow-hidden">
-                    <div className="absolute top-0 right-0 p-8 opacity-10">
-                      <Star size={96} />
-                    </div>
-                    <div className="text-[10px] font-black uppercase tracking-[0.2em] text-zinc-500 mb-4">Місце вашої дитини</div>
-                    <div className="text-4xl font-black mb-2">{currentRank ? `#${currentRank}` : '—'}</div>
-                    <div className="text-sm text-zinc-400">
-                      {currentPoints} балів у поточному рейтингу групи
-                      {Number(ratingsSummary?.currentChild?.homework_points || 0) > 0 && (
-                        <span className="block mt-1 text-[11px] font-bold uppercase tracking-widest text-emerald-400">
-                          +{ratingsSummary.currentChild.homework_points} за домашні завдання
-                        </span>
-                      )}
-                    </div>
-                  </div>
-                </div>
+              {monthRow && (
+                <button type="button" onClick={() => setActiveTab('progress')} className="flex w-full items-center gap-4 rounded-3xl border border-white/10 bg-zinc-900/50 p-5 text-left">
+                  <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-amber-500/15 text-amber-400"><Trophy size={22} /></span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block font-semibold">{currentRank ? `${currentRank} місце в групі` : 'Балів цього місяця ще немає'}</span>
+                    <span className="block text-sm text-zinc-400">{currentRank ? `${plural(monthRow.period_points, 'бал', 'бали', 'балів')} за місяць: ${scoreParts(monthRow)}` : 'Перший бал — за найближче тренування'}</span>
+                  </span>
+                </button>
               )}
 
               {coachNotes.length > 0 && (
@@ -1485,48 +1465,19 @@ const ParentPanel = () => {
 
               <div className="grid lg:grid-cols-2 gap-8">
                 <div className="bg-zinc-900/50 p-8 rounded-[2.5rem] border border-white/5">
-                  <div className="flex items-center justify-between mb-6">
-                    <h3 className="text-xl font-black uppercase tracking-tight">Рейтинг групи</h3>
-                    <span className="px-3 py-1 bg-amber-500/10 text-amber-500 rounded-lg text-[10px] font-black uppercase tracking-widest">
-                      {currentRank ? `Ваше місце #${currentRank}` : 'Без місця'}
-                    </span>
+                  <div className="mb-5">
+                    <h3 className="text-xl font-bold">Рейтинг групи{ratingsSummary?.period_label ? `, ${ratingsSummary.period_label.toLowerCase()}` : ''}</h3>
+                    {lastWinners.length > 0 && <p className="mt-1 text-sm text-zinc-400">Спортсмен минулого місяця: <span className="font-semibold text-amber-400">{lastWinners.map((w: any) => w.name).join(', ')}</span></p>}
                   </div>
-                  {bestAthlete && (
-                    <div className="mb-5 p-5 rounded-2xl bg-amber-500/10 border border-amber-500/20 flex items-center gap-4">
-                      <div className="w-12 h-12 rounded-xl bg-amber-500 text-black flex items-center justify-center">
-                        <Trophy size={24} />
-                      </div>
-                      <div>
-                        <div className="text-[10px] font-black uppercase tracking-widest text-amber-500 mb-1">Кращий спортсмен</div>
-                        <div className="font-black uppercase tracking-tight">{bestAthlete.name}</div>
-                        <div className="text-xs text-zinc-400">
-                          {bestAthlete.total_points} балів • ДЗ +{bestAthlete.homework_points || 0}
-                        </div>
-                      </div>
-                    </div>
-                  )}
-                  <div className="space-y-3">
-                    {(ratingsSummary?.groupTop || []).slice(0, 8).map((row: any) => (
-                      <div key={row.id} className={`flex items-center justify-between p-4 rounded-2xl border ${
-                        row.id === participant?.id ? 'bg-red-600/10 border-red-600/30' : 'bg-white/[0.03] border-white/5'
-                      }`}>
-                        <div className="flex items-center gap-4 min-w-0">
-                          <div className={`w-8 h-8 rounded-lg flex items-center justify-center text-xs font-black shrink-0 ${
-                            Number(row.rank_position) === 1 ? 'bg-amber-500 text-black' : 'bg-zinc-800 text-zinc-400'
-                          }`}>
-                            {row.rank_position}
-                          </div>
-                          <div className="min-w-0">
-                            <div className="text-sm font-bold truncate">{row.name}</div>
-                            <div className="text-[10px] text-zinc-500">
-                              {row.attendance_count || 0} відвідувань • {row.seminar_count || 0} семінарів • {row.homework_approved_count || 0} ДЗ
-                            </div>
-                            <div className="text-[9px] font-black uppercase tracking-widest text-emerald-400">
-                              +{row.homework_points || 0} балів за домашки
-                            </div>
-                          </div>
-                        </div>
-                        <div className="text-sm font-black text-white">{row.total_points}</div>
+                  <div className="divide-y divide-white/10">
+                    {[...(ratingsSummary?.groupTop || []), ...(currentRank && !(ratingsSummary?.groupTop || []).some((row: any) => row.id === monthRow.id) ? [monthRow] : [])].map((row: any) => (
+                      <div key={row.id} className={`flex items-center gap-4 py-3 ${row.id === participant?.id ? '-mx-3 rounded-2xl bg-red-600/10 px-3' : ''}`}>
+                        <span className={`w-7 shrink-0 text-center text-lg font-bold tabular-nums ${row.place <= 3 ? 'text-amber-400' : 'text-zinc-500'}`}>{row.place}</span>
+                        <span className="min-w-0 flex-1">
+                          <span className="block truncate font-semibold">{row.name}</span>
+                          <span className="block text-sm text-zinc-400">{scoreParts(row)}</span>
+                        </span>
+                        <span className="shrink-0 text-xl font-bold tabular-nums">{row.period_points}</span>
                       </div>
                     ))}
                     {(!ratingsSummary?.groupTop || ratingsSummary.groupTop.length === 0) && (

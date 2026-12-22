@@ -1,17 +1,15 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { AnimatePresence, motion } from 'motion/react';
 import { toast } from 'sonner';
 import {
   Award,
   Archive,
   BookOpenCheck,
-  CalendarClock,
-  CheckCircle2,
   ChevronDown,
   ClipboardCheck,
   Clock3,
   Dumbbell,
-  FileCheck2,
   FileSpreadsheet,
   Info,
   Loader2,
@@ -21,8 +19,9 @@ import {
   Sparkles,
   Target,
   Trash2,
-  Users,
 } from 'lucide-react';
+
+import { ageGroupOf, guessAgeGroup, guessDifficulty, HomeworkBlockCard, pupilAge, type AgeGroup } from './admin/HomeworkBlocks';
 
 type HomeworkExercise = {
   id?: string;
@@ -51,6 +50,9 @@ type HomeworkSuggestion = {
   exercises: HomeworkExercise[];
   coach_note?: string;
   recommended_for?: string;
+  goal?: string;
+  age?: string;
+  min_age?: number;
 };
 
 type HomeworkItem = {
@@ -177,29 +179,6 @@ const parentRequest = async (url: string, options: RequestInit = {}) =>
     },
   });
 
-const ExerciseList = ({ exercises }: { exercises: HomeworkExercise[] }) => (
-  <div className="grid gap-3">
-    {exercises.map((exercise, index) => (
-      <div key={`${exercise.id || exercise.name}-${index}`} className="rounded-2xl border border-white/5 bg-black/25 p-4">
-        <div className="mb-2 flex items-start justify-between gap-3">
-          <div>
-            <p className="font-black text-white">{exercise.name}</p>
-            <p className="mt-1 text-sm text-zinc-400">{exercise.target}</p>
-          </div>
-          <div className="shrink-0 rounded-xl bg-red-600/15 px-3 py-1 text-xs font-black text-red-300">
-            {exercise.sets || 1} сет
-          </div>
-        </div>
-        <div className="flex flex-wrap gap-2 text-xs font-bold text-zinc-500">
-          {exercise.reps && <span className="rounded-lg bg-white/5 px-3 py-1">{exercise.reps}</span>}
-          {exercise.rest && <span className="rounded-lg bg-white/5 px-3 py-1">пауза {exercise.rest}</span>}
-        </div>
-        {exercise.note && <p className="mt-3 text-xs leading-relaxed text-zinc-500">{exercise.note}</p>}
-      </div>
-    ))}
-  </div>
-);
-
 const levelLabel = (level?: string) => {
   if (level === 'beginner') return 'база';
   if (level === 'intermediate') return 'середній';
@@ -240,14 +219,14 @@ const ExerciseDetailsList = ({ exercises }: { exercises: HomeworkExercise[] }) =
                 </div>
                 <div className="flex shrink-0 items-center gap-2">
                   <div className="rounded-xl bg-red-600/15 px-3 py-1 text-xs font-black text-red-300">
-                    {exercise.sets || 1} сет
+                    {exercise.sets || 1} {(exercise.sets || 1) === 1 ? 'підхід' : (exercise.sets || 1) < 5 ? 'підходи' : 'підходів'}
                   </div>
                   {hasDetails && <ChevronDown className={`text-zinc-500 transition-transform ${isOpen ? 'rotate-180' : ''}`} size={18} />}
                 </div>
               </div>
               <div className="flex flex-wrap gap-2 text-xs font-bold text-zinc-500">
                 {exercise.reps && <span className="rounded-lg bg-white/5 px-3 py-1">{exercise.reps}</span>}
-                {exercise.rest && <span className="rounded-lg bg-white/5 px-3 py-1">пауза {exercise.rest}</span>}
+                {exercise.rest && <span className="rounded-lg bg-white/5 px-3 py-1">{exercise.rest.startsWith('без') ? exercise.rest : `пауза ${exercise.rest}`}</span>}
                 {exercise.equipment && <span className="rounded-lg bg-white/5 px-3 py-1">{exercise.equipment}</span>}
                 {levelLabel(exercise.level) && <span className="rounded-lg bg-red-500/10 px-3 py-1 text-red-200/80">{levelLabel(exercise.level)}</span>}
               </div>
@@ -323,22 +302,7 @@ const ExerciseDetailsList = ({ exercises }: { exercises: HomeworkExercise[] }) =
   );
 };
 
-const difficultyHints: Record<string, string> = {
-  easy: 'Молодша група або новачки: база, контроль форми, без гонки за кількістю.',
-  medium: 'Середня група: стабільний темп, прості зв’язки, чесний короткий щоденник.',
-  hard: 'Старша група або дорослі досвідчені: більше обсягу, темпу і самоконтролю.',
-};
-
-const suggestDifficultyForGroup = (groupName?: string) => {
-  const value = String(groupName || '').toLowerCase();
-  if (!value) return '';
-  if (value.includes('старш') || value.includes('дорос') || value.includes('12+') || value.includes('advanced')) return 'hard';
-  if (value.includes('серед') || value.includes('middle') || value.includes('8+') || value.includes('9+') || value.includes('10+')) return 'medium';
-  if (value.includes('молод') || value.includes('новач') || value.includes('почат') || value.includes('kids')) return 'easy';
-  return '';
-};
-
-export const HomeworkCoachModule = ({ role, coachId }: { role: string; coachId: number | null }) => {
+export const HomeworkCoachModule = ({ role }: { role: string; coachId: number | null }) => {
   const [groups, setGroups] = useState<any[]>([]);
   const [participants, setParticipants] = useState<any[]>([]);
   const [assignments, setAssignments] = useState<HomeworkItem[]>([]);
@@ -348,9 +312,11 @@ export const HomeworkCoachModule = ({ role, coachId }: { role: string; coachId: 
   const [selectedGroupId, setSelectedGroupId] = useState('');
   const [selectedParticipantIds, setSelectedParticipantIds] = useState<number[]>([]);
   const [focus, setFocus] = useState('technique');
-  const [difficulty, setDifficulty] = useState('medium');
-  const [minutes, setMinutes] = useState(15);
-  const [variantCount, setVariantCount] = useState(12);
+  const [difficulty, setDifficulty] = useState('easy');
+  const [catalog, setCatalog] = useState<{ ages: AgeGroup[]; blocks: HomeworkSuggestion[]; points: Record<string, number>; max_points: number } | null>(null);
+  const [ageId, setAgeId] = useState('7-12');
+  const [onlyMatchingAge, setOnlyMatchingAge] = useState(true);
+  const [moreOpen, setMoreOpen] = useState(false);
   const [dueDate, setDueDate] = useState(nextDate(7));
   const [librarySummary, setLibrarySummary] = useState<HomeworkLibrarySummary>(null);
   const [sheetUrl, setSheetUrl] = useState('');
@@ -363,21 +329,48 @@ export const HomeworkCoachModule = ({ role, coachId }: { role: string; coachId: 
   const [reviewingId, setReviewingId] = useState<number | null>(null);
   const [reviewDrafts, setReviewDrafts] = useState<Record<number, { coach_feedback: string; points_awarded: number }>>({});
 
-  const filteredParticipants = useMemo(() => {
-    if (!selectedGroupId) return participants;
-    return participants.filter(item => String(item.group_id || '') === selectedGroupId);
-  }, [participants, selectedGroupId]);
+  const ages = catalog?.ages || [];
+  const age = ages.find(item => item.id === ageId);
+  const pointsFor = (level?: string) => catalog?.points?.[level || 'medium'] ?? 5;
+  const maxPoints = catalog?.max_points ?? 10;
+
+  const groupPupils = useMemo(
+    () => participants.filter(item => selectedGroupId && String(item.group_id || '') === selectedGroupId && item.status !== 'archived'),
+    [participants, selectedGroupId]
+  );
+  const chosen = useMemo(
+    () => (selectedGroupId ? groupPupils : participants.filter(item => selectedParticipantIds.includes(item.id))),
+    [groupPupils, participants, selectedGroupId, selectedParticipantIds]
+  );
+  // Дитина іншого віку в групі отримає невідповідне навантаження, тому показуємо її окремо.
+  const misfits = useMemo(
+    () => chosen.filter(item => { const id = ageGroupOf(pupilAge(item), ages); return id !== null && id !== ageId; }),
+    [chosen, ages, ageId]
+  );
+  const excluding = misfits.length > 0 && onlyMatchingAge && misfits.length < chosen.length;
+  const recipients = excluding ? chosen.filter(item => !misfits.includes(item)) : chosen;
+  const youngest = recipients.reduce((min: number, item) => Math.min(min, pupilAge(item) ?? 99), age?.min ?? 99);
+
+  const applyAudience = (pupils: any[], groupName = '') => {
+    const nextAge = guessAgeGroup(pupils, groupName, ages);
+    if (nextAge) setAgeId(nextAge);
+    if (pupils.length > 0) setDifficulty(guessDifficulty(pupils));
+    setSelectedSuggestion(null);
+    setSuggestions([]);
+  };
 
   const fetchData = async () => {
     setIsLoading(true);
     try {
-      const [groupsRes, participantsRes, assignmentsRes, submissionsRes, libraryRes] = await Promise.all([
+      const [groupsRes, participantsRes, assignmentsRes, submissionsRes, libraryRes, blocksRes] = await Promise.all([
         adminRequest('/api/groups'),
         adminRequest('/api/participants'),
         adminRequest('/api/homework'),
         adminRequest('/api/homework/submissions'),
         adminRequest('/api/homework/library'),
+        adminRequest('/api/homework/blocks'),
       ]);
+      if (blocksRes.ok) setCatalog(await blocksRes.json());
       setGroups(groupsRes.ok ? await groupsRes.json() : []);
       setParticipants(participantsRes.ok ? await participantsRes.json() : []);
       setAssignments(assignmentsRes.ok ? await assignmentsRes.json() : []);
@@ -406,22 +399,22 @@ export const HomeworkCoachModule = ({ role, coachId }: { role: string; coachId: 
         body: JSON.stringify({
           focus,
           difficulty,
-          estimated_minutes: minutes,
-          count: variantCount,
+          count: 24,
           group_name: selectedGroup?.name || '',
+          youngest_age: youngest,
           seed: Date.now(),
         }),
       });
       const data = await res.json();
       const nextSuggestions = Array.isArray(data.suggestions) ? data.suggestions : [];
       setSuggestions(nextSuggestions);
-      setSelectedSuggestion(nextSuggestions[0] || null);
+      if (nextSuggestions.length === 0) toast.info('Для цього віку на обрану тему комплексів немає. Візьміть готовий блок вище.');
       if (data.library) {
         setLibrarySummary(data.library);
         if (data.library.sheetUrl) setSheetUrl(data.library.sheetUrl);
       }
     } catch {
-      toast.error('Не вдалося згенерувати ДЗ');
+      toast.error('Не вдалося завантажити комплекси');
     } finally {
       setIsGenerating(false);
     }
@@ -495,11 +488,11 @@ export const HomeworkCoachModule = ({ role, coachId }: { role: string; coachId: 
 
   const handleSend = async () => {
     if (!selectedSuggestion) {
-      toast.error('Спочатку згенеруйте або оберіть ДЗ');
+      toast.error('Оберіть блок завдань');
       return;
     }
-    if (!selectedGroupId && selectedParticipantIds.length === 0) {
-      toast.error('Оберіть групу або окремих учнів');
+    if (recipients.length === 0) {
+      toast.error(selectedGroupId ? 'У групі ще немає учнів' : 'Оберіть групу або окремих учнів');
       return;
     }
 
@@ -511,8 +504,8 @@ export const HomeworkCoachModule = ({ role, coachId }: { role: string; coachId: 
         body: JSON.stringify({
           ...selectedSuggestion,
           due_date: dueDate || null,
-          group_id: selectedGroupId || null,
-          participant_ids: selectedParticipantIds,
+          group_id: selectedGroupId && !excluding ? selectedGroupId : null,
+          participant_ids: selectedGroupId && !excluding ? [] : recipients.map(item => item.id),
         }),
       });
       const data = await res.json().catch(() => ({}));
@@ -520,7 +513,7 @@ export const HomeworkCoachModule = ({ role, coachId }: { role: string; coachId: 
         toast.error(data.error || 'Не вдалося розіслати ДЗ');
         return;
       }
-      toast.success(`ДЗ розіслано: ${data.count} учнів`);
+      toast.success(`Надіслано в кабінети: ${data.count}`);
       setSuggestions([]);
       setSelectedSuggestion(null);
       setSelectedParticipantIds([]);
@@ -572,7 +565,7 @@ export const HomeworkCoachModule = ({ role, coachId }: { role: string; coachId: 
 
   const reviewSubmission = async (submission: HomeworkItem, status: 'approved' | 'needs_work') => {
     if (!submission.id) return;
-    const draft = reviewDrafts[submission.id] || { coach_feedback: '', points_awarded: status === 'approved' ? 5 : 0 };
+    const draft = reviewDrafts[submission.id] || { coach_feedback: '', points_awarded: pointsFor(submission.difficulty) };
     setReviewingId(submission.id);
     try {
       const res = await adminRequest(`/api/homework/submissions/${submission.id}/review`, {
@@ -604,79 +597,132 @@ export const HomeworkCoachModule = ({ role, coachId }: { role: string; coachId: 
 
   return (
     <div className="space-y-8">
-      <header className="grid gap-6 lg:grid-cols-[1.15fr_0.85fr] lg:items-end">
-        <div>
-          <p className="mb-3 text-xs font-black uppercase text-red-500">Домашня робота</p>
-          <h2 className="text-4xl font-black uppercase text-white lg:text-5xl">ДЗ для груп і учнів</h2>
-          <p className="mt-4 max-w-2xl text-sm leading-relaxed text-zinc-400">
-            Тренер генерує завдання, обирає групу або конкретних учнів, розсилає в кабінети, а потім перевіряє щоденники виконання.
-          </p>
-        </div>
-        <div className="grid grid-cols-3 gap-3">
-          {[
-            { label: 'активні', value: assignments.length, icon: CalendarClock },
-            { label: 'на перевірці', value: submitted.length, icon: FileCheck2 },
-            { label: role === 'coach' ? 'тренер' : 'роль', value: role === 'coach' ? `#${coachId || '-'}` : 'admin', icon: Users },
-          ].map(item => (
-            <div key={item.label} className="rounded-2xl border border-white/5 bg-zinc-900/60 p-4">
-              <item.icon className="mb-3 text-red-500" size={18} />
-              <div className="text-2xl font-black text-white">{item.value}</div>
-              <div className="text-xs font-bold uppercase text-zinc-500">{item.label}</div>
-            </div>
-          ))}
-        </div>
+      <header>
+        <h2 className="text-3xl font-bold">Домашні завдання</h2>
+        <p className="mt-1 text-zinc-400">Оберіть, кому, і готовий блок. Активних завдань: {assignments.length}, чекають перевірки: {submitted.length}.</p>
       </header>
 
-      <div className="grid gap-8 xl:grid-cols-[0.92fr_1.08fr]">
-        <section className="space-y-5 rounded-[2rem] border border-white/10 bg-zinc-950 p-6">
-          <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-            <div>
-              <h3 className="text-2xl font-black uppercase text-white">Генератор</h3>
-              <p className="mt-1 text-sm text-zinc-500">Оберіть акцент, рівень групи і згенеруйте 6-24 різні варіанти.</p>
-            </div>
-            <button
-              type="button"
-              onClick={handleGenerate}
-              disabled={isGenerating}
-              className="flex h-12 shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-2xl bg-red-600 px-5 text-sm font-black uppercase text-white transition-all hover:bg-red-700 disabled:opacity-50"
+      <section className="space-y-6">
+        <div className="grid gap-4 lg:grid-cols-2">
+          <label className="block">
+            <span className="mb-2 block text-sm font-semibold text-zinc-300">Кому</span>
+            <select
+              value={selectedGroupId}
+              onChange={event => {
+                const id = event.target.value;
+                setSelectedGroupId(id);
+                setSelectedParticipantIds([]);
+                applyAudience(id ? participants.filter(item => String(item.group_id || '') === id) : [], groups.find(group => String(group.id) === id)?.name);
+              }}
+              className="h-13 min-h-12 w-full rounded-2xl border border-white/10 bg-zinc-900 px-4 text-white"
             >
-              {isGenerating ? <Loader2 className="animate-spin" size={18} /> : <Sparkles size={18} />}
-              Генерувати
-            </button>
+              <option value="">Окремим учням</option>
+              {groups.map(group => <option key={group.id} value={String(group.id)}>{group.name}</option>)}
+            </select>
+          </label>
+          <label className="block">
+            <span className="mb-2 block text-sm font-semibold text-zinc-300">Виконати до</span>
+            <input type="date" value={dueDate} onChange={event => setDueDate(event.target.value)} className="h-13 min-h-12 w-full rounded-2xl border border-white/10 bg-zinc-900 px-4 text-white" />
+          </label>
+        </div>
+
+        {!selectedGroupId && (
+          <div className="max-h-64 divide-y divide-white/10 overflow-y-auto rounded-3xl border border-white/10 bg-zinc-900/40">
+            {participants.length === 0 && <p className="p-5 text-sm text-zinc-400">{isLoading ? 'Завантажуємо учнів…' : 'Учнів ще немає.'}</p>}
+            {participants.map(item => (
+              <label key={item.id} className="flex min-h-12 items-center gap-3 px-4 py-2">
+                <input type="checkbox" checked={selectedParticipantIds.includes(item.id)} onChange={() => {
+                  toggleParticipant(item.id);
+                  const next = selectedParticipantIds.includes(item.id) ? selectedParticipantIds.filter(id => id !== item.id) : [...selectedParticipantIds, item.id];
+                  applyAudience(participants.filter(pupil => next.includes(pupil.id)));
+                }} className="h-5 w-5 accent-red-600" />
+                <span className="min-w-0 flex-1 truncate">{item.name}</span>
+                <span className="shrink-0 text-sm text-zinc-500">{item.group_name || 'без групи'}</span>
+              </label>
+            ))}
           </div>
+        )}
 
-          <div className="grid gap-3 sm:grid-cols-2">
-            <div className="sm:col-span-2">
-              <p className="mb-2 text-xs font-black uppercase text-zinc-500">Акцент</p>
-              <div className="grid grid-cols-2 gap-2 sm:grid-cols-5">
-                {focusOptions.map(item => (
-                  <button
-                    key={item.id}
-                    type="button"
-                    onClick={() => setFocus(item.id)}
-                    className={`rounded-2xl border p-3 text-left transition-all ${focus === item.id ? 'border-red-500/40 bg-red-500/10 text-white' : 'border-white/5 bg-white/[0.03] text-zinc-500 hover:text-white'}`}
-                  >
-                    <item.icon size={18} />
-                    <span className="mt-2 block text-xs font-black uppercase">{item.label}</span>
-                  </button>
-                ))}
-              </div>
-              {librarySummary && (
-                <>
-                  <div className="mt-3 flex flex-wrap items-center gap-2 text-xs font-bold text-zinc-500">
-                    <span className="rounded-lg bg-white/5 px-3 py-1">База: {librarySummary.count || 0} вправ</span>
-                    <span className={`rounded-lg px-3 py-1 ${librarySummary.source === 'google_sheets' ? 'bg-emerald-500/10 text-emerald-300' : 'bg-white/5 text-zinc-500'}`}>
-                      {librarySummary.source === 'google_sheets' ? 'Google Sheets' : 'резервна база'}
-                    </span>
-                    {librarySummary.focuses?.map(item => (
-                      <span key={item.id} className="rounded-lg bg-white/5 px-3 py-1">{item.label}: {item.count}</span>
+        <div className="grid gap-4 lg:grid-cols-2">
+          <div>
+            <p className="mb-2 text-sm font-semibold text-zinc-300">Вік</p>
+            <div className="grid grid-cols-2 gap-2 sm:grid-cols-4" role="group" aria-label="Вік">
+              {ages.map(item => (
+                <button key={item.id} type="button" aria-pressed={ageId === item.id} onClick={() => { setAgeId(item.id); setSelectedSuggestion(null); setSuggestions([]); }}
+                  className={`min-h-12 rounded-2xl border text-sm font-semibold ${ageId === item.id ? 'border-red-500 bg-red-600/15 text-white' : 'border-white/10 bg-zinc-900/50 text-zinc-400'}`}>{item.label}</button>
+              ))}
+            </div>
+            {age && <p className="mt-2 text-sm text-zinc-400">{age.rule}</p>}
+          </div>
+          <div>
+            <p className="mb-2 text-sm font-semibold text-zinc-300">Складність</p>
+            <div className="grid grid-cols-3 gap-2" role="group" aria-label="Складність">
+              {difficultyOptions.map(item => (
+                <button key={item.id} type="button" aria-pressed={difficulty === item.id} onClick={() => { setDifficulty(item.id); setSelectedSuggestion(null); setSuggestions([]); }}
+                  className={`min-h-12 rounded-2xl border text-sm font-semibold ${difficulty === item.id ? 'border-red-500 bg-red-600/15 text-white' : 'border-white/10 bg-zinc-900/50 text-zinc-400'}`}>{item.label}</button>
+              ))}
+            </div>
+            {age && <p className="mt-2 text-sm text-zinc-400">Для кого: {age.levels[difficulty]}</p>}
+          </div>
+        </div>
+
+        {misfits.length > 0 && misfits.length < chosen.length && (
+          <div className="rounded-2xl border border-amber-500/30 bg-amber-500/10 p-4 text-sm">
+            <p className="text-amber-100">Інший вік: {misfits.map(item => `${item.name} (${pupilAge(item)})`).join(', ')}. Для них краще окремий блок.</p>
+            <label className="mt-2 flex min-h-11 items-center gap-3">
+              <input type="checkbox" checked={onlyMatchingAge} onChange={event => setOnlyMatchingAge(event.target.checked)} className="h-5 w-5 accent-red-600" />
+              Не надсилати їм цей блок
+            </label>
+          </div>
+        )}
+
+        <div className="grid items-start gap-4 lg:grid-cols-3">
+          {(catalog?.blocks || []).filter(item => item.age === ageId && item.difficulty === difficulty).map(block => (
+            <HomeworkBlockCard key={block.title} block={block} points={pointsFor(block.difficulty)} selected={selectedSuggestion?.title === block.title}
+              onSelect={() => setSelectedSuggestion(selectedSuggestion?.title === block.title ? null : block)}>
+              <div className="mt-4"><p className="mb-3 text-sm text-zinc-300">{block.description.slice(block.goal?.length || 0).trim()}</p><ExerciseDetailsList exercises={block.exercises} /></div>
+            </HomeworkBlockCard>
+          ))}
+          {!catalog && <p className="rounded-3xl border border-white/10 p-8 text-center text-zinc-400 lg:col-span-3">{isLoading ? 'Завантажуємо блоки…' : 'Блоки не завантажилися. Оновіть сторінку.'}</p>}
+        </div>
+
+        {selectedSuggestion && createPortal(
+          <div className="bb-calm fixed inset-x-4 bottom-[calc(5.5rem+env(safe-area-inset-bottom))] z-40 flex flex-col gap-3 text-white rounded-3xl border border-white/15 bg-zinc-900 p-4 shadow-2xl sm:flex-row sm:items-center lg:bottom-24 lg:left-auto lg:right-12 lg:w-[34rem]">
+            <p className="min-w-0 flex-1 text-sm text-zinc-300"><span className="block font-semibold text-white">{selectedSuggestion.title}</span>{recipients.length > 0 ? `Отримають: ${recipients.length}` : 'Оберіть групу або учнів угорі'}</p>
+            <button type="button" onClick={handleSend} disabled={isSending || recipients.length === 0} className="flex min-h-12 items-center justify-center gap-2 rounded-2xl bg-red-600 px-6 font-semibold text-white disabled:opacity-40">
+              {isSending ? <Loader2 className="animate-spin" size={18} /> : <Send size={18} />}Надіслати в кабінети
+            </button>
+          </div>,
+          document.body
+        )}
+        {selectedSuggestion && <div className="h-32" aria-hidden />}
+
+        {ageId !== '4-7' && (
+          <div className="rounded-3xl border border-white/10 bg-zinc-900/30">
+            <button type="button" aria-expanded={moreOpen} onClick={() => setMoreOpen(!moreOpen)} className="flex min-h-14 w-full items-center justify-between gap-3 px-5 text-left font-semibold">
+              Комплекси до атестації за темою
+              <ChevronDown size={20} className={`shrink-0 text-zinc-500 transition-transform ${moreOpen ? 'rotate-180' : ''}`} />
+            </button>
+            {moreOpen && (
+              <div className="space-y-4 px-5 pb-5">
+                <div className="flex flex-wrap gap-2">
+                  {focusOptions.map(item => (
+                    <button key={item.id} type="button" aria-pressed={focus === item.id} onClick={() => setFocus(item.id)} className={`flex min-h-11 items-center gap-2 rounded-xl border px-4 text-sm font-semibold ${focus === item.id ? 'border-red-500 bg-red-600/15 text-white' : 'border-white/10 text-zinc-400'}`}><item.icon size={16} />{item.label}</button>
+                  ))}
+                  <button type="button" onClick={handleGenerate} disabled={isGenerating} className="flex min-h-11 items-center gap-2 rounded-xl bg-white px-5 text-sm font-semibold text-black disabled:opacity-50">{isGenerating && <Loader2 className="animate-spin" size={16} />}Показати</button>
+                </div>
+                {suggestions.length > 0 && (
+                  <div className="grid items-start gap-4 lg:grid-cols-3">
+                    {suggestions.map(item => (
+                      <HomeworkBlockCard key={item.title} block={item} points={pointsFor(item.difficulty)} selected={selectedSuggestion?.title === item.title} onSelect={() => setSelectedSuggestion(selectedSuggestion?.title === item.title ? null : item)}>
+                        <div className="mt-4"><ExerciseDetailsList exercises={item.exercises} /></div>
+                      </HomeworkBlockCard>
                     ))}
-                    <button type="button" onClick={downloadHomeworkLibrary} className="inline-flex items-center gap-1 rounded-lg bg-red-500/10 px-3 py-1 text-red-300 hover:bg-red-500/20">
-                      <FileSpreadsheet size={13} />
-                      таблиця
-                    </button>
                   </div>
-
+                )}
+                {librarySummary && (
+                  <button type="button" onClick={downloadHomeworkLibrary} className="inline-flex min-h-11 items-center gap-2 text-sm font-semibold text-zinc-400"><FileSpreadsheet size={16} />Завантажити всі вправи таблицею ({librarySummary.count || 0})</button>
+                )}
                   {role === 'admin' && (
                     <div className="mt-4 rounded-2xl border border-white/10 bg-black/25 p-4">
                       <div className="mb-3 flex items-center gap-2 text-xs font-black uppercase text-zinc-400">
@@ -705,124 +751,11 @@ export const HomeworkCoachModule = ({ role, coachId }: { role: string; coachId: 
                       </p>
                     </div>
                   )}
-                </>
-              )}
-            </div>
-
-            <label className="block">
-              <span className="mb-2 block text-xs font-black uppercase text-zinc-500">Складність</span>
-              <select value={difficulty} onChange={event => setDifficulty(event.target.value)} className="h-12 w-full rounded-2xl border border-white/10 bg-black px-4 text-sm text-white outline-none">
-                {difficultyOptions.map(item => <option key={item.id} value={item.id}>{item.label}</option>)}
-              </select>
-              <span className="mt-2 block text-xs leading-relaxed text-zinc-500">{difficultyHints[difficulty]}</span>
-            </label>
-            <label className="block">
-              <span className="mb-2 block text-xs font-black uppercase text-zinc-500">Хвилин</span>
-              <input type="number" min={5} max={60} value={minutes} onChange={event => setMinutes(Number(event.target.value))} className="h-12 w-full rounded-2xl border border-white/10 bg-black px-4 text-sm text-white outline-none" />
-            </label>
-            <label className="block">
-              <span className="mb-2 block text-xs font-black uppercase text-zinc-500">Варіантів</span>
-              <select value={variantCount} onChange={event => setVariantCount(Number(event.target.value))} className="h-12 w-full rounded-2xl border border-white/10 bg-black px-4 text-sm text-white outline-none">
-                {[6, 12, 18, 24].map(count => <option key={count} value={count}>{count} ДЗ</option>)}
-              </select>
-            </label>
-            <label className="block">
-              <span className="mb-2 block text-xs font-black uppercase text-zinc-500">Група</span>
-              <select
-                value={selectedGroupId}
-                onChange={event => {
-                  const nextGroupId = event.target.value;
-                  const nextGroup = groups.find(group => String(group.id) === nextGroupId);
-                  const suggestedDifficulty = suggestDifficultyForGroup(nextGroup?.name);
-                  setSelectedGroupId(nextGroupId);
-                  setSelectedParticipantIds([]);
-                  if (suggestedDifficulty) setDifficulty(suggestedDifficulty);
-                }}
-                className="h-12 w-full rounded-2xl border border-white/10 bg-black px-4 text-sm text-white outline-none"
-              >
-                <option value="">Окремі учні</option>
-                {groups.map(group => <option key={group.id} value={group.id}>{group.name}</option>)}
-              </select>
-            </label>
-            <label className="block">
-              <span className="mb-2 block text-xs font-black uppercase text-zinc-500">Дедлайн</span>
-              <input type="date" value={dueDate} onChange={event => setDueDate(event.target.value)} className="h-12 w-full rounded-2xl border border-white/10 bg-black px-4 text-sm text-white outline-none" />
-            </label>
-          </div>
-
-          {!selectedGroupId && (
-            <div className="rounded-2xl border border-white/5 bg-black/30 p-4">
-              <div className="mb-3 flex items-center justify-between gap-3">
-                <p className="text-xs font-black uppercase text-zinc-500">Окремі учні</p>
-                <button type="button" onClick={() => setSelectedParticipantIds(filteredParticipants.map(item => item.id))} className="text-xs font-bold text-red-400">обрати всіх</button>
               </div>
-              <div className="max-h-52 space-y-2 overflow-y-auto pr-1">
-                {filteredParticipants.map(item => (
-                  <button
-                    type="button"
-                    key={item.id}
-                    onClick={() => toggleParticipant(item.id)}
-                    className={`flex w-full items-center justify-between rounded-xl border px-4 py-3 text-left text-sm transition-colors ${selectedParticipantIds.includes(item.id) ? 'border-red-500/30 bg-red-500/10 text-white' : 'border-white/5 bg-white/[0.02] text-zinc-400 hover:text-white'}`}
-                  >
-                    <span className="font-bold">{item.name}</span>
-                    <span className="text-xs text-zinc-500">{item.group_name || 'без групи'}</span>
-                  </button>
-                ))}
-              </div>
-            </div>
-          )}
-
-          <button
-            type="button"
-            onClick={handleSend}
-            disabled={isSending || !selectedSuggestion}
-            className="flex h-14 w-full items-center justify-center gap-2 rounded-2xl bg-white text-sm font-black uppercase text-black transition-all hover:bg-zinc-200 disabled:cursor-not-allowed disabled:opacity-40"
-          >
-            {isSending ? <Loader2 className="animate-spin" size={18} /> : <Send size={18} />}
-            Розіслати в кабінети
-          </button>
-        </section>
-
-        <section className="space-y-4">
-          <div className="flex items-center justify-between">
-            <h3 className="text-2xl font-black uppercase text-white">Варіанти ДЗ</h3>
-            <button type="button" onClick={fetchData} className="flex items-center gap-2 rounded-xl border border-white/10 bg-white/5 px-4 py-2 text-xs font-bold text-zinc-400 hover:text-white">
-              <RefreshCw size={14} />
-              Оновити
-            </button>
+            )}
           </div>
-
-          {suggestions.length === 0 ? (
-            <div className="rounded-[2rem] border border-dashed border-white/10 bg-zinc-900/30 p-12 text-center">
-              <Sparkles className="mx-auto mb-4 text-zinc-700" size={46} />
-              <p className="font-bold text-zinc-500">Натисніть “Генерувати”, щоб отримати варіанти.</p>
-            </div>
-          ) : (
-            <div className="grid gap-4">
-              {suggestions.map((suggestion, index) => {
-                const selected = selectedSuggestion?.title === suggestion.title;
-                return (
-                  <div
-                    key={`${suggestion.title}-${index}`}
-                    className={`rounded-[2rem] border p-5 transition-all ${selected ? 'border-red-500/40 bg-red-500/10' : 'border-white/5 bg-zinc-900/50 hover:border-white/15'}`}
-                  >
-                    <button type="button" onClick={() => setSelectedSuggestion(suggestion)} className="mb-4 flex w-full items-start justify-between gap-4 text-left">
-                      <div>
-                        <h4 className="text-xl font-black uppercase text-white">{suggestion.title}</h4>
-                        <p className="mt-2 text-sm leading-relaxed text-zinc-400">{suggestion.description}</p>
-                        {suggestion.recommended_for && <p className="mt-2 text-xs font-bold uppercase text-red-300">{suggestion.recommended_for}</p>}
-                      </div>
-                      {selected && <CheckCircle2 className="text-red-400" size={24} />}
-                    </button>
-                    <ExerciseDetailsList exercises={suggestion.exercises} />
-                    {suggestion.coach_note && <p className="mt-4 rounded-2xl bg-amber-500/10 p-4 text-sm text-amber-100/80">{suggestion.coach_note}</p>}
-                  </div>
-                );
-              })}
-            </div>
-          )}
-        </section>
-      </div>
+        )}
+      </section>
 
       <section className="grid gap-6 xl:grid-cols-[0.9fr_1.1fr]">
         <div className="rounded-[2rem] border border-white/10 bg-zinc-950 p-6">
@@ -875,7 +808,7 @@ export const HomeworkCoachModule = ({ role, coachId }: { role: string; coachId: 
           <div className="space-y-4">
             {submitted.slice(0, 12).map(item => {
               const exercises = normalizeExercises(item.exercises);
-              const draft = reviewDrafts[item.id || 0] || { coach_feedback: item.coach_feedback || '', points_awarded: item.status === 'approved' ? Number(item.points_awarded || 0) : 5 };
+              const draft = reviewDrafts[item.id || 0] || { coach_feedback: item.coach_feedback || '', points_awarded: pointsFor(item.difficulty) };
               const isReviewing = reviewingId === item.id;
               return (
                 <div key={item.id} className="rounded-2xl border border-white/5 bg-white/[0.03] p-5">
@@ -894,7 +827,7 @@ export const HomeworkCoachModule = ({ role, coachId }: { role: string; coachId: 
                   <div className="mb-4 grid gap-2">
                     {(item.diary_entries || []).map((entry: any, index: number) => (
                       <div key={index} className="rounded-xl bg-black/25 p-3 text-sm text-zinc-300">
-                        <span className="font-bold text-white">{entry.exercise_name || exercises[index]?.name || 'Вправа'}:</span> {entry.sets_done || 0} сетів, {entry.reps_done || 'без повторів'}, {entry.minutes || 0} хв
+                        <span className="font-bold text-white">{entry.exercise_name || exercises[index]?.name || 'Вправа'}:</span> {Number(entry.sets_done || 0) > 0 ? `зроблено, ${Number(entry.sets_done) > 1 ? `${entry.sets_done} × ` : ''}${entry.reps_done || ''}` : 'не зроблено'}
                         {entry.note && <p className="mt-1 text-xs text-zinc-500">{entry.note}</p>}
                       </div>
                     ))}
@@ -911,9 +844,10 @@ export const HomeworkCoachModule = ({ role, coachId }: { role: string; coachId: 
                     <input
                       type="number"
                       min={0}
-                      max={50}
+                      max={maxPoints}
+                      aria-label={`Бали, від 0 до ${maxPoints}`}
                       value={draft.points_awarded}
-                      onChange={event => setReviewDrafts(current => ({ ...current, [item.id || 0]: { ...draft, points_awarded: Number(event.target.value) } }))}
+                      onChange={event => setReviewDrafts(current => ({ ...current, [item.id || 0]: { ...draft, points_awarded: Math.max(0, Math.min(maxPoints, Math.trunc(Number(event.target.value)) || 0)) } }))}
                       className="h-12 rounded-xl border border-white/10 bg-black px-4 text-sm text-white outline-none"
                     />
                   </div>
@@ -1043,8 +977,21 @@ export const HomeworkParentDiary = ({
       const diary_entries = draft.diary_entries.map((entry, index) =>
         index === entryIndex ? { ...entry, [field]: value } : entry
       );
-      const total_minutes = diary_entries.reduce((sum, entry) => sum + Number(entry.minutes || 0), 0);
-      return { ...current, [itemId]: { ...draft, diary_entries, total_minutes } };
+      return { ...current, [itemId]: { ...draft, diary_entries } };
+    });
+  };
+
+  // Позначка «зроблено» записує план вправи: підходи й повтори окремо вводити не треба.
+  const toggleDone = (itemId: number, entryIndex: number, exercise?: HomeworkExercise) => {
+    setDrafts(current => {
+      const draft = current[itemId];
+      if (!draft) return current;
+      const diary_entries = draft.diary_entries.map((entry, index) => {
+        if (index !== entryIndex) return entry;
+        const done = Number(entry.sets_done || 0) > 0;
+        return { ...entry, sets_done: done ? 0 : Number(exercise?.sets || 1), reps_done: done ? '' : exercise?.reps || '' };
+      });
+      return { ...current, [itemId]: { ...draft, diary_entries } };
     });
   };
 
@@ -1074,8 +1021,8 @@ export const HomeworkParentDiary = ({
 
   const activeCount = items.filter(item => !['approved'].includes(item.status || '')).length;
   const introText = audience === 'adult'
-    ? 'Тут ви відмічаєте домашню роботу: скільки сетів, повторів, хвилин і що було складно.'
-    : 'Тут дитина або батьки відмічають, що зроблено вдома: скільки сетів, повторів, хвилин і що було складно.';
+    ? 'Тут ви відмічаєте домашню роботу: які вправи зроблено, скільки це зайняло і що було складно.'
+    : 'Тут дитина або батьки відмічають, що зроблено вдома: які вправи зроблено, скільки це зайняло і що було складно.';
 
   return (
     <div className="space-y-8">
@@ -1152,28 +1099,22 @@ export const HomeworkParentDiary = ({
                         <div className="mt-6 space-y-3">
                           <h4 className="font-black uppercase text-white">Щоденник виконання</h4>
                           {draft.diary_entries.map((entry, index) => (
-                            <div key={`${entry.exercise_id}-${index}`} className="grid gap-3 rounded-2xl border border-white/5 bg-white/[0.03] p-4 md:grid-cols-[1fr_7rem_8rem_7rem]">
-                              <div>
-                                <p className="font-bold text-white">{entry.exercise_name || exercises[index]?.name || `Вправа ${index + 1}`}</p>
-                                <input
-                                  value={entry.note || ''}
-                                  onChange={event => updateEntry(id, index, 'note', event.target.value)}
-                                  placeholder="Що було складно?"
-                                  className="mt-2 h-10 w-full rounded-xl border border-white/10 bg-black px-3 text-sm text-white outline-none"
-                                />
-                              </div>
-                              <label className="block">
-                                <span className="mb-1 block text-xs font-bold text-zinc-500">Сети</span>
-                                <input type="number" min={0} value={entry.sets_done || 0} onChange={event => updateEntry(id, index, 'sets_done', Number(event.target.value))} className="h-10 w-full rounded-xl border border-white/10 bg-black px-3 text-sm text-white outline-none" />
+                            <div key={`${entry.exercise_id}-${index}`} className="rounded-2xl border border-white/10 bg-white/[0.03] p-4">
+                              <label className="flex min-h-11 items-center gap-3">
+                                <input type="checkbox" checked={Number(entry.sets_done || 0) > 0} disabled={item.status === 'approved'} onChange={() => toggleDone(id, index, exercises[index])} className="h-6 w-6 shrink-0 accent-red-600" />
+                                <span className="min-w-0">
+                                  <span className="block font-semibold text-white">{entry.exercise_name || exercises[index]?.name || `Вправа ${index + 1}`}</span>
+                                  <span className="block text-sm text-zinc-400">{Number(exercises[index]?.sets) > 1 ? `${exercises[index].sets} × ` : ''}{exercises[index]?.reps}</span>
+                                </span>
                               </label>
-                              <label className="block">
-                                <span className="mb-1 block text-xs font-bold text-zinc-500">Повтори</span>
-                                <input value={entry.reps_done || ''} onChange={event => updateEntry(id, index, 'reps_done', event.target.value)} placeholder="10/20 сек" className="h-10 w-full rounded-xl border border-white/10 bg-black px-3 text-sm text-white outline-none" />
-                              </label>
-                              <label className="block">
-                                <span className="mb-1 block text-xs font-bold text-zinc-500">Хв</span>
-                                <input type="number" min={0} value={entry.minutes || 0} onChange={event => updateEntry(id, index, 'minutes', Number(event.target.value))} className="h-10 w-full rounded-xl border border-white/10 bg-black px-3 text-sm text-white outline-none" />
-                              </label>
+                              <input
+                                value={entry.note || ''}
+                                disabled={item.status === 'approved'}
+                                onChange={event => updateEntry(id, index, 'note', event.target.value)}
+                                aria-label="Нотатка до вправи"
+                                placeholder={exercises[index]?.diary_prompt || 'Що було складно?'}
+                                className="mt-2 h-11 w-full rounded-xl border border-white/10 bg-black px-3 text-white outline-none placeholder:text-sm placeholder:text-zinc-500"
+                              />
                             </div>
                           ))}
                         </div>
@@ -1187,7 +1128,10 @@ export const HomeworkParentDiary = ({
                           />
                           <div className="rounded-2xl border border-white/5 bg-black/30 p-4">
                             <p className="text-xs font-bold uppercase text-zinc-500">Разом часу</p>
-                            <div className="mt-2 text-3xl font-black text-white">{draft.total_minutes || 0} хв</div>
+                            <label className="mt-2 flex items-center gap-2 text-white">
+                              <input type="number" inputMode="numeric" min={0} max={240} aria-label="Скільки хвилин займалися" disabled={item.status === 'approved'} value={draft.total_minutes || ''} placeholder="0" onChange={event => setDrafts(current => ({ ...current, [id]: { ...draft, total_minutes: Math.max(0, Math.min(240, Math.trunc(Number(event.target.value)) || 0)) } }))} className="h-11 w-24 rounded-xl border border-white/10 bg-black px-3 text-lg font-bold outline-none" />
+                              хв
+                            </label>
                             {item.coach_feedback && (
                               <p className="mt-4 rounded-xl bg-amber-500/10 p-3 text-sm text-amber-100/80">{item.coach_feedback}</p>
                             )}
@@ -1197,6 +1141,7 @@ export const HomeworkParentDiary = ({
                           </div>
                         </div>
 
+                        {item.status !== 'approved' && (
                         <div className="mt-5 grid gap-3 sm:grid-cols-2">
                           <button type="button" onClick={() => saveDiary(item, 'in_progress')} disabled={savingId === id} className="flex h-12 items-center justify-center gap-2 rounded-2xl border border-white/10 bg-white/5 text-sm font-black uppercase text-white transition-colors hover:bg-white/10 disabled:opacity-50">
                             {savingId === id ? <Loader2 className="animate-spin" size={18} /> : <ClipboardCheck size={18} />}
@@ -1207,6 +1152,7 @@ export const HomeworkParentDiary = ({
                             Відправити тренеру
                           </button>
                         </div>
+                        )}
                       </div>
                     </motion.div>
                   )}

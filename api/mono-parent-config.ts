@@ -4,6 +4,7 @@ import pkg from 'pg';
 import { parseFeePercent } from './_shared/card-fee.js';
 import { sendPushToParticipant, sendPushToStaffOf } from './_shared/web-push.js';
 import { createCashClaim, getMonthlyDue, monthLabel } from './_shared/billing.js';
+import { getRating, periodRange, type RatingPeriod } from './_shared/points.js';
 import { buildParentCardHtml, widgetFits, widgetsEnabled, type ParentCardKid } from './_shared/tg-widgets.js';
 
 const { Pool } = pkg;
@@ -1541,68 +1542,28 @@ async function sendTelegramProgress(chatId: string) {
   const lines = result.rows.map((row: any) => [
     `<b>${htmlEscape(row.name)}</b>`,
     `Пояс: ${htmlEscape(row.belt || 'Білий')}`,
-    `Рейтинг/бали: ${Number(row.rank_points || 0)}`,
+    `Балів усього: ${Number(row.rank_points || 0)}`,
     `ДЗ зараховано: ${Number(row.homework_approved || 0)} з ${Number(row.homework_total || 0)}`,
   ].join('\n'));
   await sendParentTelegram(chatId, `Прогрес\n\n${lines.join('\n\n')}\n\nДля таблиці місць натисніть “Рейтинг”.`, inlineUrlKeyboard('Відкрити прогрес', `${getPortalBaseUrl()}/parent?tab=progress`));
 }
 
-const RATING_PERIODS = [
-  { key: 'month', label: 'Місяць', startSql: "date_trunc('month', CURRENT_DATE)" },
-  { key: 'quarter', label: 'Квартал', startSql: "date_trunc('quarter', CURRENT_DATE)" },
-  { key: 'year', label: 'Рік', startSql: "date_trunc('year', CURRENT_DATE)" },
+const RATING_PERIODS: Array<{ key: RatingPeriod; label: string }> = [
+  { key: 'month', label: 'Місяць' },
+  { key: 'season', label: 'Сезон' },
+  { key: 'year', label: 'Рік' },
 ];
 
-async function getRatingScopeRows(participant: any, scope: 'group' | 'club', startSql: string) {
-  if (!pool) return [];
-  const params: any[] = [];
-  const where = ["COALESCE(p.status, 'active') = 'active'"];
-  if (scope === 'group' && participant.group_id) {
-    params.push(Number(participant.group_id));
-    where.push(`p.group_id = $${params.length}`);
-  }
-
-  const targetParamIndex = params.length + 1;
-  params.push(Number(participant.id));
-
-  const result = await pool.query(`
-    WITH scores AS (
-      SELECT
-        p.id,
-        p.name,
-        COALESCE(p.rank_points, 0)::int AS total_points,
-        COALESCE(SUM(pl.points), 0)::int AS period_points,
-        COALESCE(SUM(CASE WHEN pl.reason = 'homework' THEN pl.points ELSE 0 END), 0)::int AS homework_points,
-        g.name AS group_name,
-        c.name AS coach_name
-      FROM participants p
-      LEFT JOIN groups g ON g.id = p.group_id
-      LEFT JOIN coaches c ON c.id = g.coach_id
-      LEFT JOIN points_log pl ON pl.participant_id = p.id AND pl.date >= ${startSql}
-      WHERE ${where.join(' AND ')}
-      GROUP BY p.id, p.name, p.rank_points, g.name, c.name
-    ), ranked AS (
-      SELECT *, RANK() OVER (ORDER BY period_points DESC, total_points DESC, homework_points DESC, name ASC) AS rank_position
-      FROM scores
-    )
-    SELECT * FROM ranked
-    WHERE rank_position <= 5 OR id = $${targetParamIndex}
-    ORDER BY rank_position ASC, name ASC
-    LIMIT 8
-  `, params);
-  return result.rows;
-}
-
 function formatRatingRows(rows: any[], participantId: number) {
-  if (rows.length === 0) return 'Поки немає даних.';
+  if (!rows.some((row: any) => Number(row.period_points) > 0)) return 'Балів за цей період ще немає.';
   const current = rows.find((row: any) => Number(row.id) === participantId);
-  const top = rows.filter((row: any) => Number(row.rank_position) <= 5);
+  const top = rows.filter((row: any) => Number(row.row_no) <= 5 && Number(row.period_points) > 0);
   const lines = top.map((row: any) => {
     const mark = Number(row.id) === participantId ? ' <- ви' : '';
-    return `${row.rank_position}. ${htmlEscape(row.name)} — ${Number(row.period_points || 0)} балів${mark}`;
+    return `${row.place}. ${htmlEscape(row.name)} — ${Number(row.period_points || 0)} балів${mark}`;
   });
-  if (current && Number(current.rank_position) > 5) {
-    lines.push(`Ваше місце: ${current.rank_position}. ${htmlEscape(current.name)} — ${Number(current.period_points || 0)} балів`);
+  if (current && Number(current.row_no) > 5 && Number(current.period_points) > 0) {
+    lines.push(`Ваше місце: ${current.place}. ${htmlEscape(current.name)} — ${Number(current.period_points || 0)} балів`);
   }
   return lines.join('\n');
 }
@@ -1620,8 +1581,8 @@ async function sendTelegramRatings(chatId: string) {
   for (const participant of participants) {
     blocks.push(`\n<b>${htmlEscape(participant.name)}</b>${participant.group_name ? `\nГрупа: ${htmlEscape(participant.group_name)}` : ''}${participant.coach_name ? `\nТренер: ${htmlEscape(participant.coach_name)}` : ''}`);
     for (const period of RATING_PERIODS) {
-      const groupRows = participant.group_id ? await getRatingScopeRows(participant, 'group', period.startSql) : [];
-      const clubRows = await getRatingScopeRows(participant, 'club', period.startSql);
+      const groupRows = participant.group_id ? await getRating(pool, periodRange(period.key), { groupId: Number(participant.group_id) }, 5, [Number(participant.id)]) : [];
+      const clubRows = await getRating(pool, periodRange(period.key), {}, 5, [Number(participant.id)]);
       blocks.push(`\n<b>${period.label}: група</b>\n${formatRatingRows(groupRows, Number(participant.id))}`);
       blocks.push(`<b>${period.label}: клуб</b>\n${formatRatingRows(clubRows, Number(participant.id))}`);
     }

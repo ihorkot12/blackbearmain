@@ -26,6 +26,8 @@ import { getVapidKeys, savePushSubscription, deletePushSubscription, sendPushToP
 import { registerParticipantTools } from './_admin/participant-tools.js';
 import { registerPaymentsAndAbsence } from './_club/payments-absence.js';
 import { rolloverMonth } from './_shared/billing.js';
+import { AGE_GROUPS, getAgeBlocks } from './_homeworkAgeBlocks.js';
+import { addPoints, eventPoints, getMonthlyWinners, getRating, homeworkPoints, inTransaction, periodRange, POINT_RULES, saveAttendance, setReferencePoints, setTotalPoints, type RatingPeriod } from './_shared/points.js';
 import { registerDocumentsAndHealth, runHealthReminders, missingRequiredConsents, recordRegistrationConsents } from './_club/documents-health.js';
 import {
   attendanceChatData,
@@ -1312,76 +1314,6 @@ async function startServer() {
     await db.query("ALTER TABLE notifications ADD COLUMN IF NOT EXISTS reference_id TEXT");
   };
 
-  const homeworkBlocks: Record<string, any[]> = {
-    technique: [
-      { name: 'Стійка + прямий удар', target: 'Зенкуцу-дачі, оі-цукі, повернення в захист', sets: 3, reps: '10 разів на кожну сторону', rest: '30 сек', note: 'Не гнати швидкість. Спочатку рівна спина і стабільні стопи.' },
-      { name: 'Блоки перед дзеркалом', target: 'Джодан-уке, гедан-барай, чудан сото-уке', sets: 3, reps: '8 повторів кожного блоку', rest: '30 сек', note: 'Після кожного блоку рука повертається в захист.' },
-      { name: 'Комбінація 1-2', target: 'Оі-цукі + гяку-цукі з видихом', sets: 4, reps: '12 комбінацій', rest: '40 сек', note: 'Видих на кожен удар, плечі не піднімати.' }
-    ],
-    kata: [
-      { name: 'Ката по рахунку', target: 'Повільне проходження ката без поспіху', sets: 3, reps: '1 ката', rest: '60 сек', note: 'Після кожного проходу назвати 1 місце, яке треба покращити.' },
-      { name: 'Перші 6 рухів', target: 'Чистота стійок і поворотів', sets: 5, reps: '6 рухів', rest: '30 сек', note: 'Працюємо якість, не швидкість.' },
-      { name: 'Фініш ката', target: 'Останні рухи + повернення в йой', sets: 4, reps: '1 фрагмент', rest: '30 сек', note: 'Фініш має бути спокійним і зібраним.' }
-    ],
-    conditioning: [
-      { name: 'База корпусу', target: 'Прес, планка, контроль дихання', sets: 3, reps: '20 прес + 30 сек планка', rest: '45 сек', note: 'Спина рівна, без ривків.' },
-      { name: 'Ноги каратиста', target: 'Присідання + випади', sets: 4, reps: '15 присідань + 8 випадів', rest: '60 сек', note: 'Коліна дивляться в напрямку стоп.' },
-      { name: 'Кардіо Осу', target: 'Легкі стрибки + удари руками', sets: 5, reps: '45 сек роботи', rest: '30 сек', note: 'Темп рівний, не до виснаження.' }
-    ],
-    flexibility: [
-      { name: 'Мобільність тазу', target: 'Підготовка до мае-гері і маваші-гері', sets: 3, reps: '40 сек на вправу', rest: '20 сек', note: 'Без болю, тільки контрольоване натягнення.' },
-      { name: 'Нахили і шпагатна база', target: 'Задня поверхня стегна, пах, спина', sets: 3, reps: '60 сек', rest: '30 сек', note: 'Дихати спокійно, не пружинити.' },
-      { name: 'Високий підйом коліна', target: 'Баланс і підготовка удару ногою', sets: 4, reps: '8 разів на ногу', rest: '30 сек', note: 'Корпус рівний, опорна стопа стабільна.' }
-    ],
-    discipline: [
-      { name: 'Щоденник Осу', target: 'Короткий запис після тренування або домашньої роботи', sets: 1, reps: '3 речення', rest: 'без паузи', note: 'Що вийшло, що було важко, що повторити наступного разу.' },
-      { name: 'Форма і пояс', target: 'Самостійно скласти догі та завʼязати пояс', sets: 3, reps: '1 раз', rest: '30 сек', note: 'Батьки тільки спостерігають, дитина робить сама.' },
-      { name: 'Команди японською', target: 'Осу, йой, хаджіме, яме, рей', sets: 2, reps: '5 команд', rest: '30 сек', note: 'Дитина каже команду і показує дію.' }
-    ]
-  };
-
-  const homeworkFocusLabel = (focus: string) => {
-    if (focus === 'kata') return 'ката';
-    if (focus === 'conditioning') return 'фізичну підготовку';
-    if (focus === 'flexibility') return 'гнучкість';
-    if (focus === 'discipline') return 'дисципліну';
-    return 'техніку';
-  };
-
-  const generateHomeworkSuggestions = (params: any) => {
-    const focus = String(params?.focus || 'technique');
-    const difficulty = String(params?.difficulty || 'medium');
-    const minutes = Math.max(8, Math.min(45, Number(params?.estimated_minutes) || 15));
-    const source = homeworkBlocks[focus] || homeworkBlocks.technique;
-    const intensityLabel = difficulty === 'easy' ? 'легкий' : difficulty === 'hard' ? 'сильний' : 'збалансований';
-
-    return [0, 1, 2].map((offset) => {
-      const exercises = [0, 1, 2].map((step) => {
-        const base = source[(offset + step) % source.length];
-        const setBonus = difficulty === 'hard' ? 1 : difficulty === 'easy' ? -1 : 0;
-        return {
-          ...base,
-          id: `${focus}_${offset}_${step}`,
-          sets: Math.max(1, Number(base.sets || 1) + setBonus)
-        };
-      });
-
-      return {
-        title: `${offset === 0 ? 'База' : offset === 1 ? 'Контроль' : 'Виклик'}: ${homeworkFocusLabel(focus)}`,
-        description: `Домашнє завдання на ${minutes} хв: ${intensityLabel} темп, контроль техніки і короткий запис у щоденнику після виконання.`,
-        focus,
-        difficulty,
-        estimated_minutes: minutes,
-        exercises,
-        coach_note: offset === 0
-          ? 'Добре для всієї групи після звичайного тренування.'
-          : offset === 1
-            ? 'Підійде перед атестацією або після пропусків.'
-            : 'Для мотивованих учнів, які нормально тримають техніку.'
-      };
-    });
-  };
-
   async function getParentTelegramNotificationRecipients(participantId: number, legacyChatId?: string | null) {
     const recipients = new Set<string>();
 
@@ -2210,58 +2142,9 @@ async function startServer() {
     const participant = participantResult.rows[0];
     if (!participant) return null;
 
-    try {
-      await pool.query("BEGIN");
-
-      const existing = await pool.query(
-        "SELECT status FROM attendance WHERE participant_id = $1 AND date = $2",
-        [participantId, date]
-      );
-      const previousStatus = existing.rows[0]?.status || '';
-
-      await pool.query(
-        "INSERT INTO attendance (participant_id, date, status, notes, coach_id) VALUES ($1, $2, $3, $4, $5) ON CONFLICT(participant_id, date) DO UPDATE SET status=EXCLUDED.status, notes=EXCLUDED.notes, coach_id=EXCLUDED.coach_id",
-        [participantId, date, status, null, coachId]
-      );
-
-      if (status === 'present' && previousStatus !== 'present') {
-        await pool.query(
-          "INSERT INTO points_log (participant_id, points, reason, date) VALUES ($1, $2, $3, $4)",
-          [participantId, 1, 'attendance', date]
-        );
-
-        let newStreak = 1;
-        if (participant.last_attendance_date) {
-          const lastDate = new Date(participant.last_attendance_date);
-          const currentDate = new Date(date);
-          const diffDays = Math.floor((currentDate.getTime() - lastDate.getTime()) / (1000 * 3600 * 24));
-          if (diffDays <= 4 && diffDays > 0) newStreak = (participant.streak || 0) + 1;
-          else if (diffDays <= 0) newStreak = participant.streak || 1;
-        }
-
-        const updateQuery = participant.last_attendance_date && new Date(date) <= new Date(participant.last_attendance_date)
-          ? "UPDATE participants SET rank_points = rank_points + 1, streak = $1 WHERE id = $2"
-          : "UPDATE participants SET rank_points = rank_points + 1, streak = $1, last_attendance_date = $2 WHERE id = $3";
-        const updateParams = participant.last_attendance_date && new Date(date) <= new Date(participant.last_attendance_date)
-          ? [newStreak, participantId]
-          : [newStreak, date, participantId];
-        await pool.query(updateQuery, updateParams);
-      } else if (previousStatus === 'present' && status !== 'present') {
-        await pool.query(
-          "INSERT INTO points_log (participant_id, points, reason, date) VALUES ($1, $2, $3, $4)",
-          [participantId, -1, 'attendance_removal', date]
-        );
-        await pool.query("UPDATE participants SET rank_points = GREATEST(0, rank_points - 1), streak = 0 WHERE id = $1", [participantId]);
-      }
-
-      await recalculateParticipantAttendanceStats(participantId);
-      await pool.query("COMMIT");
-      await logAuditAction(coachId, 'coach', `Telegram відвідуваність: ${status}`, 'attendance', participantId, { date, groupId });
-      return participant;
-    } catch (e) {
-      await pool.query("ROLLBACK");
-      throw e;
-    }
+    await inTransaction(pool, (db) => saveAttendance(db, { participantId, date, status, notes: null, coachId }));
+    await logAuditAction(coachId, 'coach', `Telegram відвідуваність: ${status}`, 'attendance', participantId, { date, groupId });
+    return participant;
   }
 
   async function markCoachGroupAttendance(
@@ -2286,45 +2169,6 @@ async function startServer() {
     return participantsResult.rows.length;
   }
 
-  async function recalculateParticipantAttendanceStats(participantId: number | string) {
-    const id = Number(participantId);
-    if (!Number.isInteger(id) || id <= 0) return;
-
-    const toDateString = (value: any) =>
-      value instanceof Date ? value.toISOString().slice(0, 10) : String(value || '').slice(0, 10);
-
-    const result = await pool.query(
-      "SELECT date FROM attendance WHERE participant_id = $1 AND status = 'present' ORDER BY date DESC",
-      [id]
-    );
-
-    if (result.rows.length === 0) {
-      await pool.query("UPDATE participants SET streak = 0, last_attendance_date = NULL WHERE id = $1", [id]);
-      return;
-    }
-
-    let streak = 1;
-    let previousDate = toDateString(result.rows[0].date);
-
-    for (const row of result.rows.slice(1)) {
-      const currentDate = toDateString(row.date);
-      const previousTime = new Date(`${previousDate}T12:00:00Z`).getTime();
-      const currentTime = new Date(`${currentDate}T12:00:00Z`).getTime();
-      const diffDays = Math.round((previousTime - currentTime) / 86400000);
-      if (diffDays > 0 && diffDays <= 4) {
-        streak += 1;
-        previousDate = currentDate;
-      } else {
-        break;
-      }
-    }
-
-    await pool.query(
-      "UPDATE participants SET streak = $1, last_attendance_date = $2 WHERE id = $3",
-      [streak, toDateString(result.rows[0].date), id]
-    );
-  }
-
   async function clearCoachAttendance(
     coachId: number,
     groupId: number,
@@ -2341,36 +2185,9 @@ async function startServer() {
     const participant = participantResult.rows[0];
     if (!participant) return null;
 
-    try {
-      await pool.query("BEGIN");
-
-      const existing = await pool.query(
-        "SELECT status FROM attendance WHERE participant_id = $1 AND date = $2",
-        [participantId, date]
-      );
-      const previousStatus = existing.rows[0]?.status || '';
-
-      await pool.query(
-        "DELETE FROM attendance WHERE participant_id = $1 AND date = $2",
-        [participantId, date]
-      );
-
-      if (previousStatus === 'present') {
-        await pool.query(
-          "INSERT INTO points_log (participant_id, points, reason, date) VALUES ($1, $2, $3, $4)",
-          [participantId, -1, 'attendance_clear', date]
-        );
-        await pool.query("UPDATE participants SET rank_points = GREATEST(0, rank_points - 1), streak = 0 WHERE id = $1", [participantId]);
-      }
-
-      await recalculateParticipantAttendanceStats(participantId);
-      await pool.query("COMMIT");
-      await logAuditAction(coachId, 'coach', 'Telegram відвідуваність: скинуто', 'attendance', participantId, { date, groupId });
-      return participant;
-    } catch (e) {
-      await pool.query("ROLLBACK");
-      throw e;
-    }
+    await inTransaction(pool, (db) => saveAttendance(db, { participantId, date, status: null }));
+    await logAuditAction(coachId, 'coach', 'Telegram відвідуваність: скинуто', 'attendance', participantId, { date, groupId });
+    return participant;
   }
 
   async function clearCoachGroupAttendance(
@@ -3594,73 +3411,15 @@ async function startServer() {
         }
       }
 
-      await pool.query("BEGIN");
-
-      const results = [];
-      for (const pId of participantIds) {
-        // Find current streak to update
-        const pInfo = await pool.query("SELECT streak, last_attendance_date FROM participants WHERE id = $1", [pId]);
-        const p = pInfo.rows[0];
-        const existing = await pool.query(
-          "SELECT status FROM attendance WHERE participant_id = $1 AND date = $2",
-          [pId, normalizedDate]
-        );
-        const previousStatus = existing.rows[0]?.status;
-
-        let newStreak = (p?.streak || 0);
-        if (status === 'present') {
-          const yesterday = new Date(normalizedDate);
-          yesterday.setDate(yesterday.getDate() - 1);
-          const yesterdayStr = yesterday.toISOString().split('T')[0];
-
-          if (p?.last_attendance_date && p.last_attendance_date.toISOString().split('T')[0] === yesterdayStr) {
-            newStreak += 1;
-          } else if (!p?.last_attendance_date || p.last_attendance_date.toISOString().split('T')[0] < yesterdayStr) {
-            newStreak = 1;
-          }
-        } else if (status === 'absent') {
-          newStreak = 0;
-        }
-
-        await pool.query(
-          `INSERT INTO attendance (participant_id, date, status, coach_id)
-           VALUES ($1, $2, $3, $4)
-           ON CONFLICT (participant_id, date) DO UPDATE SET status = EXCLUDED.status, coach_id = EXCLUDED.coach_id`,
-          [pId, normalizedDate, status, coachId]
-        );
-
-        if (status === 'present' && previousStatus !== 'present') {
-           // Increment rank points and streak
-           await pool.query(
-            "INSERT INTO points_log (participant_id, points, reason, date) VALUES ($1, $2, $3, $4)",
-            [pId, 1, 'attendance', normalizedDate]
-          );
-
-          await pool.query(
-            "UPDATE participants SET rank_points = rank_points + 1, streak = $1, last_attendance_date = $2 WHERE id = $3",
-            [newStreak, normalizedDate, pId]
-          );
-        } else if (status === 'absent' && previousStatus === 'present') {
-          await pool.query(
-            "INSERT INTO points_log (participant_id, points, reason, date) VALUES ($1, $2, $3, $4)",
-            [pId, -1, 'attendance_removal', normalizedDate]
-          );
-          await pool.query("UPDATE participants SET rank_points = GREATEST(0, rank_points - 1), streak = 0 WHERE id = $1", [pId]);
-        } else if (status === 'absent') {
-          await pool.query("UPDATE participants SET streak = 0 WHERE id = $1", [pId]);
-        }
-
-        await recalculateParticipantAttendanceStats(pId);
-        results.push(pId);
-      }
-
-      await pool.query("COMMIT");
+      const ids: number[] = Array.from(new Set<number>(participantIds)).sort((a, b) => a - b);
+      await inTransaction(pool, async (db) => {
+        for (const participantId of ids) await saveAttendance(db, { participantId, date: normalizedDate, status, coachId });
+      });
 
       logAuditAction(coachId, userRole, `Масова відмітка: ${status} (${participantIds.length} учнів)`, 'attendance', null, { date: normalizedDate, count: participantIds.length });
 
-      res.json({ success: true, count: results.length });
+      res.json({ success: true, count: ids.length });
     } catch (e) {
-      await pool.query("ROLLBACK");
       console.error("Bulk attendance failed:", e);
       res.status(500).json({ error: "Failed to update bulk attendance" });
     }
@@ -5860,7 +5619,7 @@ ${isHashed ? '\n<i>Примітка: Ваш пароль зашифровано.
             telegram_chat_id: p.telegram_chat_id || null,
             exam_readiness: p.exam_readiness ?? 0,
             skill_checklist: p.skill_checklist || '[]',
-            rank_points: p.rank_points ?? 0,
+            rank_points: 0,
             achievements_text: p.achievements_text || ''
           };
 
@@ -5868,7 +5627,7 @@ ${isHashed ? '\n<i>Примітка: Ваш пароль зашифровано.
             const existingId = existing.rows[0].id;
             const updateData: Record<string, any> = {};
             Object.entries(insertData).forEach(([key, value]) => {
-              if (key !== 'parent_password' && value !== undefined && value !== null && value !== '') {
+              if (key !== 'parent_password' && key !== 'rank_points' && value !== undefined && value !== null && value !== '') {
                 updateData[key] = value;
               }
             });
@@ -5884,15 +5643,17 @@ ${isHashed ? '\n<i>Примітка: Ваш пароль зашифровано.
               values.push(existingId);
               await client.query(`UPDATE participants SET ${setClause} WHERE id = $${values.length}`, values);
             }
+            if (p.rank_points != null) await setTotalPoints(client, Number(existingId), Number(p.rank_points));
             updated += 1;
           } else {
             const keys = Object.keys(insertData);
             const columns = keys.join(', ');
             const placeholders = keys.map((_, idx) => `$${idx + 1}`).join(', ');
-            await client.query(
-              `INSERT INTO participants (${columns}) VALUES (${placeholders})`,
+            const inserted = await client.query(
+              `INSERT INTO participants (${columns}) VALUES (${placeholders}) RETURNING id`,
               keys.map(key => insertData[key])
             );
+            if (p.rank_points) await setTotalPoints(client, Number(inserted.rows[0].id), Number(p.rank_points));
             created += 1;
           }
         }
@@ -6031,7 +5792,7 @@ ${isHashed ? '\n<i>Примітка: Ваш пароль зашифровано.
 
       const allowedKeys = [
         'name', 'age', 'birthday', 'group_id', 'parent_login', 'parent_password',
-        'belt', 'rank_points', 'payment_status', 'status', 'parent_name', 'phone',
+        'belt', 'payment_status', 'status', 'parent_name', 'phone',
         'parent_phone', 'email', 'member_type', 'telegram_chat_id', 'exam_readiness', 'skill_checklist', 'streak', 'last_attendance_date',
         'achievements_text', 'attendance_frozen', 'attendance_frozen_until', 'attendance_freeze_note', 'discount_ubd'
       ];
@@ -6418,10 +6179,12 @@ ${isHashed ? '\n<i>Примітка: Ваш пароль зашифровано.
       if (!(await canAccessParticipant(user, req.params.id))) {
         return res.status(403).json({ error: "Forbidden" });
       }
-      await pool.query(
-        "UPDATE participants SET belt = $1, rank_points = $2 WHERE id = $3",
-        [normalizeBeltName(belt), rank_points, req.params.id]
-      );
+      const wanted = rank_points === undefined || rank_points === null || rank_points === '' ? null : Number(rank_points);
+      if (wanted !== null && !Number.isFinite(wanted)) return res.status(400).json({ error: "Бали мають бути числом" });
+      await inTransaction(pool, async (db) => {
+        await db.query("UPDATE participants SET belt = $1 WHERE id = $2", [normalizeBeltName(belt), req.params.id]);
+        if (wanted !== null) await setTotalPoints(db, Number(req.params.id), wanted);
+      });
 
       const coachId = (req as any).user?.id || null;
       const userRole = (req as any).user?.role || 'coach';
@@ -6458,32 +6221,17 @@ ${isHashed ? '\n<i>Примітка: Ваш пароль зашифровано.
         return res.status(403).json({ error: "Forbidden" });
       }
 
-      await pool.query("BEGIN");
-
-      await pool.query(
-        "INSERT INTO points_log (participant_id, points, reason, date) VALUES ($1, $2, $3, $4)",
-        [participantId, pointValue, reason, date]
-      );
-
-      const updated = await pool.query(
-        "UPDATE participants SET rank_points = GREATEST(0, COALESCE(rank_points, 0) + $1) WHERE id = $2 RETURNING id, rank_points",
-        [pointValue, participantId]
-      );
-
-      if (updated.rows.length === 0) {
-        await pool.query("ROLLBACK");
-        return res.status(404).json({ error: "Participant not found" });
-      }
-
-      if (note) {
-        await pool.query(
-          `INSERT INTO coach_notes (participant_id, coach_id, content, visibility)
-           VALUES ($1, $2, $3, 'parent')`,
-          [participantId, user?.coach_id || null, note]
-        );
-      }
-
-      await pool.query("COMMIT");
+      const total = await inTransaction(pool, async (db) => {
+        const next = await addPoints(db, participantId, pointValue, reason, date);
+        if (next !== null && note) {
+          await db.query(
+            `INSERT INTO coach_notes (participant_id, coach_id, content, visibility) VALUES ($1, $2, $3, 'parent')`,
+            [participantId, user?.coach_id || null, note]
+          );
+        }
+        return next;
+      });
+      if (total === null) return res.status(404).json({ error: "Participant not found" });
 
       await logAuditAction(user?.id || null, user?.role || 'coach', `Додано бали: ${pointValue}`, 'participant', participantId, {
         reason,
@@ -6491,9 +6239,8 @@ ${isHashed ? '\n<i>Примітка: Ваш пароль зашифровано.
         has_note: Boolean(note)
       });
 
-      res.json({ success: true, rank_points: updated.rows[0].rank_points });
+      res.json({ success: true, rank_points: total });
     } catch (e) {
-      await pool.query("ROLLBACK");
       console.error("Failed to add participant points:", e);
       res.status(500).json({ error: "Failed to add points" });
     }
@@ -6563,30 +6310,18 @@ ${isHashed ? '\n<i>Примітка: Ваш пароль зашифровано.
         if (access.rows.length === 0) return res.status(403).json({ error: "Forbidden" });
       }
 
-      await pool.query("BEGIN");
-      const result = await pool.query(
-        "INSERT INTO badges (participant_id, type, date) VALUES ($1, $2, $3) RETURNING id",
-        [participant_id, type, normalizedDate]
-      );
-      const badgeId = result.rows[0].id;
-
-      // Increment rank points by 10 for a badge
-      await pool.query(
-        "INSERT INTO points_log (participant_id, points, reason, date, reference_id) VALUES ($1, $2, $3, $4, $5)",
-        [participant_id, 10, 'badge', normalizedDate, `badge_${badgeId}`]
-      );
-      await pool.query("UPDATE participants SET rank_points = rank_points + 10 WHERE id = $1", [participant_id]);
-      await pool.query("COMMIT");
+      await inTransaction(pool, async (db) => {
+        const badge = await db.query("INSERT INTO badges (participant_id, type, date) VALUES ($1, $2, $3) RETURNING id", [participant_id, type, normalizedDate]);
+        await setReferencePoints(db, Number(participant_id), `badge_${badge.rows[0].id}`, POINT_RULES.badge, 'badge', normalizedDate);
+      });
 
       const coachId = (req as any).user?.id || null;
       const userRole = (req as any).user?.role || 'coach';
 
       logAuditAction(coachId, userRole, `Присвоєно досягнення: ${type}`, 'badge', participant_id);
 
-      console.log(`Badge added for participant ${participant_id}: 10 points awarded`);
-      res.json({ success: true, points_awarded: 10 });
+      res.json({ success: true, points_awarded: POINT_RULES.badge });
     } catch (e) {
-      await pool.query("ROLLBACK");
       console.error("Failed to create badge:", e);
       res.status(500).json({ error: "Failed to create badge" });
     }
@@ -6595,7 +6330,6 @@ ${isHashed ? '\n<i>Примітка: Ваш пароль зашифровано.
   app.delete("/api/badges/:id", requireStaff, async (req, res) => {
     if (!pool) return res.status(500).json({ error: "Database not configured" });
     try {
-      await pool.query("BEGIN");
       const badgeRes = await pool.query("SELECT participant_id FROM badges WHERE id = $1", [req.params.id]);
       if (badgeRes.rows.length > 0) {
         const participantId = badgeRes.rows[0].participant_id;
@@ -6608,24 +6342,17 @@ ${isHashed ? '\n<i>Примітка: Ваш пароль зашифровано.
             WHERE p.id = $1 AND g.coach_id = $2
           `, [participantId, user.coach_id]);
           if (access.rows.length === 0) {
-            await pool.query("ROLLBACK");
             return res.status(403).json({ error: "Forbidden" });
           }
         }
 
-        await pool.query("DELETE FROM badges WHERE id = $1", [req.params.id]);
-
-        // Find points from log to decrement correctly
-        const logRes = await pool.query("SELECT points FROM points_log WHERE reference_id = $1", [`badge_${req.params.id}`]);
-        const pointsToSubtract = logRes.rows.length > 0 ? logRes.rows[0].points : 10;
-
-        await pool.query("DELETE FROM points_log WHERE reference_id = $1", [`badge_${req.params.id}`]);
-        await pool.query("UPDATE participants SET rank_points = GREATEST(0, rank_points - $1) WHERE id = $2", [pointsToSubtract, participantId]);
+        await inTransaction(pool, async (db) => {
+          await db.query("DELETE FROM badges WHERE id = $1", [req.params.id]);
+          await setReferencePoints(db, Number(participantId), `badge_${Number(req.params.id)}`, 0, '', normalizeDate(null));
+        });
       }
-      await pool.query("COMMIT");
       res.json({ success: true });
     } catch (e) {
-      await pool.query("ROLLBACK");
       res.status(500).json({ error: "Failed to delete badge" });
     }
   });
@@ -6697,47 +6424,32 @@ ${isHashed ? '\n<i>Примітка: Ваш пароль зашифровано.
         if (access.rows.length === 0) return res.status(403).json({ error: "Forbidden" });
       }
 
-      await pool.query("BEGIN");
-      const insertRes = await pool.query(
-        "INSERT INTO competitions (participant_id, name, type, result, date) VALUES ($1, $2, $3, $4, $5) RETURNING id",
-        [participant_id, name, type, result, normalizedDate]
+      const place = String(result || '').trim();
+      // Той самий захід з тим самим результатом двічі — подвійний дотик, а не друга нагорода.
+      const duplicate = await pool.query(
+        "SELECT 1 FROM competitions WHERE participant_id = $1 AND LOWER(TRIM(name)) = LOWER(TRIM($2)) AND type = $3 AND COALESCE(result, '') = $4 AND date = $5",
+        [participant_id, name, type, place, normalizedDate]
       );
-      const compId = insertRes.rows[0].id;
-
-      // Points logic
-      let points = 5; // Default participation
-
-      const normalizedResult = result?.toLowerCase()?.trim() || "";
-      if (type === 'competition') {
-        if (normalizedResult.includes('1 місце') || normalizedResult === '1' || normalizedResult === '1st') points = 30;
-        else if (normalizedResult.includes('2 місце') || normalizedResult === '2' || normalizedResult === '2nd') points = 20;
-        else if (normalizedResult.includes('3 місце') || normalizedResult === '3' || normalizedResult === '3rd') points = 15;
-        else if (normalizedResult === 'participation' || normalizedResult === 'участь') points = 5;
-      } else if (type === 'certification') {
-        points = 20; // Certification is high value
-      } else if (type === 'seminar') {
-        points = 10;
-      } else if (type === 'club_event') {
-        points = 10;
+      if (duplicate.rows.length > 0) {
+        return res.status(409).json({ error: "Цей захід уже записаний. Якщо це інша категорія (ката, куміте), допишіть її в назву." });
       }
 
-      await pool.query(
-        "INSERT INTO points_log (participant_id, points, reason, date, reference_id) VALUES ($1, $2, $3, $4, $5)",
-        [participant_id, points, `${type}_${result || name}`, normalizedDate, `comp_${compId}`]
-      );
-
-      await pool.query("UPDATE participants SET rank_points = rank_points + $1 WHERE id = $2", [points, participant_id]);
-      await pool.query("COMMIT");
+      const points = eventPoints(type, place);
+      await inTransaction(pool, async (db) => {
+        const added = await db.query(
+          "INSERT INTO competitions (participant_id, name, type, result, date) VALUES ($1, $2, $3, $4, $5) RETURNING id",
+          [participant_id, name, type, place || null, normalizedDate]
+        );
+        await setReferencePoints(db, Number(participant_id), `comp_${added.rows[0].id}`, points, `${type}_${place || name}`, normalizedDate);
+      });
 
       const coachId = (req as any).user?.id || null;
       const userRole = (req as any).user?.role || 'coach';
 
       logAuditAction(coachId, userRole, `Участь у заході/змаганнях: ${name} (${result})`, 'competition', participant_id, { points });
 
-      console.log(`Competition added for participant ${participant_id}: ${points} points awarded`);
       res.json({ success: true, points_awarded: points });
     } catch (e) {
-      await pool.query("ROLLBACK");
       console.error("Failed to create competition entry:", e);
       res.status(500).json({ error: "Failed to create entry" });
     }
@@ -6746,7 +6458,6 @@ ${isHashed ? '\n<i>Примітка: Ваш пароль зашифровано.
   app.delete("/api/competitions/:id", requireStaff, async (req, res) => {
     if (!pool) return res.status(500).json({ error: "Database not configured" });
     try {
-      await pool.query("BEGIN");
       const compRes = await pool.query("SELECT participant_id FROM competitions WHERE id = $1", [req.params.id]);
       if (compRes.rows.length > 0) {
         const participantId = compRes.rows[0].participant_id;
@@ -6759,23 +6470,17 @@ ${isHashed ? '\n<i>Примітка: Ваш пароль зашифровано.
             WHERE p.id = $1 AND g.coach_id = $2
           `, [participantId, user.coach_id]);
           if (access.rows.length === 0) {
-            await pool.query("ROLLBACK");
             return res.status(403).json({ error: "Forbidden" });
           }
         }
 
-        // Find points from log to decrement correctly
-        const logRes = await pool.query("SELECT points FROM points_log WHERE reference_id = $1", [`comp_${req.params.id}`]);
-        const pointsToSubtract = logRes.rows.length > 0 ? logRes.rows[0].points : 5;
-
-        await pool.query("DELETE FROM competitions WHERE id = $1", [req.params.id]);
-        await pool.query("DELETE FROM points_log WHERE reference_id = $1", [`comp_${req.params.id}`]);
-        await pool.query("UPDATE participants SET rank_points = GREATEST(0, rank_points - $1) WHERE id = $2", [pointsToSubtract, participantId]);
+        await inTransaction(pool, async (db) => {
+          await db.query("DELETE FROM competitions WHERE id = $1", [req.params.id]);
+          await setReferencePoints(db, Number(participantId), `comp_${Number(req.params.id)}`, 0, '', normalizeDate(null));
+        });
       }
-      await pool.query("COMMIT");
       res.json({ success: true });
     } catch (e) {
-      await pool.query("ROLLBACK");
       res.status(500).json({ error: "Failed to delete competition entry" });
     }
   });
@@ -6992,6 +6697,10 @@ ${isHashed ? '\n<i>Примітка: Ваш пароль зашифровано.
     }
   });
 
+  app.get("/api/homework/blocks", requireStaff, (_req, res) => {
+    res.json({ ages: AGE_GROUPS, blocks: getAgeBlocks(), points: POINT_RULES.homework, max_points: POINT_RULES.homeworkMax });
+  });
+
   app.post("/api/homework/generate", requireStaff, async (req, res) => {
     try {
       const library = await getRuntimeHomeworkLibrary();
@@ -7180,7 +6889,7 @@ ${isHashed ? '\n<i>Примітка: Ваш пароль зашифровано.
         String(description || '').trim(),
         String(focus || 'technique'),
         String(difficulty || 'medium'),
-        Math.max(5, Math.min(90, Number(estimated_minutes) || 15)),
+        Math.max(3, Math.min(90, Number(estimated_minutes) || 15)),
         due_date || null,
         finalGroupId,
         finalCoachId,
@@ -7306,7 +7015,7 @@ ${isHashed ? '\n<i>Примітка: Ваш пароль зашифровано.
     const user = (req as any).user;
     const status = ['approved', 'needs_work'].includes(String(req.body?.status)) ? String(req.body.status) : 'approved';
     const coachFeedback = String(req.body?.coach_feedback || '').trim();
-    const nextPoints = Math.max(0, Math.min(50, Number(req.body?.points_awarded) || 0));
+    const requestedPoints = req.body?.points_awarded;
 
     const client = await pool.connect();
     try {
@@ -7314,7 +7023,8 @@ ${isHashed ? '\n<i>Примітка: Ваш пароль зашифровано.
       await ensureNotificationReferenceColumns(client);
 
       const currentRes = await client.query(`
-        SELECT hap.*, ha.title, p.name as participant_name, g.coach_id
+        SELECT hap.*, ha.title, ha.difficulty, p.name as participant_name, g.coach_id,
+               to_char(COALESCE(hap.submitted_at::timestamp, hap.updated_at::timestamp, now()::timestamp) AT TIME ZONE 'UTC' AT TIME ZONE 'Europe/Kyiv', 'YYYY-MM-DD') AS done_on
         FROM homework_assignment_participants hap
         JOIN homework_assignments ha ON hap.assignment_id = ha.id
         JOIN participants p ON hap.participant_id = p.id
@@ -7333,8 +7043,9 @@ ${isHashed ? '\n<i>Примітка: Ваш пароль зашифровано.
         return res.status(403).json({ error: "Forbidden" });
       }
 
-      const previousPoints = Number(current.points_awarded || 0);
-      const pointDelta = status === 'approved' ? nextPoints - previousPoints : 0 - previousPoints;
+      const nextPoints = status !== 'approved' ? 0
+        : requestedPoints === undefined || requestedPoints === null || requestedPoints === '' ? homeworkPoints(current.difficulty)
+        : Math.max(0, Math.min(POINT_RULES.homeworkMax, Math.trunc(Number(requestedPoints)) || 0));
 
       await client.query(`
         UPDATE homework_assignment_participants
@@ -7346,16 +7057,8 @@ ${isHashed ? '\n<i>Примітка: Ваш пароль зашифровано.
         WHERE id = $4
       `, [status, coachFeedback, status === 'approved' ? nextPoints : 0, req.params.id]);
 
-      if (pointDelta !== 0) {
-        await client.query(
-          "UPDATE participants SET rank_points = COALESCE(rank_points, 0) + $1 WHERE id = $2",
-          [pointDelta, current.participant_id]
-        );
-        await client.query(
-          "INSERT INTO points_log (participant_id, points, reason, date, reference_id) VALUES ($1, $2, 'homework', CURRENT_DATE, $3)",
-          [current.participant_id, pointDelta, `homework_${current.id}`]
-        );
-      }
+      // Бали йдуть у місяць, коли дитина виконала завдання, а не коли тренер його перевірив.
+      await setReferencePoints(client, Number(current.participant_id), `homework_${current.id}`, nextPoints, 'homework', current.done_on);
 
       const reviewMessage = status === 'approved'
         ? `Домашнє завдання "${current.title}" перевірено. ${nextPoints > 0 ? `+${nextPoints} балів.` : ''}`
@@ -8188,67 +7891,12 @@ ${isHashed ? '\n<i>Примітка: Ваш пароль зашифровано.
         return res.status(403).json({ error: "Forbidden" });
       }
 
-      await pool.query("BEGIN");
-
-      // Check if attendance already exists
-      const existing = await pool.query(
-        "SELECT status FROM attendance WHERE participant_id = $1 AND date = $2",
-        [participant_id, date]
-      );
-
-      await pool.query(
-        "INSERT INTO attendance (participant_id, date, status, notes, coach_id) VALUES ($1, $2, $3, $4, $5) ON CONFLICT(participant_id, date) DO UPDATE SET status=EXCLUDED.status, notes=EXCLUDED.notes, coach_id=EXCLUDED.coach_id",
-        [participant_id, date, status, notes || null, coach_id]
-      );
-
-      // Points and Streak logic
-      if (status === 'present' && (!existing.rows[0] || existing.rows[0].status !== 'present')) {
-        // Points
-        await pool.query(
-          "INSERT INTO points_log (participant_id, points, reason, date) VALUES ($1, $2, $3, $4)",
-          [participant_id, 1, 'attendance', date]
-        );
-
-        // Streak logic
-        const pRes = await pool.query("SELECT streak, last_attendance_date FROM participants WHERE id = $1", [participant_id]);
-        const p = pRes.rows[0];
-        let newStreak = 1;
-
-        if (p.last_attendance_date) {
-          const lastDate = new Date(p.last_attendance_date);
-          const currentDate = new Date(date);
-          // Use UTC for comparison to avoid timezone issues
-          const diffDays = Math.floor((currentDate.getTime() - lastDate.getTime()) / (1000 * 3600 * 24));
-
-          if (diffDays <= 4 && diffDays > 0) { // Allow up to 4 days gap, but only if it's a forward date
-            newStreak = (p.streak || 0) + 1;
-          } else if (diffDays <= 0) {
-            // If marking past date, keep current streak
-            newStreak = p.streak || 1;
-          }
-        }
-
-        // Only update last_attendance_date if the new date is more recent
-        const updateQuery = p.last_attendance_date && new Date(date) <= new Date(p.last_attendance_date)
-          ? "UPDATE participants SET rank_points = rank_points + 1, streak = $1 WHERE id = $2"
-          : "UPDATE participants SET rank_points = rank_points + 1, streak = $1, last_attendance_date = $2 WHERE id = $3";
-
-        const updateParams = p.last_attendance_date && new Date(date) <= new Date(p.last_attendance_date)
-          ? [newStreak, participant_id]
-          : [newStreak, date, participant_id];
-
-        await pool.query(updateQuery, updateParams);
-      } else if (status === 'absent' && existing.rows[0] && existing.rows[0].status === 'present') {
-        // Removal
-        await pool.query(
-          "INSERT INTO points_log (participant_id, points, reason, date) VALUES ($1, $2, $3, $4)",
-          [participant_id, -1, 'attendance_removal', date]
-        );
-        await pool.query("UPDATE participants SET rank_points = GREATEST(0, rank_points - 1), streak = 0 WHERE id = $1", [participant_id]);
+      if (!['present', 'absent', 'excused', 'late'].includes(String(status)) || !date) {
+        return res.status(400).json({ error: "Вкажіть дату і статус" });
       }
-
-      await recalculateParticipantAttendanceStats(participant_id);
-      await pool.query("COMMIT");
+      const points = await inTransaction(pool, (db) => saveAttendance(db, {
+        participantId: Number(participant_id), date: normalizeDate(date), status, notes: notes || null, coachId: coach_id
+      }));
 
       // Trigger workflows in background
       runWorkflows().catch(console.error);
@@ -8259,9 +7907,8 @@ ${isHashed ? '\n<i>Примітка: Ваш пароль зашифровано.
 
       logAuditAction(coachId, userRole, `Відмічено відвідування: ${status}`, 'attendance', participant_id, { date });
 
-      res.json({ success: true });
+      res.json({ success: true, rank_points: points });
     } catch (e) {
-      await pool.query("ROLLBACK");
       res.status(500).json({ error: "Failed to update attendance" });
     }
   });
@@ -8332,93 +7979,23 @@ ${isHashed ? '\n<i>Примітка: Ваш пароль зашифровано.
 
   // Ratings and Birthdays
   app.get("/api/ratings", requireStaff, async (req, res) => {
-    if (!pool) return res.json([]);
-    const { period, global } = req.query; // 'month', 'season', 'year', global: 'true'
+    if (!pool) return res.status(500).json({ error: "Database not configured" });
     const user = (req as any).user;
-
+    const period = (['month', 'season', 'year'].includes(String(req.query.period)) ? String(req.query.period) : 'month') as RatingPeriod;
+    const shift = Math.max(-36, Math.min(0, Math.trunc(Number(req.query.shift)) || 0));
+    const groupId = Number(req.query.group_id) || null;
+    // Тренер бачить свої групи або весь клуб; чужу групу окремо — ні.
+    const wholeClub = req.query.global === 'true' && !groupId;
+    const coachId = user.role === 'coach' && !wholeClub ? Number(user.coach_id) || -1 : null;
     try {
-      let periodStartSql = "";
-      if (period === 'month') {
-        periodStartSql = "date_trunc('month', CURRENT_DATE)";
-      } else if (period === 'year') {
-        periodStartSql = "date_trunc('year', CURRENT_DATE)";
-      } else if (period === 'season') {
-        periodStartSql = `CASE
-          WHEN EXTRACT(MONTH FROM CURRENT_DATE) = 12 THEN date_trunc('year', CURRENT_DATE) + INTERVAL '11 months'
-          WHEN EXTRACT(MONTH FROM CURRENT_DATE) IN (1, 2) THEN date_trunc('year', CURRENT_DATE) - INTERVAL '1 month'
-          WHEN EXTRACT(MONTH FROM CURRENT_DATE) IN (3, 4, 5) THEN date_trunc('year', CURRENT_DATE) + INTERVAL '2 months'
-          WHEN EXTRACT(MONTH FROM CURRENT_DATE) IN (6, 7, 8) THEN date_trunc('year', CURRENT_DATE) + INTERVAL '5 months'
-          ELSE date_trunc('year', CURRENT_DATE) + INTERVAL '8 months'
-        END`;
-      }
-      const dateFilter = periodStartSql ? `AND pl.date >= ${periodStartSql}` : "";
-      const homeworkReviewedDateFilter = periodStartSql ? `AND COALESCE(hap.reviewed_at, hap.updated_at, hap.created_at) >= ${periodStartSql}` : "";
-      const homeworkAssignedDateFilter = periodStartSql
-        ? `AND (hap.created_at >= ${periodStartSql} OR COALESCE(hap.reviewed_at, hap.updated_at, hap.created_at) >= ${periodStartSql})`
-        : "";
-
-      let query = `
-        SELECT
-          p.id,
-          p.name,
-          GREATEST(COALESCE(SUM(pl.points), 0), COALESCE(p.rank_points, 0))::int as total_points,
-          COALESCE(SUM(pl.points), 0)::int as period_points,
-          COALESCE(SUM(CASE WHEN pl.reason = 'homework' THEN pl.points ELSE 0 END), 0)::int as homework_points,
-          COALESCE((
-            SELECT COUNT(*)
-            FROM homework_assignment_participants hap
-            WHERE hap.participant_id = p.id
-            AND hap.status = 'approved'
-            ${homeworkReviewedDateFilter}
-          ), 0)::int as homework_approved_count,
-          COALESCE((
-            SELECT COUNT(*)
-            FROM homework_assignment_participants hap
-            WHERE hap.participant_id = p.id
-            ${homeworkAssignedDateFilter}
-          ), 0)::int as homework_assigned_count,
-          CASE
-            WHEN COALESCE((
-              SELECT COUNT(*)
-              FROM homework_assignment_participants hap
-              WHERE hap.participant_id = p.id
-              ${homeworkAssignedDateFilter}
-            ), 0) = 0 THEN 0
-            ELSE ROUND(
-              COALESCE((
-                SELECT COUNT(*)
-                FROM homework_assignment_participants hap
-                WHERE hap.participant_id = p.id
-                AND hap.status = 'approved'
-                ${homeworkReviewedDateFilter}
-              ), 0)::numeric * 100 /
-              NULLIF((
-                SELECT COUNT(*)
-                FROM homework_assignment_participants hap
-                WHERE hap.participant_id = p.id
-                ${homeworkAssignedDateFilter}
-              ), 0)
-            )::int
-          END as homework_completion_rate,
-          g.name as group_name,
-          l.name as location_name
-        FROM participants p
-        LEFT JOIN points_log pl ON p.id = pl.participant_id ${dateFilter}
-        LEFT JOIN groups g ON p.group_id = g.id
-        LEFT JOIN locations l ON g.location_id = l.id
-        WHERE p.status = 'active'
-      `;
-      let params: any[] = [];
-      if (user.role === 'coach' && user.coach_id && global !== 'true') {
-        query += " AND g.coach_id = $1";
-        params.push(user.coach_id);
-      }
-      query += " GROUP BY p.id, p.name, p.rank_points, g.name, l.name ORDER BY total_points DESC, homework_points DESC, homework_approved_count DESC, p.name ASC LIMIT 20";
-
-      const result = await pool.query(query, params);
-      res.json(result.rows);
+      const range = periodRange(period, shift);
+      const [rows, winners] = await Promise.all([
+        getRating(pool, range, { coachId, groupId }, 50),
+        getMonthlyWinners(pool, { coachId, groupId })
+      ]);
+      res.json({ ...range, period, shift, rows, winners, rules: POINT_RULES });
     } catch (e) {
-      console.error(e);
+      console.error("Failed to fetch ratings:", e);
       res.status(500).json({ error: "Failed to fetch ratings" });
     }
   });
@@ -8710,6 +8287,7 @@ ${isHashed ? '\n<i>Примітка: Ваш пароль зашифровано.
       );
       if (check.rows.length === 0) return res.status(404).json({ error: "Homework not found" });
       const homeworkContext = check.rows[0];
+      if (homeworkContext.previous_status === 'approved') return res.status(409).json({ error: "Тренер уже зарахував це завдання" });
 
       const result = await pool.query(`
         UPDATE homework_assignment_participants
@@ -8805,7 +8383,7 @@ ${isHashed ? '\n<i>Примітка: Ваш пароль зашифровано.
             p.attendance_frozen, p.attendance_frozen_until, p.attendance_freeze_note,
             g.name as group_name,
             (SELECT status FROM attendance WHERE participant_id = p.id AND date = CURRENT_DATE LIMIT 1) as today_status,
-            (SELECT COUNT(*) FROM attendance WHERE participant_id = p.id AND status = 'present') as total_attendance
+            (SELECT COUNT(*) FROM attendance WHERE participant_id = p.id AND status IN ('present', 'late')) as total_attendance
           FROM participants p
           LEFT JOIN groups g ON p.group_id = g.id
           WHERE p.id = ANY($1::int[])
@@ -8982,90 +8560,22 @@ ${isHashed ? '\n<i>Примітка: Ваш пароль зашифровано.
         if (participantRes.rows.length === 0) return res.status(404).json({ error: "Participant not found" });
 
         const groupId = participantRes.rows[0].group_id;
-        const familyIds = await getParentFamilyParticipantIds(participantId);
         if (!groupId) {
-          return res.json({ bestAthlete: null, currentChild: null, groupTop: [], family: [] });
+          return res.json({ bestAthlete: null, currentChild: null, groupTop: [], lastMonth: [] });
         }
 
-        const ratingsRes = await pool.query(`
-          WITH scored AS (
-            SELECT
-              p.id,
-              p.name,
-              p.belt,
-              p.rank_points,
-              g.name as group_name,
-              l.name as location_name,
-              GREATEST(
-                COALESCE((SELECT SUM(points) FROM points_log pl WHERE pl.participant_id = p.id), 0),
-                COALESCE(p.rank_points, 0)
-              )::int as total_points,
-              COALESCE((SELECT COUNT(*) FROM attendance a WHERE a.participant_id = p.id AND a.status = 'present'), 0)::int as attendance_count,
-              COALESCE((SELECT SUM(points) FROM points_log pl WHERE pl.participant_id = p.id AND pl.reason = 'homework'), 0)::int as homework_points,
-              COALESCE((SELECT COUNT(*) FROM homework_assignment_participants hap WHERE hap.participant_id = p.id AND hap.status = 'approved'), 0)::int as homework_approved_count,
-              COALESCE((SELECT COUNT(*) FROM homework_assignment_participants hap WHERE hap.participant_id = p.id), 0)::int as homework_assigned_count,
-              CASE
-                WHEN COALESCE((SELECT COUNT(*) FROM homework_assignment_participants hap WHERE hap.participant_id = p.id), 0) = 0 THEN 0
-                ELSE ROUND(
-                  COALESCE((SELECT COUNT(*) FROM homework_assignment_participants hap WHERE hap.participant_id = p.id AND hap.status = 'approved'), 0)::numeric * 100 /
-                  NULLIF((SELECT COUNT(*) FROM homework_assignment_participants hap WHERE hap.participant_id = p.id), 0)
-                )::int
-              END as homework_completion_rate,
-              COALESCE((SELECT COUNT(*) FROM competitions c WHERE c.participant_id = p.id AND c.type = 'seminar'), 0)::int as seminar_count,
-              COALESCE((SELECT COUNT(*) FROM competitions c WHERE c.participant_id = p.id AND c.type = 'competition'), 0)::int as competition_count
-            FROM participants p
-            LEFT JOIN groups g ON p.group_id = g.id
-            LEFT JOIN locations l ON g.location_id = l.id
-            WHERE p.group_id = $1
-            AND p.status = 'active'
-          ),
-          ranked AS (
-            SELECT
-              *,
-              ROW_NUMBER() OVER (ORDER BY total_points DESC, homework_points DESC, attendance_count DESC, name ASC) as rank_position
-            FROM scored
-          )
-          SELECT * FROM ranked
-          ORDER BY rank_position ASC
-          LIMIT 30
-        `, [groupId]);
-
-        const familyRes = familyIds.length > 0 ? await pool.query(`
-          WITH scored AS (
-            SELECT
-              p.id,
-              p.name,
-              p.belt,
-              g.name as group_name,
-              GREATEST(
-                COALESCE((SELECT SUM(points) FROM points_log pl WHERE pl.participant_id = p.id), 0),
-                COALESCE(p.rank_points, 0)
-              )::int as total_points,
-              COALESCE((SELECT COUNT(*) FROM attendance a WHERE a.participant_id = p.id AND a.status = 'present'), 0)::int as attendance_count,
-              COALESCE((SELECT SUM(points) FROM points_log pl WHERE pl.participant_id = p.id AND pl.reason = 'homework'), 0)::int as homework_points,
-              COALESCE((SELECT COUNT(*) FROM homework_assignment_participants hap WHERE hap.participant_id = p.id AND hap.status = 'approved'), 0)::int as homework_approved_count,
-              COALESCE((SELECT COUNT(*) FROM homework_assignment_participants hap WHERE hap.participant_id = p.id), 0)::int as homework_assigned_count,
-              CASE
-                WHEN COALESCE((SELECT COUNT(*) FROM homework_assignment_participants hap WHERE hap.participant_id = p.id), 0) = 0 THEN 0
-                ELSE ROUND(
-                  COALESCE((SELECT COUNT(*) FROM homework_assignment_participants hap WHERE hap.participant_id = p.id AND hap.status = 'approved'), 0)::numeric * 100 /
-                  NULLIF((SELECT COUNT(*) FROM homework_assignment_participants hap WHERE hap.participant_id = p.id), 0)
-                )::int
-              END as homework_completion_rate
-            FROM participants p
-            LEFT JOIN groups g ON p.group_id = g.id
-            WHERE p.id = ANY($1::int[])
-          )
-          SELECT * FROM scored
-          ORDER BY total_points DESC, homework_points DESC, attendance_count DESC, name ASC
-        `, [familyIds]) : { rows: [] };
-
-        const currentChild = ratingsRes.rows.find((row: any) => Number(row.id) === Number(participantId)) || null;
+        const month = periodRange('month');
+        const [rows, winners] = await Promise.all([
+          getRating(pool, month, { groupId }, 30, [participantId]),
+          getMonthlyWinners(pool, { groupId }, 1)
+        ]);
+        const leader = rows[0]?.period_points > 0 ? rows[0] : null;
         res.json({
-          bestAthlete: ratingsRes.rows[0] || null,
-          currentChild,
-          groupTop: ratingsRes.rows,
-          family: familyRes.rows
+          period_label: month.label,
+          bestAthlete: leader,
+          currentChild: rows.find((row: any) => Number(row.id) === Number(participantId)) || null,
+          groupTop: rows.filter((row: any) => row.period_points > 0).slice(0, 10),
+          lastMonth: winners
         });
       } catch (e) {
         console.error("Failed to fetch parent ratings:", e);
@@ -9183,15 +8693,15 @@ ${isHashed ? '\n<i>Примітка: Ваш пароль зашифровано.
           }
         }
 
-        for (const record of attendance_records) {
-          await pool.query(
-            `INSERT INTO attendance (participant_id, date, status)
-             VALUES ($1, $2, $3)
-             ON CONFLICT (participant_id, date) DO UPDATE SET status = $3`,
-            [record.participant_id, record.date, record.status]
-          );
-          await recalculateParticipantAttendanceStats(record.participant_id);
+        if (attendance_records.some((r: any) => !['present', 'absent', 'excused', 'late'].includes(String(r?.status)) || !r?.date)) {
+          return res.status(400).json({ error: "Вкажіть дату і статус" });
         }
+        const records = [...attendance_records].sort((a: any, b: any) => Number(a.participant_id) - Number(b.participant_id));
+        await inTransaction(pool, async (db) => {
+          for (const r of records) {
+            await saveAttendance(db, { participantId: Number(r.participant_id), date: normalizeDate(r.date), status: r.status, coachId: user?.id ?? null });
+          }
+        });
         res.json({ success: true, count: attendance_records.length });
       } catch (error: any) {
         res.status(500).json({ error: error.message });

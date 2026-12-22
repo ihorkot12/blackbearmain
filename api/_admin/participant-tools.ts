@@ -1,3 +1,4 @@
+import { mergeLedgers } from '../_shared/points.js';
 import type express from 'express';
 
 // Інструменти для тренера/адміна і батьків:
@@ -384,6 +385,7 @@ export function registerParticipantTools(deps: Deps) {
       );
 
       await client.query('DELETE FROM participants WHERE id = $1', [secondaryId]);
+      await mergeLedgers(client, primaryId);
       await client.query('COMMIT');
 
       const user = (req as any).user;
