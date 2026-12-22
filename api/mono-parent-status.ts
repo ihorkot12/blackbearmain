@@ -1,5 +1,7 @@
 import crypto from 'crypto';
 import fetch from 'node-fetch';
+import { createCashClaim, ensureBillingSchema, getMonthlyDue, monthLabel, rolloverMonth } from './_shared/billing.js';
+import { sendPushToParticipant, sendPushToStaffOf } from './_shared/web-push.js';
 import pkg from 'pg';
 
 const { Pool } = pkg;
@@ -757,21 +759,22 @@ function getAuthHeader(req: any) {
 
 const KYIV_TIME_ZONE = 'Europe/Kyiv';
 
-const scheduledPaymentReminderMessages: Record<number, { stage: string; message: (monthLabel: string, coachHelp: string) => string }> = {
+const scheduledPaymentReminderMessages: Record<number, { stage: string; message: (subject: string, coachHelp: string) => string }> = {
   1: {
     stage: 'due_by_5',
-    message: (monthLabel, coachHelp) =>
-      `Нагадуємо: оплату тренувань за ${monthLabel} потрібно внести до 5 числа поточного місяця.\n\n${coachHelp}`
+    message: (subject, coachHelp) => `Оплата тренувань ${subject}. Внесіть, будь ласка, до 5 числа.\n\n${coachHelp}`
+  },
+  4: {
+    stage: 'tomorrow_5',
+    message: (subject, coachHelp) => `Завтра останній день оплати: тренування ${subject}.\n\n${coachHelp}`
   },
   10: {
     stage: 'overdue_10',
-    message: (monthLabel, coachHelp) =>
-      `Оплата тренувань за ${monthLabel} ще не відмічена. Будь ласка, перевірте оплату.\n\n${coachHelp}`
+    message: (subject, coachHelp) => `Оплати ще немає: тренування ${subject}.\n\n${coachHelp}`
   },
   20: {
     stage: 'overdue_20',
-    message: (monthLabel, coachHelp) =>
-      `Кінець місяця вже близько, а оплата тренувань за ${monthLabel} ще не відмічена. Будь ласка, перевірте оплату в кабінеті.\n\n${coachHelp}`
+    message: (subject, coachHelp) => `Місяць закінчується, а оплати ще немає: тренування ${subject}.\n\n${coachHelp}`
   }
 };
 
@@ -781,13 +784,15 @@ function normalizeTelegramUsername(value: unknown) {
 
 async function getPaymentCoachHelp(participant: any) {
   const coachId = participant?.coach_id ? String(participant.coach_id) : '';
-  const phone =
+  const rawPhone =
     clean(participant?.coach_phone) ||
     await getSettingsValue([
       coachId ? `coach_${coachId}_phone` : '',
       'coach_phone',
       'contact_phone'
     ].filter(Boolean));
+  // стандартний номер-заглушку з налаштувань батькам не показуємо
+  const phone = rawPhone && !normalizeDigits(rawPhone).endsWith('0671234567') ? rawPhone : null;
   const telegramUsername = normalizeTelegramUsername(
     clean(participant?.coach_telegram_username) ||
     await getSettingsValue([
@@ -817,14 +822,6 @@ function getKyivDateParts(date = new Date()) {
   return { year: get('year'), month: get('month'), day: get('day') };
 }
 
-function getKyivMonthLabel(year: number, month: number) {
-  return new Intl.DateTimeFormat('uk-UA', {
-    timeZone: KYIV_TIME_ZONE,
-    month: 'long',
-    year: 'numeric'
-  }).format(new Date(Date.UTC(year, month - 1, 1, 12)));
-}
-
 async function createScheduledPaymentReminders(now = new Date()) {
   if (!pool) return { created: 0, eligible: 0, skipped: 'Database not configured' };
 
@@ -832,7 +829,7 @@ async function createScheduledPaymentReminders(now = new Date()) {
   const reminder = scheduledPaymentReminderMessages[day];
   if (!reminder) return { created: 0, eligible: 0, skipped: 'not_a_payment_reminder_day', day, month, year };
 
-  const monthLabel = getKyivMonthLabel(year, month);
+  await ensureBillingSchema(pool);
   const monthKey = String(month).padStart(2, '0');
   const referenceId = `payment-reminder:${year}-${monthKey}:${reminder.stage}`;
 
@@ -856,6 +853,10 @@ async function createScheduledPaymentReminders(now = new Date()) {
            AND pay.year = $2
            AND COALESCE(pay.type, 'subscription') = 'subscription'
        )
+       AND NOT EXISTS (
+         SELECT 1 FROM cash_payment_claims cl
+         WHERE cl.participant_id = p.id AND cl.month = $1 AND cl.year = $2 AND cl.status = 'pending'
+       )
      ORDER BY p.name ASC
      LIMIT 500`,
     [month, year]
@@ -863,7 +864,11 @@ async function createScheduledPaymentReminders(now = new Date()) {
 
   let created = 0;
   for (const debtor of debtors.rows) {
+    const { dueUah, creditUah } = await getMonthlyDue(pool, Number(debtor.id), { year, month });
+    if (dueUah <= 0) continue;
     const coachHelp = await getPaymentCoachHelp(debtor);
+    const subject = `за ${monthLabel(month, year)}, ${debtor.name}: ${formatAmount(dueUah)} грн${creditUah > 0 ? ` (${formatAmount(creditUah)} грн перенесено за хворобу)` : ''}`;
+    const message = reminder.message(subject, coachHelp);
     const insertRes = await pool.query(
       `INSERT INTO notifications (participant_id, type, message, reference_type, reference_id)
        SELECT $1, 'payment', $2, 'payment_reminder', $3
@@ -875,9 +880,20 @@ async function createScheduledPaymentReminders(now = new Date()) {
            AND reference_id = $3
        )
        RETURNING id`,
-      [debtor.id, reminder.message(monthLabel, coachHelp), referenceId]
+      [debtor.id, message, referenceId]
     );
-    if ((insertRes.rowCount || 0) > 0) created += 1;
+    if (!insertRes.rowCount) continue;
+    created += 1;
+    // Одразу на телефон: загальна розсилка нижче бере лише 80 найстаріших сповіщень і може сюди не дійти.
+    await sendPushToParticipant(pool, Number(debtor.id), { title: 'Оплата тренувань', body: subject.charAt(0).toUpperCase() + subject.slice(1), url: '/parent?tab=payments' })
+      .catch((error: any) => console.warn('Payment reminder push failed:', error?.message));
+    if (!getParentBotToken()) continue;
+    for (const recipient of await getTelegramRecipientsForParticipant(Number(debtor.id))) {
+      const deliveryId = await reserveTelegramDelivery(Number(insertRes.rows[0].id), Number(debtor.id), recipient.chatId);
+      if (!deliveryId) continue;
+      const sentTo = await sendParentTelegram(recipient.chatId, `<b>Оплата</b>\n${htmlEscape(message)}`, inlineUrlKeyboard('Відкрити оплату', `${getPortalBaseUrl()}/parent?tab=payments`));
+      await markTelegramDelivery(Number(deliveryId), sentTo.ok ? 'sent' : 'failed', sentTo.ok ? undefined : JSON.stringify(sentTo).slice(0, 500));
+    }
   }
 
   return {
@@ -945,20 +961,6 @@ function parsePaymentAmount(value: unknown) {
   return Number.isFinite(parsed) && parsed > 0 ? parsed : null;
 }
 
-async function getDefaultCashPaymentAmount(rawAmount?: unknown) {
-  const directAmount = parsePaymentAmount(rawAmount);
-  if (directAmount) return directAmount;
-
-  const configuredAmount = parsePaymentAmount(await getSettingsValue([
-    'parent_cash_payment_amount',
-    'monthly_subscription_amount',
-    'subscription_amount',
-    'default_payment_amount',
-    'club_monthly_fee'
-  ]));
-  return configuredAmount || 2500;
-}
-
 async function recordTelegramCashPayment(chatId: string, participantIdRaw: unknown) {
   if (!pool) throw new Error('Database not configured');
 
@@ -972,87 +974,16 @@ async function recordTelegramCashPayment(chatId: string, participantIdRaw: unkno
     return { success: false, error: 'forbidden' };
   }
 
-  const { year, month, day } = getKyivDateParts();
-  const paymentDate = `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
-  const amount = await getDefaultCashPaymentAmount();
-
-  const participantResult = await pool.query(
-    `SELECT p.id, p.name, p.payment_status, g.name AS group_name, c.name AS coach_name
-     FROM participants p
-     LEFT JOIN groups g ON g.id = p.group_id
-     LEFT JOIN coaches c ON c.id = g.coach_id
-     WHERE p.id = $1
-     LIMIT 1`,
-    [participantId]
-  );
-  const participant = participantResult.rows[0];
-  if (!participant) return { success: false, error: 'not_found' };
-
-  const existing = await pool.query(
-    `SELECT id, amount
-     FROM payments
-     WHERE participant_id = $1
-       AND month = $2
-       AND year = $3
-       AND COALESCE(type, 'subscription') = 'subscription'
-     ORDER BY created_at DESC NULLS LAST, id DESC
-     LIMIT 1`,
-    [participantId, month, year]
-  );
-
-  if (existing.rows[0]) {
-    await pool.query("UPDATE participants SET payment_status = 'paid' WHERE id = $1", [participantId]);
-    return {
-      success: true,
-      alreadyPaid: true,
-      participantName: participant.name,
-      amount: Number(existing.rows[0].amount || amount),
-      month,
-      year
-    };
+  const claim = await createCashClaim(pool, participantId, 'telegram');
+  if (claim.created) {
+    const body = `${claim.participantName}: батьки кажуть, що віддали ${formatAmount(claim.amount)} грн за ${monthLabel(claim.month, claim.year)}.`;
+    const text = `<b>Підтвердьте готівку</b>\n${htmlEscape(body)}\n\n${getPortalBaseUrl()}/admin?tab=dashboard`;
+    await Promise.allSettled([
+      sendPushToStaffOf(pool, participantId, { title: 'Підтвердьте готівку', body, url: '/admin?tab=dashboard' }),
+      sendTelegramMessage(text),
+    ]);
   }
-
-  const notes = [
-    'Відмічено через батьківський Telegram-бот',
-    participant.group_name ? `Група: ${participant.group_name}` : '',
-    participant.coach_name ? `Тренер: ${participant.coach_name}` : ''
-  ].filter(Boolean).join('. ');
-
-  const payment = await pool.query(
-    `INSERT INTO payments (participant_id, amount, date, month, year, type, method, notes)
-     VALUES ($1, $2, $3, $4, $5, 'subscription', 'cash', $6)
-     RETURNING id`,
-    [participantId, amount, paymentDate, month, year, notes]
-  );
-
-  await pool.query("UPDATE participants SET payment_status = 'paid' WHERE id = $1", [participantId]);
-
-  const message = `Оплата готівкою на тренуванні зарахована: ${formatAmount(amount)} грн.`;
-  await pool.query(
-    `INSERT INTO notifications (participant_id, type, message, reference_type, reference_id)
-     VALUES ($1, 'payment', $2, 'cash_payment', $3)`,
-    [participantId, message, String(payment.rows[0].id)]
-  );
-
-  const adminText = [
-    '<b>Оплата готівкою зарахована</b>',
-    `<b>Учасник:</b> ${htmlEscape(participant.name)}`,
-    `<b>Сума:</b> ${htmlEscape(formatAmount(amount))} грн`,
-    `<b>Період:</b> ${String(month).padStart(2, '0')}.${year}`,
-    '<b>Джерело:</b> Telegram-бот батьків'
-  ].join('\n');
-  await sendTelegramMessage(adminText).catch((error) => {
-    console.warn('Cash payment Telegram admin notification failed:', error);
-  });
-
-  return {
-    success: true,
-    alreadyPaid: false,
-    participantName: participant.name,
-    amount,
-    month,
-    year
-  };
+  return claim;
 }
 
 function homeworkStatusLabel(status: unknown) {
@@ -1321,19 +1252,19 @@ async function handleTelegramCallback(chatId: string, data: string, callbackQuer
   if (data.startsWith('p:cash:')) {
     const participantId = data.split(':')[2];
     const result = await recordTelegramCashPayment(chatId, participantId);
-    if (!result.success) {
+    if (!('participantName' in result)) {
       await answerParentTelegramCallback(callbackQueryId, 'Не вдалося зарахувати оплату');
       await sendParentTelegram(chatId, 'Не вдалося зарахувати оплату. Перевірте, чи Telegram підключений саме до цього кабінету.');
       return;
     }
 
     const amountText = `${formatAmount(Number(result.amount || 0))} грн`;
-    await answerParentTelegramCallback(callbackQueryId, result.alreadyPaid ? 'Вже було оплачено' : 'Оплату зараховано');
+    await answerParentTelegramCallback(callbackQueryId, result.alreadyPaid ? 'Вже було оплачено' : 'Передали тренеру');
     await sendParentTelegram(
       chatId,
       result.alreadyPaid
         ? `Оплата за цей місяць для ${htmlEscape(result.participantName)} вже була зарахована.`
-        : `Готово. Оплату готівкою для ${htmlEscape(result.participantName)} зараховано: ${htmlEscape(amountText)}.`
+        : `Передали тренеру: ${htmlEscape(result.participantName)}, ${htmlEscape(amountText)} готівкою. Коли він підтвердить, прийде повідомлення.`
     );
     await sendTelegramPayments(chatId);
     return;
@@ -1488,11 +1419,11 @@ async function handleTelegramDispatch(req: any, res: any) {
   }
 
   await ensureSchema();
-  if (!getParentBotToken()) {
-    return res.status(200).json({ ok: true, sent: 0, skipped: 'TELEGRAM_PARENT_BOT_TOKEN is not configured' });
-  }
-
+  const rollover = await rolloverMonth(pool);
   const paymentReminders = await createScheduledPaymentReminders();
+  if (!getParentBotToken()) {
+    return res.status(200).json({ ok: true, sent: 0, rollover, paymentReminders, skipped: 'TELEGRAM_PARENT_BOT_TOKEN is not configured' });
+  }
 
   const notifications = await pool!.query(
     `SELECT n.id, n.participant_id, n.type, n.message, n.created_at, p.name AS participant_name
@@ -1541,7 +1472,7 @@ async function handleTelegramDispatch(req: any, res: any) {
     }
   }
 
-  return res.status(200).json({ ok: true, sent, skipped, failed, checked: notifications.rows.length, paymentReminders });
+  return res.status(200).json({ ok: true, sent, skipped, failed, checked: notifications.rows.length, rollover, paymentReminders });
 }
 
 async function handleMonobankStatus(req: any, res: any) {

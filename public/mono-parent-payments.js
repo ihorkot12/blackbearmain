@@ -14,6 +14,8 @@
   let monthlyPrice = 2500;
   let discountPercent = 0;
   let discountLabel = '';
+  let fullPrice = 2500;
+  let credit = 0;
 
   function quote(base) {
     const b = Math.round(Number(base));
@@ -65,6 +67,8 @@
         // ціна місяця для цього батька: знижка УБД або 2+ дітей (не складаються), рахує сервер
         if (Number(data.monthlyPriceUah) > 0) monthlyPrice = Number(data.monthlyPriceUah);
         else monthlyPrice = monthlyFee;
+        credit = Number(data.creditUah) > 0 ? Number(data.creditUah) : 0;
+        fullPrice = Number(data.monthlyFullUah) > 0 ? Number(data.monthlyFullUah) : monthlyPrice;
         discountPercent = Number(data.discountPercent) > 0 ? Number(data.discountPercent) : 0;
         discountLabel = data.discountLabel ? String(data.discountLabel) : '';
         configLoaded = true;
@@ -389,9 +393,9 @@
 
     const caption = document.createElement('div');
     caption.className = 'bb-mono-caption';
-    caption.textContent = discountPercent > 0
-      ? `Абонемент на місяць: ${monthlyFee} грн − ${discountPercent}% (${discountLabel}) = ${monthlyPrice} грн`
-      : `Абонемент на місяць: ${monthlyPrice} грн`;
+    caption.textContent = (discountPercent > 0
+      ? `Абонемент на місяць: ${monthlyFee} грн − ${discountPercent}% (${discountLabel}) = ${fullPrice} грн`
+      : `Абонемент на місяць: ${fullPrice} грн`) + (credit > 0 ? `. Перенесено за хворобу: ${credit} грн, до сплати ${monthlyPrice} грн` : '');
 
     const row = document.createElement('div');
     row.className = 'bb-mono-row';

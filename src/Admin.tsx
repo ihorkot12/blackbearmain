@@ -23,6 +23,7 @@ import { motion, AnimatePresence } from 'motion/react';
 import { ClubEmblem } from './components/ClubEmblem';
 import { BeltRequirementsCard, DuplicateMergePanel, HealthDocsPanel, DocumentsEditorCard } from './admin/StaffTools';
 import { ParticipantCards } from './admin/ParticipantCards';
+import { CoachRequestsPanel, useAbsences } from './admin/CoachRequests';
 import { toast, Toaster } from 'sonner';
 import { BELT_OPTIONS, getBeltColorClass, hasSilverStripe, normalizeBeltName } from './belts';
 import KarateManual from './KarateManual';
@@ -448,6 +449,8 @@ const Dashboard = ({ onQuickAction, role, coachId }: { onQuickAction: (tab: stri
           </div>
         </div>
       </div>
+
+      <CoachRequestsPanel />
 
       <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
         {[
@@ -4396,6 +4399,8 @@ const TodayTraining = ({ role, coachId }: { role: string, coachId: number | null
     fetchData();
   }, [date]);
 
+  const absences = useAbsences(date);
+
   const groupsWithSchedule = useMemo(() => {
     return groups.map(group => ({
       ...group,
@@ -4578,6 +4583,8 @@ const TodayTraining = ({ role, coachId }: { role: string, coachId: number | null
         </div>
       </div>
 
+      <CoachRequestsPanel onChanged={fetchData} />
+
       <div className="grid grid-cols-2 md:grid-cols-4 gap-3 lg:gap-4">
         {[
           { label: 'У групі', value: groupParticipants.length, icon: Users, color: 'text-zinc-100' },
@@ -4630,10 +4637,10 @@ const TodayTraining = ({ role, coachId }: { role: string, coachId: number | null
           </div>
           <button
             type="button"
-            onClick={() => groupParticipants.forEach(participant => updateStatus(participant.id, 'present'))}
+            onClick={() => groupParticipants.filter(p => !attendance[p.id]).forEach(p => updateStatus(p.id, absences[p.id] ? 'excused' : 'present'))}
             className="min-h-12 rounded-2xl bg-white px-5 text-sm font-bold text-black transition-colors hover:bg-zinc-200"
           >
-            Всі присутні
+            {groupParticipants.some(p => !attendance[p.id] && absences[p.id]) ? 'Решта присутні' : 'Всі присутні'}
           </button>
         </div>
       )}
@@ -4664,6 +4671,7 @@ const TodayTraining = ({ role, coachId }: { role: string, coachId: number | null
                   </span>
                   <span className="min-w-0">
                     <span className="block text-[15px] font-semibold text-white truncate">{participant.name}</span>
+                    {absences[participant.id] && !isPresent && <span className="block truncate text-sm font-semibold text-amber-300">Не прийде: {absences[participant.id]}</span>}
                     <span className="block text-xs text-zinc-500 truncate">
                       {normalizeBeltName(participant.belt)} · {participant.rank_points || 0} балів
                       {isFrozen ? ' · канікули' : participant.payment_status === 'paid' ? '' : ' · борг'}
@@ -4671,7 +4679,7 @@ const TodayTraining = ({ role, coachId }: { role: string, coachId: number | null
                   </span>
                 </button>
                 <span className={`shrink-0 text-xs font-semibold ${isPresent ? 'text-green-400' : isAbsent ? 'text-red-400' : 'text-zinc-600'}`}>
-                  {isPresent ? 'Є' : isAbsent ? 'Нема' : '—'}
+                  {isPresent ? 'Є' : isAbsent ? 'Нема' : status === 'excused' ? 'Поважна' : status === 'late' ? 'Запізнився' : '—'}
                 </span>
                 <button
                   type="button"
@@ -4790,8 +4798,7 @@ const AttendanceEditor = ({ role, coachId, initialAction, onActionComplete }: { 
     }
   };
 
-  const handleBulkMark = async (status: string) => {
-    const filtered = participants.filter(p => filterGroup === 'all' || p.group_id?.toString() === filterGroup);
+  const handleBulkMark = async (status: string, filtered: any[]) => {
     
     if (filtered.length === 0) {
       toast.error('Немає учнів у цій групі');
@@ -4836,6 +4843,7 @@ const AttendanceEditor = ({ role, coachId, initialAction, onActionComplete }: { 
     }
   };
 
+  const absences = useAbsences(date);
   const filteredParticipants = participants.filter(p => filterGroup === 'all' || p.group_id?.toString() === filterGroup);
 
   return (
@@ -4877,7 +4885,7 @@ const AttendanceEditor = ({ role, coachId, initialAction, onActionComplete }: { 
               </button>
             )}
             <button 
-              onClick={() => handleBulkMark('present')}
+              onClick={() => handleBulkMark('present', filteredParticipants.filter(p => !absences[p.id]))}
               className="min-h-12 whitespace-nowrap rounded-2xl bg-white px-5 text-sm font-bold text-black transition-colors hover:bg-zinc-200"
             >
               Всі присутні
@@ -4894,7 +4902,7 @@ const AttendanceEditor = ({ role, coachId, initialAction, onActionComplete }: { 
         {filteredParticipants.map(p => {
           const status = attendance[p.id];
           const here = status === 'present' || status === 'late';
-          const label = status === 'present' ? 'Є' : status === 'late' ? 'Запізнився' : status === 'excused' ? 'Поважна причина' : status === 'absent' ? 'Немає' : 'Не відмічено';
+          const label = status === 'present' ? 'Є' : status === 'late' ? 'Запізнився' : status === 'excused' ? 'Поважна причина' : status === 'absent' ? 'Немає' : absences[p.id] ? `Не прийде: ${absences[p.id]}` : 'Не відмічено';
           return (
             <li key={p.id} className={`flex items-center gap-2 rounded-2xl border p-2 ${here ? 'border-emerald-500/40 bg-emerald-500/10' : 'border-white/10 bg-zinc-900/50'}`}>
               <button type="button" onClick={() => updateStatus(p.id, here ? 'absent' : 'present')} aria-pressed={here} className="flex min-h-12 min-w-0 flex-1 items-center gap-3 px-1 text-left">

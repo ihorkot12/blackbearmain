@@ -108,6 +108,18 @@ export async function sendPushToParticipant(pool: any, participantId: number, me
   return sendToRows(pool, rows.rows, message);
 }
 
+/** Адміни і тренер групи цього учня. */
+export async function sendPushToStaffOf(pool: any, participantId: number, message: PushMessage) {
+  if (!pool) return { sent: 0, failed: 0 };
+  await ensurePushSchema(pool);
+  const rows = await pool.query(
+    `SELECT s.* FROM push_subscriptions s JOIN admin_users u ON u.id = s.admin_user_id
+      WHERE s.participant_id IS NULL AND (u.role <> 'coach' OR u.coach_id = (SELECT g.coach_id FROM participants p JOIN groups g ON g.id = p.group_id WHERE p.id = $1))`,
+    [participantId]
+  );
+  return sendToRows(pool, rows.rows, message);
+}
+
 export async function sendPushToRole(pool: any, role: string, message: PushMessage) {
   if (!pool) return { sent: 0, failed: 0 };
   await ensurePushSchema(pool);

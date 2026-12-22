@@ -2,8 +2,8 @@ import crypto from 'crypto';
 import fetch from 'node-fetch';
 import pkg from 'pg';
 import { parseFeePercent } from './_shared/card-fee.js';
-import { sendPushToParticipant } from './_shared/web-push.js';
-import { DISCOUNT_REASON_LABELS, discountedMonthly, parentDiscount, parseDiscountPercent } from './_shared/parent-pricing.js';
+import { sendPushToParticipant, sendPushToStaffOf } from './_shared/web-push.js';
+import { createCashClaim, getMonthlyDue, monthLabel } from './_shared/billing.js';
 import { buildParentCardHtml, widgetFits, widgetsEnabled, type ParentCardKid } from './_shared/tg-widgets.js';
 
 const { Pool } = pkg;
@@ -1268,87 +1268,17 @@ async function recordTelegramCashPayment(chatId: string, participantIdRaw: unkno
     return { success: false, error: 'forbidden' };
   }
 
-  const { year, month, day } = getKyivDateParts();
-  const paymentDate = `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
-  const amount = await getDefaultCashPaymentAmount();
-
-  const participantResult = await pool.query(
-    `SELECT p.id, p.name, p.payment_status, g.name AS group_name, c.name AS coach_name
-     FROM participants p
-     LEFT JOIN groups g ON g.id = p.group_id
-     LEFT JOIN coaches c ON c.id = g.coach_id
-     WHERE p.id = $1
-     LIMIT 1`,
-    [participantId]
-  );
-  const participant = participantResult.rows[0];
-  if (!participant) return { success: false, error: 'not_found' };
-
-  const existing = await pool.query(
-    `SELECT id, amount
-     FROM payments
-     WHERE participant_id = $1
-       AND month = $2
-       AND year = $3
-       AND COALESCE(type, 'subscription') = 'subscription'
-     ORDER BY created_at DESC NULLS LAST, id DESC
-     LIMIT 1`,
-    [participantId, month, year]
-  );
-
-  if (existing.rows[0]) {
-    await pool.query("UPDATE participants SET payment_status = 'paid' WHERE id = $1", [participantId]);
-    return {
-      success: true,
-      alreadyPaid: true,
-      participantName: participant.name,
-      amount: Number(existing.rows[0].amount || amount),
-      month,
-      year
-    };
+  const claim = await createCashClaim(pool, participantId, 'telegram');
+  if (claim.created) {
+    const body = `${claim.participantName}: батьки кажуть, що віддали ${formatAmount(claim.amount)} грн за ${monthLabel(claim.month, claim.year)}.`;
+    const text = `<b>Підтвердьте готівку</b>\n${htmlEscape(body)}\n\n${getPortalBaseUrl()}/admin?tab=dashboard`;
+    await Promise.allSettled([
+      sendPushToStaffOf(pool, participantId, { title: 'Підтвердьте готівку', body, url: '/admin?tab=dashboard' }),
+      sendPaymentAdminTelegram(text),
+      claim.coachChatId ? sendCoachTelegram(claim.coachChatId, text) : Promise.resolve(),
+    ]);
   }
-
-  const notes = [
-    'Відмічено через батьківський Telegram-бот',
-    participant.group_name ? `Група: ${participant.group_name}` : '',
-    participant.coach_name ? `Тренер: ${participant.coach_name}` : ''
-  ].filter(Boolean).join('. ');
-
-  const payment = await pool.query(
-    `INSERT INTO payments (participant_id, amount, date, month, year, type, method, notes)
-     VALUES ($1, $2, $3, $4, $5, 'subscription', 'cash', $6)
-     RETURNING id`,
-    [participantId, amount, paymentDate, month, year, notes]
-  );
-
-  await pool.query("UPDATE participants SET payment_status = 'paid' WHERE id = $1", [participantId]);
-
-  const message = `Оплата готівкою на тренуванні зарахована: ${formatAmount(amount)} грн.`;
-  await pool.query(
-    `INSERT INTO notifications (participant_id, type, message, reference_type, reference_id)
-     VALUES ($1, 'payment', $2, 'cash_payment', $3)`,
-    [participantId, message, String(payment.rows[0].id)]
-  );
-
-  const adminText = [
-    '<b>Оплата готівкою зарахована</b>',
-    `<b>Учасник:</b> ${htmlEscape(participant.name)}`,
-    `<b>Сума:</b> ${htmlEscape(formatAmount(amount))} грн`,
-    `<b>Період:</b> ${String(month).padStart(2, '0')}.${year}`,
-    '<b>Джерело:</b> Telegram-бот батьків'
-  ].join('\n');
-  await sendPaymentAdminTelegram(adminText).catch((error) => {
-    console.warn('Cash payment Telegram admin notification failed:', error);
-  });
-
-  return {
-    success: true,
-    alreadyPaid: false,
-    participantName: participant.name,
-    amount,
-    month,
-    year
-  };
+  return claim;
 }
 
 function homeworkStatusLabel(status: unknown) {
@@ -1768,19 +1698,19 @@ async function handleTelegramCallback(chatId: string, data: string, callbackQuer
   if (data.startsWith('p:cash:')) {
     const participantId = data.split(':')[2];
     const result = await recordTelegramCashPayment(chatId, participantId);
-    if (!result.success) {
+    if (!('participantName' in result)) {
       await answerParentTelegramCallback(callbackQueryId, 'Не вдалося зарахувати оплату');
       await sendParentTelegram(chatId, 'Не вдалося зарахувати оплату. Перевірте, чи Telegram підключений саме до цього кабінету.');
       return;
     }
 
     const amountText = `${formatAmount(Number(result.amount || 0))} грн`;
-    await answerParentTelegramCallback(callbackQueryId, result.alreadyPaid ? 'Вже було оплачено' : 'Оплату зараховано');
+    await answerParentTelegramCallback(callbackQueryId, result.alreadyPaid ? 'Вже було оплачено' : 'Передали тренеру');
     await sendParentTelegram(
       chatId,
       result.alreadyPaid
         ? `Оплата за цей місяць для ${htmlEscape(result.participantName)} вже була зарахована.`
-        : `Готово. Оплату готівкою для ${htmlEscape(result.participantName)} зараховано: ${htmlEscape(amountText)}.`
+        : `Передали тренеру: ${htmlEscape(result.participantName)}, ${htmlEscape(amountText)} готівкою. Коли він підтвердить, прийде повідомлення.`
     );
     await sendTelegramPayments(chatId);
     return;
@@ -1945,8 +1875,6 @@ async function handleTelegramWebhookStatus(req: any, res: any) {
   });
 }
 
-let discountColumnReady = false;
-
 /**
  * Ціна місяця для залогіненого батька: базова ціна мінус знижка (УБД або 2+ дітей у родині, не складаються).
  * Родину визначають за спільним «телефоном акаунта» або логіном серед активних дітей. Для гостя знижки немає.
@@ -1956,34 +1884,15 @@ async function getParentPricing(req: any, baseUah: number) {
   const payload = getBearerPayload(req);
   if (!pool || payload?.role !== 'parent') return none;
   try {
-    if (!discountColumnReady) {
-      await pool.query('ALTER TABLE participants ADD COLUMN IF NOT EXISTS discount_ubd BOOLEAN DEFAULT FALSE');
-      discountColumnReady = true;
-    }
-    const percent = parseDiscountPercent(await getSettingsValue(['parent_discount_percent']));
-    const result = await pool.query(
-      `SELECT me.discount_ubd,
-              (SELECT COUNT(*)::int FROM participants p
-                WHERE (p.status IS NULL OR p.status = 'active')
-                  AND COALESCE(p.member_type, 'child') = 'child'
-                  AND (
-                    (regexp_replace(COALESCE(me.parent_phone, ''), '[^0-9]', '', 'g') <> ''
-                       AND regexp_replace(COALESCE(p.parent_phone, ''), '[^0-9]', '', 'g') = regexp_replace(COALESCE(me.parent_phone, ''), '[^0-9]', '', 'g'))
-                    OR (TRIM(COALESCE(me.parent_login, '')) <> ''
-                       AND LOWER(TRIM(COALESCE(p.parent_login, ''))) = LOWER(TRIM(me.parent_login)))
-                  )) AS siblings
-       FROM participants me WHERE me.id = $1`,
-      [Number(payload.sub)]
-    );
-    const row = result.rows[0];
-    if (!row) return none;
-    const discount = parentDiscount({ ubd: Boolean(row.discount_ubd), siblings: Number(row.siblings || 0), percent });
+    const due = await getMonthlyDue(pool, Number(payload.sub));
     return {
-      monthlyBaseUah: baseUah,
-      monthlyPriceUah: discountedMonthly(baseUah, discount.percent),
-      discountPercent: discount.percent,
-      discountReason: discount.reason,
-      discountLabel: discount.reason ? DISCOUNT_REASON_LABELS[discount.reason] : null,
+      monthlyBaseUah: due.baseUah,
+      monthlyPriceUah: due.dueUah,
+      monthlyFullUah: due.priceUah,
+      creditUah: due.creditUah,
+      discountPercent: due.discountPercent,
+      discountReason: due.discountReason,
+      discountLabel: due.discountLabel,
     };
   } catch (error) {
     console.warn('Parent pricing lookup failed', error);
