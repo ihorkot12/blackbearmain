@@ -204,7 +204,7 @@
     const coaches = Array.isArray(state.data?.coaches) ? state.data.coaches : [];
     const title = role === 'coach' ? 'Telegram тренера' : 'Telegram тренерів';
     const copy = role === 'coach'
-      ? 'Підключіть Telegram один раз, після цього бот відкриватиме потрібні розділи порталу для швидкої роботи на тренуванні.'
+      ? 'Підключіть один раз, і сповіщення клубу приходитимуть вам у Telegram.'
       : 'Тут можна підключити тренерів до Telegram без ручного введення Telegram ID. Посилання прив’язує тренера до порталу автоматично.';
 
     panel.id = PANEL_ID;
@@ -217,8 +217,6 @@
         </div>
         <div class="bb-admin-coach-telegram-actions">
           <button class="bb-admin-coach-telegram-button" type="button" data-bb-refresh-telegram>Оновити</button>
-          <a class="bb-admin-coach-telegram-link" href="${escapeHtml(portalUrl('today'))}">Сьогодні</a>
-          <a class="bb-admin-coach-telegram-link" href="${escapeHtml(portalUrl('attendance', 'mark_attendance'))}">Журнал</a>
         </div>
       </div>
       ${state.data?.needsCoachLink
@@ -226,11 +224,6 @@
         : coaches.length
           ? `<div class="bb-admin-coach-telegram-grid">${coaches.map(rowHtml).join('')}</div>`
           : '<div class="bb-admin-coach-telegram-note">Тренерів ще не знайдено або немає доступу до картки тренера.</div>'}
-      <div class="bb-admin-coach-telegram-links">
-        <a class="bb-admin-coach-telegram-link" href="${escapeHtml(portalUrl('crm', 'add_payment'))}">Оплати</a>
-        <a class="bb-admin-coach-telegram-link" href="${escapeHtml(portalUrl('dashboard'))}">Дні народження</a>
-        <a class="bb-admin-coach-telegram-link" href="${escapeHtml(portalUrl('participants', 'add'))}">Додати учасника</a>
-      </div>
     `;
 
     panel.addEventListener('click', async (event) => {
@@ -289,6 +282,9 @@
 
     const mount = findMount();
     if (!mount) return;
+    // Блок потрібен, тільки поки є що підключати: далі він лише відсуває робочі екрани вниз.
+    const list = Array.isArray(state.data?.coaches) ? state.data.coaches : [];
+    if (!state.data?.needsCoachLink && !list.some((coach) => !coach.connected)) return;
     if (document.getElementById(PANEL_ID)) return;
 
     mount.insertBefore(buildPanel(), mount.firstChild);
