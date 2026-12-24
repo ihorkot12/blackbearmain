@@ -2,13 +2,13 @@ import re,subprocess,os,shutil
 G=os.path.dirname(os.path.abspath(__file__));S=os.path.join(G,'..','..','public','kuma');os.makedirs(S,exist_ok=True)
 s=open(G+'/index.html').read()
 i=s.index('<script type="module">');j=s.index('</script>',i);js=s[i+len('<script type="module">'):j].strip()
-js=js.replace("try{T=await import('https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js')}catch(e)","try{T=await import('/kuma/three.min.js')}catch(e)").replace("tex('patch.png')","tex('/kuma/patch.png')").replace("tex('kanji.png')","tex('/kuma/kanji.png')").replace("KAN='kanji.png'","KAN='/kuma/kanji.png'").replace('`img/c','`/kuma/img/c').replace('`img/p','`/kuma/img/p')
+js=js.replace("try{T=await import('https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js')}catch(e)","try{T=await import('/kuma/three.min.js')}catch(e)").replace("tex('patch.png')","tex('/kuma/patch.png')").replace("tex('kanji.png')","tex('/kuma/kanji.png')").replace("KAN='kanji.png'","KAN='/kuma/kanji.png'").replace('`img/','`/kuma/img/')
 js='/* Кіокушин з Кумою: анімована енциклопедія. Дані поясів: масив B, техніки: X, пози: S і A, словник: D. */\n'+js
 used=sorted(set(re.findall(r'\bT\.([A-Z]\w+)',js)))
 open(G+'/t/v.js','w').write('export {'+','.join(used)+"} from 'three';")
 subprocess.check_call(['npx','--yes','esbuild','v.js','--bundle','--minify','--format=esm','--legal-comments=inline','--outfile='+S+'/three.min.js'],cwd=G+'/t')
 open(S+'/app.js','w').write(js+'\n')
-for f in('patch.png','kanji.png','dela-cyrillic.woff2','dela-latin.woff2','dela-japanese.woff2','kj.woff2','poses.webp'):shutil.copy(G+'/'+f,S)
+for f in('patch.png','kanji.png','oswald-cyr.woff2','oswald-lat.woff2','inter-cyr.woff2','inter-lat.woff2','kj.woff2','poses.webp'):shutil.copy(G+'/'+f,S)
 shutil.copytree(G+'/img',S+'/img',dirs_exist_ok=True)
 T='Карате для дітей: енциклопедія з Кумою, Київ | BBD';T='Енциклопедія карате для дітей, Київ | Black Bear Dojo'
 D='Анімована енциклопедія кіокушинкай: Кума показує стійки, удари, правила куміте, нормативи на пояси. Клуб карате у Києві: Шулявка, Сирець.'
@@ -16,33 +16,35 @@ U='https://shin-karate.kyiv.ua/encyclopedia/kuma'
 head=f'''<title>{T}</title>
 <meta name="description" content="{D}">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#1a1e46">
+<meta name="theme-color" content="#050505">
 <link rel="canonical" href="{U}">
 <link rel="icon" href="/favicon.ico" sizes="48x48"><link rel="icon" type="image/svg+xml" href="/favicon.svg">
 <meta property="og:type" content="website"><meta property="og:locale" content="uk_UA"><meta property="og:site_name" content="Black Bear Dojo">
 <meta property="og:url" content="{U}"><meta property="og:title" content="Кіокушин з Кумою"><meta property="og:description" content="{D}">
 <meta property="og:image" content="https://shin-karate.kyiv.ua/og/kuma.jpg"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">
 <meta name="twitter:card" content="summary_large_image">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="preload" href="/kuma/dela-cyrillic.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/kuma/inter-cyr.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/kuma/oswald-cyr.woff2" as="font" type="font/woff2" crossorigin>
 '''
-a=s.index('<title>');b=s.index('<link href="https://fonts.googleapis.com')
+a=s.index('<title>');b=s.index('<style>',a)
 kyiv='''
 <style>
-.kyiv{scroll-margin-top:70px;background:#fff;padding-block:clamp(30px,5vw,68px);display:grid;gap:26px}
-.ages{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,250px),1fr));gap:18px 14px}
-.ages svg{width:96px;height:50px;margin-bottom:4px}.ages a{display:grid;gap:8px;align-content:start;text-decoration:none;font-weight:400;line-height:1.4;padding:20px 18px 22px}.ages h3{font-size:22px}
-.halls{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:26px 40px}.halls div{border-top:1px solid var(--edge);padding-top:18px;display:grid;gap:8px;justify-items:start;align-content:start}.halls h3{font-size:28px}.halls .btn{display:inline-flex;align-items:center;text-decoration:none;font-size:18px;margin-top:4px}
-.kyiv dl{display:grid;gap:14px 40px;margin:0;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr))}.kyiv dt{font-weight:700;font-size:18px}.kyiv dd{margin:0}
-.foot{background:var(--ink);color:#fff;padding-block:20px;display:flex;flex-wrap:wrap;gap:4px 28px}.foot a{color:inherit;display:inline-flex;align-items:center;min-height:46px}
+.kyiv{scroll-margin-top:76px;border-top:1px solid var(--line);padding-block:clamp(48px,7vw,104px);display:grid;gap:clamp(40px,5vw,72px)}.kyiv .lead{color:var(--dim)}
+.ages{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));border-top:1px solid var(--line)}
+.ages a{display:grid;gap:10px;align-content:start;color:inherit;text-decoration:none;padding:26px 24px 30px;border-left:1px solid var(--line);position:relative;font-size:15px;line-height:1.55}.ages a:first-child{padding-left:0;border:0}.ages span{color:var(--dim)}.ages svg{width:60px;height:32px;margin-bottom:8px}.ages h3{font-size:23px;transition:color .18s}.ages a::before{content:"";position:absolute;left:0;right:0;top:-1px;height:3px;background:var(--red);transform:scaleX(0);transform-origin:left;transition:transform .4s var(--e)}.ages a:hover::before{transform:none}
+.halls{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}.halls div{background:#111;border:1px solid var(--line);border-radius:var(--r);padding:clamp(22px,3vw,40px);display:grid;gap:8px;justify-items:start;align-content:start}.halls h3{font-size:clamp(26px,2.6vw,36px)}.halls p{color:var(--dim)}.halls .btn{display:inline-flex;align-items:center;text-decoration:none;font-size:17px;margin-top:18px;min-height:52px;padding-inline:24px}
+.kyiv dl{display:grid;gap:0 44px;margin:0;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr))}.kyiv dl div{border-top:1px solid var(--line);padding:16px 0 20px}.kyiv dt{font-weight:600;font-size:17px}.kyiv dd{margin:4px 0 0;color:var(--dim)}
+.foot{border-top:1px solid var(--line);color:var(--dim);padding-block:22px;display:flex;flex-wrap:wrap;gap:4px 32px;font-size:15px}.foot a{color:inherit;text-decoration:none;display:inline-flex;align-items:center;min-height:46px}.foot a:hover{color:#fff}
+@media(max-width:900px){.ages{grid-template-columns:1fr 1fr}.ages a:nth-child(odd){padding-left:0;border-left:0}.ages a:nth-child(n+3){border-top:1px solid var(--line)}}
+@media(max-width:560px){.ages{grid-template-columns:1fr}.ages a,.ages a:first-child{padding:20px 0;border:0;border-top:1px solid var(--line);grid-template-columns:60px 1fr;gap:4px 18px}.ages a:first-child{border-top:0}.ages svg{grid-row:1/3;margin-top:4px}.halls{grid-template-columns:1fr}}
 </style>
 <section class="band kyiv" id="kyiv"><div><h2>Карате в Києві на правому березі</h2>
 <p class="lead" style="margin-top:10px">Усе, що показує Кума, вчимо в залі. Перше дитяче тренування безкоштовне.</p></div>
 <div class="ages">
-<a class="btn" href="/kids-4-7"><svg viewBox="0 0 88 46" aria-hidden="true"><path d="M40 16 26 41l11 4 11-22zM48 16l14 25-11 4-11-22z" fill="#ff8a1f" stroke="#141a3566" stroke-width="1.2" stroke-linejoin="round"/><rect x="1" y="7" width="86" height="13" rx="2.500" fill="#ff8a1f"/><path d="M2 10.300h84M2 13.500h84M2 16.700h84" stroke="#141a35" stroke-width=".8" opacity=".35"/><rect x="34" y="3" width="20" height="20" rx="5.500" fill="#ff8a1f" stroke="#141a3566" stroke-width="1.2"/></svg><h3>Карате для дітей 4–7 років</h3><span>Ігрові тренування: рівновага, увага, перші стійки й удари.</span></a>
-<a class="btn" href="/juniors-7-12"><svg viewBox="0 0 88 46" aria-hidden="true"><path d="M40 16 26 41l11 4 11-22zM48 16l14 25-11 4-11-22z" fill="#2f74e6" stroke="#141a3566" stroke-width="1.2" stroke-linejoin="round"/><rect x="1" y="7" width="86" height="13" rx="2.500" fill="#2f74e6"/><path d="M2 10.300h84M2 13.500h84M2 16.700h84" stroke="#141a35" stroke-width=".8" opacity=".35"/><rect x="34" y="3" width="20" height="20" rx="5.500" fill="#2f74e6" stroke="#141a3566" stroke-width="1.2"/></svg><h3>Карате для дітей 7–12 років</h3><span>Техніка, ката, робота в парах і підготовка до пояса.</span></a>
-<a class="btn" href="/teens-12-plus"><svg viewBox="0 0 88 46" aria-hidden="true"><path d="M40 16 26 41l11 4 11-22zM48 16l14 25-11 4-11-22z" fill="#1f9a4b" stroke="#141a3566" stroke-width="1.2" stroke-linejoin="round"/><rect x="1" y="7" width="86" height="13" rx="2.500" fill="#1f9a4b"/><path d="M2 10.300h84M2 13.500h84M2 16.700h84" stroke="#141a35" stroke-width=".8" opacity=".35"/><rect x="34" y="3" width="20" height="20" rx="5.500" fill="#1f9a4b" stroke="#141a3566" stroke-width="1.2"/></svg><h3>Карате для підлітків 12+</h3><span>Атестації, спаринги, змагання для тих, хто готовий.</span></a>
-<a class="btn" href="/personal-training"><svg viewBox="0 0 88 46" aria-hidden="true"><path d="M40 16 26 41l11 4 11-22zM48 16l14 25-11 4-11-22z" fill="#20242f" stroke="#141a3566" stroke-width="1.2" stroke-linejoin="round"/><rect x="1" y="7" width="86" height="13" rx="2.500" fill="#20242f"/><path d="M2 10.300h84M2 13.500h84M2 16.700h84" stroke="#141a35" stroke-width=".8" opacity=".35"/><rect x="34" y="3" width="20" height="20" rx="5.500" fill="#20242f" stroke="#141a3566" stroke-width="1.2"/></svg><h3>Карате для дорослих</h3><span>Починаємо з нуля, також є персональні тренування.</span></a>
+<a href="/kids-4-7"><svg viewBox="0 0 88 46" aria-hidden="true"><path d="M41 17 25.500 40.500l8.500 4.500L46 20zM47 17l15.500 23.500-8.500 4.500L42 20z" fill="#ff8a1f"/><path d="M40.500 21 29 42M47.500 21 59 42" stroke="#8a4205" stroke-width=".7" opacity=".7"/><path d="M.500 9.500C18 12.500 70 12.500 87.500 9.500v9C70 21.500 18 21.500.500 18.500z" fill="#ff8a1f"/><path d="M.500 12.500c17.500 3 69.500 3 87 0M.500 15.500c17.500 3 69.500 3 87 0" fill="none" stroke="#8a4205" stroke-width=".7" opacity=".6"/><path d="M37 9.500l13.500-2.500 2.500 13-13.500 3z" fill="#ff8a1f" stroke="#8a4205" stroke-width=".8" stroke-linejoin="round"/></svg><h3>Карате для дітей 4–7 років</h3><span>Ігрові тренування: рівновага, увага, перші стійки й удари.</span></a>
+<a href="/juniors-7-12"><svg viewBox="0 0 88 46" aria-hidden="true"><path d="M41 17 25.500 40.500l8.500 4.500L46 20zM47 17l15.500 23.500-8.500 4.500L42 20z" fill="#2f74e6"/><path d="M40.500 21 29 42M47.500 21 59 42" stroke="#12356f" stroke-width=".7" opacity=".7"/><path d="M.500 9.500C18 12.500 70 12.500 87.500 9.500v9C70 21.500 18 21.500.500 18.500z" fill="#2f74e6"/><path d="M.500 12.500c17.500 3 69.500 3 87 0M.500 15.500c17.500 3 69.500 3 87 0" fill="none" stroke="#12356f" stroke-width=".7" opacity=".6"/><path d="M37 9.500l13.500-2.500 2.500 13-13.500 3z" fill="#2f74e6" stroke="#12356f" stroke-width=".8" stroke-linejoin="round"/></svg><h3>Карате для дітей 7–12 років</h3><span>Техніка, ката, робота в парах і підготовка до пояса.</span></a>
+<a href="/teens-12-plus"><svg viewBox="0 0 88 46" aria-hidden="true"><path d="M41 17 25.500 40.500l8.500 4.500L46 20zM47 17l15.500 23.500-8.500 4.500L42 20z" fill="#1f9a4b"/><path d="M40.500 21 29 42M47.500 21 59 42" stroke="#0b4a22" stroke-width=".7" opacity=".7"/><path d="M.500 9.500C18 12.500 70 12.500 87.500 9.500v9C70 21.500 18 21.500.500 18.500z" fill="#1f9a4b"/><path d="M.500 12.500c17.500 3 69.500 3 87 0M.500 15.500c17.500 3 69.500 3 87 0" fill="none" stroke="#0b4a22" stroke-width=".7" opacity=".6"/><path d="M37 9.500l13.500-2.500 2.500 13-13.500 3z" fill="#1f9a4b" stroke="#0b4a22" stroke-width=".8" stroke-linejoin="round"/></svg><h3>Карате для підлітків 12+</h3><span>Атестації, спаринги, змагання для тих, хто готовий.</span></a>
+<a href="/personal-training"><svg viewBox="0 0 88 46" aria-hidden="true"><path d="M41 17 25.500 40.500l8.500 4.500L46 20zM47 17l15.500 23.500-8.500 4.500L42 20z" fill="#2b2b2b"/><path d="M40.500 21 29 42M47.500 21 59 42" stroke="#8a8a8a" stroke-width=".7" opacity=".7"/><path d="M.500 9.500C18 12.500 70 12.500 87.500 9.500v9C70 21.500 18 21.500.500 18.500z" fill="#2b2b2b"/><path d="M.500 12.500c17.500 3 69.500 3 87 0M.500 15.500c17.500 3 69.500 3 87 0" fill="none" stroke="#8a8a8a" stroke-width=".7" opacity=".6"/><path d="M37 9.500l13.500-2.500 2.500 13-13.500 3z" fill="#2b2b2b" stroke="#8a8a8a" stroke-width=".8" stroke-linejoin="round"/></svg><h3>Карате для дорослих</h3><span>Починаємо з нуля, також є персональні тренування.</span></a>
 </div>
 <div class="halls"><div><h3>Зал на Шулявці</h3><p>Вул. Сімʼї Бродських, 31/33, метро «Шулявська».</p><a class="btn dark" href="tel:+380954756500">Подзвонити 095 475 65 00</a></div>
 <div><h3>Зал на Сирці й Відрадному</h3><p>Вул. Віктора Некрасова, 1-3.</p><a class="btn dark" href="tel:+380955680604">Подзвонити 095 568 06 04</a></div></div>
@@ -55,6 +57,6 @@ kyiv='''
 <script>window.va=window.va||function(){(window.vaq=window.vaq||[]).push(arguments)}</script><script defer src="/_vercel/insights/script.js"></script>
 '''.replace('@U@',U)
 h=s[:a]+head+s[b:i]+kyiv+'<script type="module" src="/kuma/app.js"></script>'+s[j+9:]
-h=h.replace('src="patch.png"','src="/kuma/patch.png"').replace('url(dela-','url(/kuma/dela-').replace('url(kj.','url(/kuma/kj.').replace('url(poses','url(/kuma/poses')
+h=h.replace('src="patch.png"','src="/kuma/patch.png"').replace('url(oswald-','url(/kuma/oswald-').replace('url(inter-','url(/kuma/inter-').replace('url(kj.','url(/kuma/kj.').replace('url(poses','url(/kuma/poses').replace('src="img/','src="/kuma/img/')
 open(S+'/index.html','w').write(h)
 print(len(T),len(D),{f:os.path.getsize(S+'/'+f) for f in os.listdir(S)})

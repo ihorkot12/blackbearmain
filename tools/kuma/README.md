@@ -7,4 +7,4 @@
 3. `python3 fonts.py` після зміни текстів, `python3 build_site.py` збирає сторінку.
 4. `cd t && python3 site.py check.py` проганяє всі кнопки, `python3 site.py pre.py` вписує текст у HTML для Google і малює картинку для посилань.
 
-Шрифти Dela Gothic One, Noto Sans JP і Rubik: ліцензія SIL OFL 1.1.
+Шрифти Oswald, Inter і Noto Sans JP: ліцензія SIL OFL 1.1.
