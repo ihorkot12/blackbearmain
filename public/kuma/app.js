@@ -426,4 +426,4 @@ const none=el_('p',{hidden:true},'Такого слова тут немає. С�
 function dict(){const q=norm($('q').value.trim());$('dc').replaceChildren(...[...Object.keys(D),'Усі'].map(g=>btn(g,()=>{dg=g;$('q').value='';dict()},{press:!q&&g===dg})));let n=0;for(const w of W_)n+=!(w.e.hidden=q?!norm(w.n+' '+w.m).includes(q):dg!=='Усі'&&w.g!==dg);none.hidden=n>0}
 $('q').oninput=dict;dict();chs(0);
 window.claude?.hot?.snapshot?.(()=>({bi,mode:mode==='demo'?'tech':mode,cur}));const go=d=>{if(d?.cur&&Xi[d.cur]){bi=d.bi|0;cur=d.cur}paint();setM('tech');if(d?.bi!=null&&!list().length)setB(d.bi);if(scr()==='kumite')kEnter();if(scr()==='start')sEnter();requestAnimationFrame(frame)};window.claude?.hot?.ready?window.claude.hot.ready(go):go(window.claude?.hot?.data);
-window.__k={turn,play,tick,draw,A,setAz:v=>{az=azT=v},show,setM,setB};
+window.__k={cam,turn,play,tick,draw,A,setAz:v=>{az=azT=v},show,setM,setB};
