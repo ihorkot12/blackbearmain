@@ -2,7 +2,7 @@ import re,subprocess,os,shutil
 G=os.path.dirname(os.path.abspath(__file__));S=os.path.join(G,'..','..','public','kuma');os.makedirs(S,exist_ok=True)
 s=open(G+'/index.html').read()
 i=s.index('<script type="module">');j=s.index('</script>',i);js=s[i+len('<script type="module">'):j].strip()
-js=js.replace("try{T=await import('https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js')}catch(e)","try{T=await import('/kuma/three.min.js')}catch(e)").replace("tex('patch.png')","tex('/kuma/patch.png')").replace("tex('kanji.png')","tex('/kuma/kanji.png')").replace('`img/c','`/kuma/img/c').replace('`img/p','`/kuma/img/p')
+js=js.replace("try{T=await import('https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js')}catch(e)","try{T=await import('/kuma/three.min.js')}catch(e)").replace("tex('patch.png')","tex('/kuma/patch.png')").replace("tex('kanji.png')","tex('/kuma/kanji.png')").replace("KAN='kanji.png'","KAN='/kuma/kanji.png'").replace('`img/c','`/kuma/img/c').replace('`img/p','`/kuma/img/p')
 js='/* Кіокушин з Кумою: анімована енциклопедія. Дані поясів: масив B, техніки: X, пози: S і A, словник: D. */\n'+js
 used=sorted(set(re.findall(r'\bT\.([A-Z]\w+)',js)))
 open(G+'/t/v.js','w').write('export {'+','.join(used)+"} from 'three';")
