@@ -2,13 +2,14 @@ import re,subprocess,os,shutil
 G=os.path.dirname(os.path.abspath(__file__));S=os.path.join(G,'..','..','public','kuma');os.makedirs(S,exist_ok=True)
 s=open(G+'/index.html').read()
 i=s.index('<script type="module">');j=s.index('</script>',i);js=s[i+len('<script type="module">'):j].strip()
-js=js.replace("try{T=await import('https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js')}catch(e)","try{T=await import('/kuma/three.min.js')}catch(e)").replace("tex('patch.png')","tex('/kuma/patch.png')").replace("tex('kanji.png')","tex('/kuma/kanji.png')")
+js=js.replace("try{T=await import('https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js')}catch(e)","try{T=await import('/kuma/three.min.js')}catch(e)").replace("tex('patch.png')","tex('/kuma/patch.png')").replace("tex('kanji.png')","tex('/kuma/kanji.png')").replace('`img/c','`/kuma/img/c').replace('`img/p','`/kuma/img/p')
 js='/* Кіокушин з Кумою: анімована енциклопедія. Дані поясів: масив B, техніки: X, пози: S і A, словник: D. */\n'+js
 used=sorted(set(re.findall(r'\bT\.([A-Z]\w+)',js)))
 open(G+'/t/v.js','w').write('export {'+','.join(used)+"} from 'three';")
 subprocess.check_call(['npx','--yes','esbuild','v.js','--bundle','--minify','--format=esm','--legal-comments=inline','--outfile='+S+'/three.min.js'],cwd=G+'/t')
 open(S+'/app.js','w').write(js+'\n')
-for f in('patch.png','kanji.png','dela-cyrillic.woff2','dela-latin.woff2','dela-japanese.woff2','kj.woff2'):shutil.copy(G+'/'+f,S)
+for f in('patch.png','kanji.png','dela-cyrillic.woff2','dela-latin.woff2','dela-japanese.woff2','kj.woff2','poses.webp'):shutil.copy(G+'/'+f,S)
+shutil.copytree(G+'/img',S+'/img',dirs_exist_ok=True)
 T='Карате для дітей: енциклопедія з Кумою, Київ | BBD';T='Енциклопедія карате для дітей, Київ | Black Bear Dojo'
 D='Анімована енциклопедія кіокушинкай: Кума показує стійки, удари, правила куміте, нормативи на пояси. Клуб карате у Києві: Шулявка, Сирець.'
 U='https://shin-karate.kyiv.ua/encyclopedia/kuma'
@@ -54,6 +55,6 @@ kyiv='''
 <script>window.va=window.va||function(){(window.vaq=window.vaq||[]).push(arguments)}</script><script defer src="/_vercel/insights/script.js"></script>
 '''.replace('@U@',U)
 h=s[:a]+head+s[b:i]+kyiv+'<script type="module" src="/kuma/app.js"></script>'+s[j+9:]
-h=h.replace('src="patch.png"','src="/kuma/patch.png"').replace('url(dela-','url(/kuma/dela-').replace('url(kj.','url(/kuma/kj.')
+h=h.replace('src="patch.png"','src="/kuma/patch.png"').replace('url(dela-','url(/kuma/dela-').replace('url(kj.','url(/kuma/kj.').replace('url(poses','url(/kuma/poses')
 open(S+'/index.html','w').write(h)
 print(len(T),len(D),{f:os.path.getsize(S+'/'+f) for f in os.listdir(S)})
