@@ -116,6 +116,10 @@
       "destination": "/shin-gi.html"
     },
     {
+      "source": "/encyclopedia/kuma",
+      "destination": "/kuma/index.html"
+    },
+    {
       "source": "/api/(.*)",
       "destination": "/api/index.ts"
     },

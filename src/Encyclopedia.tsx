@@ -97,6 +97,19 @@ const Encyclopedia = () => {
             </motion.p>
           </div>
 
+          {/* Анімована дитяча версія: статична сторінка public/kuma, тому звичайне посилання, не <Link> */}
+          <a
+            href="/encyclopedia/kuma"
+            className="mx-auto mb-12 flex max-w-3xl items-center gap-5 rounded-3xl bg-[#ff8a1f] p-5 text-left text-[#17130f] transition-transform hover:scale-[1.01] md:p-6"
+          >
+            <img src="/kuma/patch.png" alt="" width={72} height={72} className="h-[72px] w-[72px] shrink-0" />
+            <span className="flex-1">
+              <span className="block text-xl font-black md:text-2xl">Кіокушин з Кумою</span>
+              <span className="block text-base font-medium">Гра для дітей: ведмедик показує стійки, удари й блоки, а потім приймає іспит.</span>
+            </span>
+            <ChevronRight size={28} className="shrink-0" />
+          </a>
+
           {/* Tabs Navigation */}
           <div className="flex flex-wrap justify-center gap-2 mb-12">
             {tabs.map((tab) => (
