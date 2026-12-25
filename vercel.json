@@ -40,6 +40,14 @@
   ],
   "rewrites": [
     {
+      "source": "/kuma/v/w.mp3",
+      "destination": "https://d2ol7oe51mr4n9.cloudfront.net/user_3B5UQxAIqnp0Ut3NgRDID8NnNc6/02c18a33-51f3-44ee-917a-0c5840e5e18b.mp3"
+    },
+    {
+      "source": "/kuma/v/f.mp3",
+      "destination": "https://d2ol7oe51mr4n9.cloudfront.net/user_3B5UQxAIqnp0Ut3NgRDID8NnNc6/c694e26c-4be2-45c4-8592-c093905c677e.mp3"
+    },
+    {
       "source": "/api/parent/telegram-link",
       "destination": "/api/mono-parent-status.ts?mode=telegram-link"
     },
