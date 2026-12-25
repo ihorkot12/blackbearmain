@@ -3,6 +3,8 @@ G=os.path.dirname(os.path.abspath(__file__));S=os.path.join(G,'..','..','public'
 s=open(G+'/index.html').read()
 i=s.index('<script type="module">');j=s.index('</script>',i);js=s[i+len('<script type="module">'):j].strip()
 js=js.replace("try{T=await import('https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js')}catch(e)","try{T=await import('/kuma/three.min.js')}catch(e)").replace('`v/','`/kuma/v/').replace("tex('patch.png')","tex('/kuma/patch.png')").replace("tex('kanji.png')","tex('/kuma/kanji.png')").replace("KAN='kanji.png'","KAN='/kuma/kanji.png'").replace('`img/','`/kuma/img/').replace('url(img/l-','url(/kuma/img/l-').replace("'img/room","'/kuma/img/room")
+js=js.replace("'img/","'/kuma/img/").replace("im('patch.png')","im('/kuma/patch.png')")
+assert not re.search(r"['\"`(](img/|v/|patch\.png|kanji\.png)",js),'відносний шлях'
 js='/* Кіокушин з Кумою: анімована енциклопедія. Дані поясів: масив B, техніки: X, пози: S і A, словник: D. */\n'+js
 used=sorted(set(re.findall(r'\bT\.([A-Z]\w+)',js)))
 open(G+'/t/v.js','w').write('export {'+','.join(used)+"} from 'three';")
