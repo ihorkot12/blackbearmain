@@ -120,6 +120,22 @@
       "destination": "/kuma/index.html"
     },
     {
+      "source": "/encyclopedia/terminy",
+      "destination": "/kuma/s/terminy.html"
+    },
+    {
+      "source": "/encyclopedia/poiasy",
+      "destination": "/kuma/s/poiasy.html"
+    },
+    {
+      "source": "/encyclopedia/tekhnika",
+      "destination": "/kuma/s/tekhnika.html"
+    },
+    {
+      "source": "/encyclopedia/pravyla-kumite",
+      "destination": "/kuma/s/pravyla-kumite.html"
+    },
+    {
       "source": "/api/(.*)",
       "destination": "/api/index.ts"
     },

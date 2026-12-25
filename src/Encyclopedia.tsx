@@ -100,16 +100,27 @@ const Encyclopedia = () => {
           {/* Анімована дитяча версія: статична сторінка public/kuma, тому звичайне посилання, не <Link> */}
           <a
             href="/encyclopedia/kuma"
-            className="mx-auto mb-12 flex max-w-3xl items-center gap-5 rounded-3xl bg-[#ff8a1f] p-5 text-left text-[#17130f] transition-transform hover:scale-[1.01] md:p-6"
+            className="mx-auto mb-4 flex max-w-3xl items-center gap-5 border-l-4 border-[#e10109] bg-[#050505] p-5 text-left text-white transition-colors hover:bg-[#161616] md:p-6"
           >
             <img src="/kuma/patch.png" alt="" width={72} height={72} className="h-[72px] w-[72px] shrink-0" />
             <span className="flex-1">
               <span className="block text-xl font-black md:text-2xl">Кіокушин з Кумою</span>
-              <span className="block text-base font-medium">Гра для дітей: ведмедик показує стійки, удари й блоки, а потім приймає іспит.</span>
+              <span className="block text-base font-medium text-white/75">Гра для дітей: ведмедик показує стійки, удари й блоки, а потім приймає іспит.</span>
             </span>
             <ChevronRight size={28} className="shrink-0" />
           </a>
-
+          <nav aria-label="Довідники" className="mx-auto mb-12 flex max-w-3xl flex-wrap justify-center gap-x-6 text-base font-semibold">
+            {[
+              ['terminy', 'Терміни карате'],
+              ['poiasy', 'Пояси за порядком'],
+              ['tekhnika', 'Удари, блоки, стійки'],
+              ['pravyla-kumite', 'Правила куміте'],
+            ].map(([slug, label]) => (
+              <a key={slug} href={`/encyclopedia/${slug}`} className="flex min-h-11 items-center underline underline-offset-4 hover:text-[#e10109]">
+                {label}
+              </a>
+            ))}
+          </nav>
           {/* Tabs Navigation */}
           <div className="flex flex-wrap justify-center gap-2 mb-12">
             {tabs.map((tab) => (
