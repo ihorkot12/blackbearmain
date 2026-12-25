@@ -124,7 +124,7 @@ export const MAIN_FAQ: { q: string; a: string }[] = [
   },
   {
     q: 'Хто тренує дітей і який у вас досвід?',
-    a: 'Тренування проводять Ігор Котляревський та Олег Крамаренко.\n\nІгор Котляревський — 3 дан кіокушинкай, майстер спорту України, призер чемпіонату Європи, абсолютний чемпіон України, з досвідом понад 5 років у спорті та підготовці спортсменів.\n\nОлег Крамаренко — тренер клубу, який працює з дитячими та підлітковими групами, готує спортсменів до змагань і забезпечує системну підготовку відповідно до стандартів кіокушинкай.\n\nУ клубі підготовлені чемпіони та призери України й Європи. Методика поєднує класичну школу кіокушинкай та сучасну фізичну підготовку, з акцентом на дисципліну, техніку та поступовий розвиток спортсмена.'
+    a: 'Тренування проводять Ігор Котляревський, Олег Крамаренко та Єва Бреславець.\n\nІгор Котляревський — 3 дан кіокушинкай, майстер спорту України, призер чемпіонату Європи, абсолютний чемпіон України, з досвідом понад 5 років у спорті та підготовці спортсменів.\n\nОлег Крамаренко — тренер клубу, який працює з дитячими та підлітковими групами, готує спортсменів до змагань і забезпечує системну підготовку відповідно до стандартів кіокушинкай.\n\nУ клубі підготовлені чемпіони та призери України й Європи. Методика поєднує класичну школу кіокушинкай та сучасну фізичну підготовку, з акцентом на дисципліну, техніку та поступовий розвиток спортсмена.\n\nЄва Бреславець — 1 дан, призерка чемпіонату Європи 2026, чотириразова чемпіонка України. Веде заняття в British International School Ukraine на Липках.'
   },
   {
     q: 'Скільки коштує навчання і що входить у абонемент?',
@@ -132,7 +132,7 @@ export const MAIN_FAQ: { q: string; a: string }[] = [
   }
 ];
 
-const DEFAULT_COACHES = [
+const DEFAULT_COACHES: any[] = [
   {
     id: 1,
     name: 'Ігор Котляревський',
@@ -148,8 +148,26 @@ const DEFAULT_COACHES = [
     bio: 'Кожне тренування — це перемога над собою. Ми вчимо дітей не здаватися перед труднощами.',
     photo: '',
     achievements: ['10 років тренерської практики', 'Підготовка до змагань', 'Всеукраїнський та міжнародний рівень']
+  },
+  {
+    id: 'yeva-breslavets',
+    name: 'Єва Бреславець',
+    role: 'Тренерка',
+    bio: 'Веде заняття у британській школі англійською мовою. Сама виступає на міжнародних турнірах: у грудні 2026 року взяла бронзу на кубку клубів у Вільнюсі.',
+    photo: '/main/coach-yeva-breslavets.webp',
+    achievements: ['1 дан кіокушинкай', 'Призерка чемпіонату Європи 2026', 'Чемпіонка України 2021, 2023, 2024, 2025', '3 місце, IPPON CUP 2026, Вільнюс'],
+    place: 'Липки, вул. Драгомирова, 1',
+    placeName: 'British International School Ukraine',
+    // bio — опис від клубу, а не пряма мова, тому без іконки цитати
+    bioIsQuote: false
   }
 ];
+
+const COACH_KEYS = [/Котляревськ/i, /Крамаренк/i, /Бреславец/i];
+const defaultCoachFor = (name: string) => {
+  const key = COACH_KEYS.find(k => k.test(name));
+  return key ? DEFAULT_COACHES.find(x => key.test(x.name)) : undefined;
+};
 
 const DEFAULT_LOCATIONS = [
   { id: 1, name: 'Шулявка', address: "вул. Сім'ї Бродських, 31/33\nКиїв, 03057 (м. Шулявська)" },
@@ -296,15 +314,21 @@ export const MainLanding = ({ initialContent }: { initialContent: any }) => {
 
   // Картка тренера з бази доповнюється дефолтами (фото/факти/цитата), якщо поле порожнє
   const allCoaches = React.useMemo(() => {
-    const base = coaches.length ? coaches : DEFAULT_COACHES;
+    // Єви ще немає в базі: доки її не додадуть в адмінці, картка береться з дефолтів
+    const base = coaches.length
+      ? [...coaches, ...DEFAULT_COACHES.filter(x => /Бреславец/i.test(x.name) && !coaches.some((c: any) => /Бреславец/i.test(c?.name || '')))]
+      : DEFAULT_COACHES;
     return base.map((c: any) => {
-      const d = DEFAULT_COACHES.find(x => /Котляревськ/i.test(c?.name || '') === /Котляревськ/i.test(x.name) && /Крамаренк/i.test(c?.name || '') === /Крамаренк/i.test(x.name));
+      const d = defaultCoachFor(c?.name || '');
       const facts = parseAchievements(c?.achievements);
       return {
         ...c,
         role: c?.role || d?.role || '',
         bio: c?.bio || d?.bio || '',
         photo: c?.photo || d?.photo || '',
+        place: c?.place || d?.place || '',
+        placeName: c?.placeName || d?.placeName || '',
+        bioIsQuote: d?.bioIsQuote !== false,
         achievements: facts.length ? facts : d?.achievements || []
       };
     });
@@ -864,7 +888,7 @@ export const MainLanding = ({ initialContent }: { initialContent: any }) => {
                 )}
               </SectionHeading>
 
-              <div className="mx-auto grid max-w-5xl gap-6 md:grid-cols-2">
+              <div className={`mx-auto grid gap-6 md:grid-cols-2 ${allCoaches.length > 2 ? 'max-w-6xl lg:grid-cols-3' : 'max-w-5xl'}`}>
                 {allCoaches.map((c: any, i: number) => {
                   const photo = typeof c.photo === 'string' && c.photo && !failedPhotos[c.name] ? resizedImage(c.photo.split('?')[0], 800) : null;
                   const facts = parseAchievements(c.achievements);
@@ -899,10 +923,25 @@ export const MainLanding = ({ initialContent }: { initialContent: any }) => {
                               </li>
                             ))}
                           </ul>
+                          {c.place && (
+                            <p className="mb-6 flex items-start gap-3 text-[15px] font-medium text-zinc-300">
+                              <MapPin size={16} className="mt-0.5 shrink-0 text-red-600" aria-hidden />
+                              <span>
+                                {c.place}
+                                {c.placeName && <span className="block text-sm text-zinc-500">{c.placeName}</span>}
+                              </span>
+                            </p>
+                          )}
                           {c.bio && (
                             <figure className={`mt-auto rounded-2xl border ${HAIRLINE} bg-black/40 p-5`}>
-                              <Quote size={18} className="mb-2 text-red-600" aria-hidden />
-                              <blockquote className="text-sm italic leading-relaxed text-zinc-300">{c.bio}</blockquote>
+                              {c.bioIsQuote ? (
+                                <>
+                                  <Quote size={18} className="mb-2 text-red-600" aria-hidden />
+                                  <blockquote className="text-sm italic leading-relaxed text-zinc-300">{c.bio}</blockquote>
+                                </>
+                              ) : (
+                                <p className="text-sm leading-relaxed text-zinc-300">{c.bio}</p>
+                              )}
                             </figure>
                           )}
                         </div>
