@@ -62,6 +62,8 @@ export const Navbar = () => {
     { name: 'Розклад', href: '#schedule' },
     { name: 'Контакти', href: '#contact' },
   ];
+  // Гра з Кумою: статична сторінка public/kuma, тому звичайне посилання, не <Link>
+  const gameHref = '/encyclopedia/kuma#gra';
 
   const handleAnchorClick = (e: React.MouseEvent<HTMLAnchorElement>, href: string) => {
     if (isMainPage && href.startsWith('#')) {
@@ -168,6 +170,12 @@ export const Navbar = () => {
                 </Link>
               );
             })}
+            <a href={gameHref} className="relative flex items-center gap-2 text-[11px] font-bold uppercase tracking-[0.15em] text-white transition-colors duration-300 hover:text-red-500">
+              <span aria-hidden="true" className="flex h-5 w-5 items-center justify-center rounded-full bg-red-600">
+                <span className="ml-[2px] border-y-[4px] border-l-[6px] border-y-transparent border-l-white" />
+              </span>
+              Гра
+            </a>
             <a
               href="/shin-gi"
               className="group relative flex shrink-0 items-center gap-2 whitespace-nowrap rounded-full border border-[#C9A227]/60 px-4 py-2 text-[11px] font-black uppercase tracking-[0.15em] text-[#C9A227] transition-colors duration-300 hover:bg-[#C9A227] hover:text-black"
@@ -281,6 +289,12 @@ export const Navbar = () => {
                   );
                 })}
                 
+                <a
+                  href={gameHref}
+                  className="px-4 py-5 bg-red-600 rounded-2xl text-2xl font-black text-white uppercase tracking-tight active:bg-red-700 transition-colors"
+                >
+                  Гра з Кумою
+                </a>
                 <a
                   href="/shin-gi"
                   className="px-4 py-5 rounded-2xl border border-[#C9A227]/60 bg-[#C9A227]/10 text-xl font-black text-[#C9A227] uppercase tracking-tight flex items-center gap-4 active:bg-[#C9A227] active:text-black transition-colors"

@@ -1143,6 +1143,29 @@ export const MainLanding = ({ initialContent }: { initialContent: any }) => {
       <section id="manual" className="bg-zinc-950 pb-20 md:pb-28">
         <div className={CONTAINER}>
           <Reveal>
+            <a
+              href="/encyclopedia/kuma#gra"
+              className={`${CARD} group mx-auto mb-6 grid max-w-3xl overflow-hidden sm:grid-cols-2`}
+            >
+              <img
+                src="/kuma/img/g-run.webp"
+                alt="Гра «Шлях Куми»: ведмедик Кума на скейті тікає від вовка"
+                width={1200}
+                height={600}
+                loading="lazy"
+                className="h-full min-h-[190px] w-full object-cover"
+              />
+              <span className="flex flex-col items-start justify-center gap-3 p-7">
+                <span className={`${H3} block`}>Гра «Шлях Куми»</span>
+                <span className={`${BODY} block text-sm`}>Біжи, стрибай і бий босів разом із Кумою. Команди карате звучать японською. Безкоштовно, у браузері.</span>
+                <span className="inline-flex h-12 items-center gap-2 rounded-2xl bg-red-600 px-6 text-[12px] font-black uppercase tracking-[0.12em] text-white transition-colors group-hover:bg-red-700">
+                  Грати
+                  <ChevronRight size={16} />
+                </span>
+              </span>
+            </a>
+          </Reveal>
+          <Reveal>
             <div className={`${CARD} mx-auto flex max-w-3xl flex-col items-start gap-6 p-7 sm:flex-row sm:items-center md:p-8`}>
               <span className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl border border-red-600/20 bg-red-600/10 text-red-500">
                 <BookOpen size={26} />
