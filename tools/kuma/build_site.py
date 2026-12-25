@@ -2,14 +2,14 @@ import re,subprocess,os,shutil
 G=os.path.dirname(os.path.abspath(__file__));S=os.path.join(G,'..','..','public','kuma');os.makedirs(S,exist_ok=True)
 s=open(G+'/index.html').read()
 i=s.index('<script type="module">');j=s.index('</script>',i);js=s[i+len('<script type="module">'):j].strip()
-js=js.replace("try{T=await import('https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js')}catch(e)","try{T=await import('/kuma/three.min.js')}catch(e)").replace("tex('patch.png')","tex('/kuma/patch.png')").replace("tex('kanji.png')","tex('/kuma/kanji.png')").replace("KAN='kanji.png'","KAN='/kuma/kanji.png'").replace('`img/','`/kuma/img/')
+js=js.replace("try{T=await import('https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js')}catch(e)","try{T=await import('/kuma/three.min.js')}catch(e)").replace("tex('patch.png')","tex('/kuma/patch.png')").replace("tex('kanji.png')","tex('/kuma/kanji.png')").replace("KAN='kanji.png'","KAN='/kuma/kanji.png'").replace('`img/','`/kuma/img/').replace("'img/room","'/kuma/img/room")
 js='/* Кіокушин з Кумою: анімована енциклопедія. Дані поясів: масив B, техніки: X, пози: S і A, словник: D. */\n'+js
 used=sorted(set(re.findall(r'\bT\.([A-Z]\w+)',js)))
 open(G+'/t/v.js','w').write('export {'+','.join(used)+"} from 'three';")
 subprocess.check_call(['npx','--yes','esbuild','v.js','--bundle','--minify','--format=esm','--legal-comments=inline','--outfile='+S+'/three.min.js'],cwd=G+'/t')
 open(S+'/app.js','w').write(js+'\n')
 for f in('patch.png','kanji.png','oswald-cyr.woff2','oswald-lat.woff2','inter-cyr.woff2','inter-lat.woff2','kj.woff2','poses.webp'):shutil.copy(G+'/'+f,S)
-shutil.copytree(G+'/img',S+'/img',dirs_exist_ok=True)
+shutil.rmtree(S+'/img',ignore_errors=True);shutil.copytree(G+'/img',S+'/img',dirs_exist_ok=True)
 T='Карате для дітей: енциклопедія з Кумою, Київ | BBD';T='Енциклопедія карате для дітей, Київ | Black Bear Dojo'
 D='Анімована енциклопедія кіокушинкай: Кума показує стійки, удари, правила куміте, нормативи на пояси. Клуб карате у Києві: Шулявка, Сирець.'
 U='https://shin-karate.kyiv.ua/encyclopedia/kuma'
@@ -29,7 +29,7 @@ head=f'''<title>{T}</title>
 a=s.index('<title>');b=s.index('<style>',a)
 kyiv='''
 <style>
-.kyiv{scroll-margin-top:76px;border-top:1px solid var(--line);padding-block:clamp(48px,7vw,104px);display:grid;gap:clamp(40px,5vw,72px)}.kyiv .lead{color:var(--dim)}
+.kyiv{scroll-margin-top:84px;border-top:1px solid var(--line);padding-block:clamp(48px,7vw,104px);display:grid;gap:clamp(40px,5vw,72px)}.kyiv .lead{color:var(--dim)}
 .ages{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));border-top:1px solid var(--line)}
 .ages a{display:grid;gap:10px;align-content:start;color:inherit;text-decoration:none;padding:26px 24px 30px;border-left:1px solid var(--line);position:relative;font-size:15px;line-height:1.55}.ages a:first-child{padding-left:0;border:0}.ages span{color:var(--dim)}.ages svg{width:60px;height:32px;margin-bottom:8px}.ages h3{font-size:23px;transition:color .18s}.ages a::before{content:"";position:absolute;left:0;right:0;top:-1px;height:3px;background:var(--red);transform:scaleX(0);transform-origin:left;transition:transform .4s var(--e)}.ages a:hover::before{transform:none}
 .halls{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}.halls div{background:#111;border:1px solid var(--line);border-radius:var(--r);padding:clamp(22px,3vw,40px);display:grid;gap:8px;justify-items:start;align-content:start}.halls h3{font-size:clamp(26px,2.6vw,36px)}.halls p{color:var(--dim)}.halls .btn{display:inline-flex;align-items:center;text-decoration:none;font-size:17px;margin-top:18px;min-height:52px;padding-inline:24px}
@@ -57,6 +57,6 @@ kyiv='''
 <script>window.va=window.va||function(){(window.vaq=window.vaq||[]).push(arguments)}</script><script defer src="/_vercel/insights/script.js"></script>
 '''.replace('@U@',U)
 h=s[:a]+head+s[b:i]+kyiv+'<script type="module" src="/kuma/app.js"></script>'+s[j+9:]
-h=h.replace('src="patch.png"','src="/kuma/patch.png"').replace('url(oswald-','url(/kuma/oswald-').replace('url(inter-','url(/kuma/inter-').replace('url(kj.','url(/kuma/kj.').replace('url(poses','url(/kuma/poses').replace('src="img/','src="/kuma/img/')
+h=h.replace('src="patch.png"','src="/kuma/patch.png"').replace('url(oswald-','url(/kuma/oswald-').replace('url(inter-','url(/kuma/inter-').replace('url(kj.','url(/kuma/kj.').replace('url(poses','url(/kuma/poses').replace('url(img/','url(/kuma/img/').replace('src="img/','src="/kuma/img/')
 open(S+'/index.html','w').write(h)
 print(len(T),len(D),{f:os.path.getsize(S+'/'+f) for f in os.listdir(S)})
