@@ -215,7 +215,20 @@ async function initDb() {
   let client;
   try {
     client = await connectDbWithRetry();
-    await client.query(`
+    const db = client;
+    // Зміни таблиць беруть повне блокування і на кожному старті заважали живим запитам (deadlock).
+    // Тому кожен крок виконується один раз: змінився текст кроку — виконається знову.
+    const known = (await db.query("SELECT to_regclass('schema_steps') IS NOT NULL AS ok")).rows[0].ok;
+    if (!known) await db.query('CREATE TABLE IF NOT EXISTS schema_steps (hash TEXT PRIMARY KEY, applied_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP)');
+    const applied = new Set((await db.query('SELECT hash FROM schema_steps')).rows.map((row: any) => row.hash));
+    const schemaStep = async (sql: string) => {
+      const hash = crypto.createHash('sha256').update(sql).digest('hex');
+      if (applied.has(hash)) return;
+      await db.query(sql);
+      await db.query('INSERT INTO schema_steps (hash) VALUES ($1) ON CONFLICT DO NOTHING', [hash]);
+    };
+
+    await schemaStep(`
       CREATE TABLE IF NOT EXISTS admin_users (
         id SERIAL PRIMARY KEY,
         login TEXT UNIQUE NOT NULL,
@@ -293,7 +306,7 @@ async function initDb() {
 
     // Ensure parent_login is not unique to allow multiple children per parent
     try {
-      await client.query("ALTER TABLE participants DROP CONSTRAINT IF EXISTS participants_parent_login_key");
+      await schemaStep("ALTER TABLE participants DROP CONSTRAINT IF EXISTS participants_parent_login_key");
       // Keep parent_login untouched: admins/coaches can use custom logins, not only phones.
 
       // Ensure parent_login is set for all participants who have a phone
@@ -306,7 +319,7 @@ async function initDb() {
       console.log("Note: Could not update participants table constraints or data.", e);
     }
 
-    await client.query(`
+    await schemaStep(`
       CREATE TABLE IF NOT EXISTS participants (
         id SERIAL PRIMARY KEY,
         name TEXT NOT NULL,
@@ -1313,11 +1326,6 @@ async function startServer() {
         diary_prompt: String(item?.diary_prompt || '').trim()
       }))
       .filter((item: any) => item.name && item.target);
-  };
-
-  const ensureNotificationReferenceColumns = async (db: any) => {
-    await db.query("ALTER TABLE notifications ADD COLUMN IF NOT EXISTS reference_type TEXT");
-    await db.query("ALTER TABLE notifications ADD COLUMN IF NOT EXISTS reference_id TEXT");
   };
 
   async function getParentTelegramNotificationRecipients(participantId: number, legacyChatId?: string | null) {
@@ -6861,7 +6869,6 @@ ${isHashed ? '\n<i>Примітка: Ваш пароль зашифровано.
     const client = await pool.connect();
     try {
       await client.query('BEGIN');
-      await ensureNotificationReferenceColumns(client);
 
       const participantIds = new Set<number>();
       const parsedGroupId = (group_id === null || group_id === undefined || group_id === '') ? NaN : Number(group_id);
@@ -7041,7 +7048,6 @@ ${isHashed ? '\n<i>Примітка: Ваш пароль зашифровано.
     const client = await pool.connect();
     try {
       await client.query('BEGIN');
-      await ensureNotificationReferenceColumns(client);
 
       const currentRes = await client.query(`
         SELECT hap.*, ha.title, ha.difficulty, p.name as participant_name, g.coach_id,
@@ -8215,7 +8221,6 @@ ${isHashed ? '\n<i>Примітка: Ваш пароль зашифровано.
     if (!participantId) return res.status(401).json({ error: "Not logged in as parent" });
 
     try {
-      await ensureNotificationReferenceColumns(pool);
       const result = await pool.query(
         "SELECT * FROM notifications WHERE participant_id = $1 ORDER BY created_at DESC LIMIT 20",
         [participantId]
