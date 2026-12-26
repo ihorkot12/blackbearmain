@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { CheckCircle2, Clock } from 'lucide-react';
 import { toast } from 'sonner';
 import { grossUp } from '../../api/_shared/card-fee';
+import { isNative, openPayment } from '../native/bridge';
 
 const headers = () => ({ 'Content-Type': 'application/json', Authorization: `Bearer ${localStorage.getItem('parent_token') || ''}` });
 const uah = (v: any) => `${Number(v).toLocaleString('uk-UA')} грн`;
@@ -41,10 +42,10 @@ export const PayMonth = ({ months, frozen, onChanged }: { months: PayableMonth[]
     if (!(base >= 1 && base <= 100000)) { toast.error('Вкажіть суму від 1 до 100 000 грн'); return; }
     setBusy('card');
     try {
-      const res = await fetch('/api/parent/payments/monobank-invoice', { method: 'POST', headers: headers(), body: JSON.stringify({ amount: Math.round(base), month: current.key }) });
+      const res = await fetch('/api/parent/payments/monobank-invoice', { method: 'POST', headers: headers(), body: JSON.stringify({ amount: Math.round(base), month: current.key, app: isNative() }) });
       const out = await res.json().catch(() => ({}));
       if (!res.ok || !out.pageUrl) throw new Error(out.error || 'Не вдалося створити рахунок. Спробуйте ще раз');
-      window.location.assign(out.pageUrl);
+      await openPayment(out.pageUrl, () => { setBusy(''); onChanged(); });
     } catch (e: any) { toast.error(e.message); setBusy(''); }
   };
   const payCash = async () => {

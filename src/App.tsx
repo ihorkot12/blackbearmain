@@ -28,6 +28,8 @@ const ShopPage = lazy(() => import('./shop/ShopPage'));
 const ShopOrderPage = lazy(() => import('./shop/ShopPage').then((m) => ({ default: m.ShopOrderPage })));
 
 import { MainLanding } from './MainLanding';
+import { isNative } from './native/bridge';
+import { AppLock } from './native/AppLock';
 
 
 declare global {
@@ -157,7 +159,9 @@ export default function App() {
   return (
     <>
       <ScrollToTop />
-      <PixelManager content={content} />
+      {/* у додатку реклами й стеження немає: так заявлено в App Store і Google Play */}
+      {!isNative() && <PixelManager content={content} />}
+      {isNative() && <AppLock />}
       <Suspense fallback={<div className="min-h-screen bg-black flex items-center justify-center"><div className="w-8 h-8 border-4 border-red-600 border-t-transparent rounded-full animate-spin"></div></div>}>
         <Routes>
           <Route path="/" element={<MainLanding initialContent={content} />} />

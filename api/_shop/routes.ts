@@ -4,7 +4,7 @@
 import crypto from 'crypto';
 import fetch from 'node-fetch';
 import rateLimit from 'express-rate-limit';
-import { grossUp, parseFeePercent } from '../_shared/card-fee.js';
+import { grossUp, parseFeePercent, payReturnUrl } from '../_shared/card-fee.js';
 import { sendPushToRole } from '../_shared/web-push.js';
 
 type Deps = {
@@ -298,7 +298,7 @@ export function registerShopRoutes({ app, pool, requireAuth, requireAdmin, sendT
         amount: quote.total_uah * 100,
         ccy: 980,
         merchantPaymInfo: { reference, destination: purpose, comment: purpose },
-        redirectUrl: `${baseUrl(req)}/shop/order/${encodeURIComponent(reference)}`,
+        redirectUrl: payReturnUrl(baseUrl(req), `/shop/order/${encodeURIComponent(reference)}`, req.body?.app),
         webHookUrl: `${baseUrl(req)}/api/monobank/webhook`,
         validity: 3600,
         paymentType: 'debit',

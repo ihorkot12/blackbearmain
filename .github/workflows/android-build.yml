@@ -12,11 +12,13 @@ on:
     paths:
       - 'android/**'
       - 'capacitor.config.ts'
+      - 'mobile-shell/**'
       - '.github/workflows/android-build.yml'
   pull_request:
     paths:
       - 'android/**'
       - 'capacitor.config.ts'
+      - 'mobile-shell/**'
       - '.github/workflows/android-build.yml'
 
 jobs:
@@ -44,11 +46,6 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
-      - name: Build web
-        run: npm run build
-        env:
-          NODE_ENV: production
-
       - name: Sync Capacitor
         run: npx cap sync android
 
@@ -61,6 +58,37 @@ jobs:
         with:
           name: BlackBearDojo-test-apk
           path: android/app/build/outputs/apk/debug/*.apk
+
+      - name: Open the app in an Android emulator
+        timeout-minutes: 15
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$PATH"
+          IMG="system-images;android-35;google_apis;x86_64"
+          yes | sdkmanager --install "emulator" "$IMG" > /dev/null
+          echo no | avdmanager create avd -n bbd -k "$IMG" -d pixel_7 --force
+          emulator -avd bbd -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim > /dev/null 2>&1 &
+          timeout 300 adb wait-for-device shell 'while [ -z "$(getprop sys.boot_completed)" ]; do sleep 2; done'
+          mkdir -p shots; APP=ua.kyiv.shinkarate.app
+          shot() { adb exec-out screencap -p > "shots/$1.png"; }
+          adb install -r android/app/build/outputs/apk/debug/app-debug.apk
+          adb logcat -c
+          adb shell monkey -p $APP -c android.intent.category.LAUNCHER 1; sleep 25; shot 1-start
+          adb shell am start -a android.intent.action.VIEW -d "blackbeardojo://open?to=%2Fshop"; sleep 12; shot 2-link
+          adb shell input keyevent 4; sleep 4; shot 3-back
+          adb shell pm clear $APP; adb shell cmd connectivity airplane-mode enable; sleep 3
+          adb shell monkey -p $APP -c android.intent.category.LAUNCHER 1; sleep 10; shot 4-offline
+          adb shell pidof $APP
+          adb logcat -d | grep -E "FATAL EXCEPTION|Capacitor.*(Error|error)" | tee shots/log.txt || true
+          ! grep -q "FATAL EXCEPTION" shots/log.txt
+
+      - name: Upload emulator screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-screens
+          path: shots/*
 
       - name: Signed release (Google Play)
         id: release

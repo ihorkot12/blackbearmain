@@ -1,5 +1,6 @@
 import React from 'react';
 import { motion } from 'motion/react';
+import { tap } from '../native/bridge';
 import { LayoutDashboard, Clock, CreditCard, ShoppingBag, Menu } from 'lucide-react';
 
 // Нижня панель кабінету батьків на телефоні: головні розділи одним дотиком, як у звичайному додатку.
@@ -31,7 +32,7 @@ export const ParentTabBar = ({
             <button
               key={item.id}
               id={`parent-tab-${item.id}`}
-              onClick={() => (item.id === 'shop' ? (window.location.href = '/shop') : onSelect(item.id))}
+              onClick={() => { tap(); return (item.id === 'shop' ? (window.location.href = '/shop') : onSelect(item.id)); }}
               aria-current={isActive ? 'page' : undefined}
               className={`relative flex flex-col items-center justify-center gap-1 text-[11px] font-semibold transition-colors duration-150 ${isActive ? 'text-white' : 'text-zinc-500'}`}
             >

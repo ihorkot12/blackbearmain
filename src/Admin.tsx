@@ -2,6 +2,8 @@ import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { homePath, isAppMode } from './lib/appMode';
 import AdminShop from './shop/AdminShop';
 import { PushPrompt } from './components/PushPrompt';
+import { AppSettings } from './native/AppSettings';
+import { leaveAccount } from './native/bridge';
 import { ManagerHome } from './admin/ManagerHome';
 import { Kids } from './admin/Kids';
 import { ManagerClub } from './admin/ManagerClub';
@@ -431,7 +433,8 @@ export const AdminPage = () => {
 
   const navigate = useNavigate();
 
-  const handleLogout = () => {
+  const handleLogout = async () => {
+    await leaveAccount('admin_token');
     clearMarks();
     localStorage.removeItem('admin_token');
     navigate(homePath());
@@ -924,6 +927,7 @@ export const AdminPage = () => {
               {activeTab === 'club' && role === 'manager' && <ManagerClub onOpen={handleQuickAction} />}
               {activeTab === 'kids' && role === 'manager' && <Kids onOpen={handleQuickAction} initialAction={initialAction} onActionComplete={() => setInitialAction(null)} />}
               {activeTab === 'dashboard' && role !== 'manager' && <AdminHome onOpen={handleQuickAction} role={role} owner={isOwner} />}
+              {activeTab === 'dashboard' && <div className="my-8 empty:hidden"><AppSettings tokenKey="admin_token" /></div>}
               {activeTab === 'shingi' && role === 'admin' && <AdminShinGi />}
               {activeTab === 'shop' && role === 'admin' && <AdminShop />}
               {activeTab === 'content' && <ContentEditor initialAction={initialAction} onActionComplete={() => setInitialAction(null)} />}

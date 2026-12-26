@@ -31,6 +31,7 @@ import {
 import shingiHandler from './_shingi/handler.js';
 import { registerShopRoutes } from './_shop/routes.js';
 import { getVapidKeys, savePushSubscription, deletePushSubscription, sendPushToParticipant } from './_shared/web-push.js';
+import { nativeEndpoint, nativePushReady, validNativeToken } from './_shared/native-push.js';
 import { registerParticipantTools } from './_admin/participant-tools.js';
 import { registerPaymentsAndAbsence } from './_club/payments-absence.js';
 import { registerStaffHome } from './_club/staff-home.js';
@@ -4725,20 +4726,13 @@ async function startServer() {
     res.json({ publicKey: keys.publicKey });
   });
 
-  app.post('/api/push/subscribe', requireAuth, async (req, res) => {
-    const user = (req as any).user || {};
-    const sub = req.body?.subscription || {};
-    const endpoint = typeof sub.endpoint === 'string' ? sub.endpoint : '';
-    const p256dh = typeof sub.keys?.p256dh === 'string' ? sub.keys.p256dh : '';
-    const auth = typeof sub.keys?.auth === 'string' ? sub.keys.auth : '';
-    if (!/^https:\/\//.test(endpoint) || endpoint.length > 1000 || !p256dh || !auth) {
-      return res.status(400).json({ error: 'Невірна підписка' });
-    }
+  const saveDevice = async (req: any, res: any, sub: { endpoint: string; p256dh: string; auth: string }) => {
+    const user = req.user || {};
     const isParent = user.role === 'parent';
     try {
       await savePushSubscription(
         pool,
-        { endpoint, p256dh, auth },
+        sub,
         {
           role: isParent ? 'parent' : String(user.role || 'admin'),
           participantId: isParent ? Number(user.id) : null,
@@ -4751,6 +4745,25 @@ async function startServer() {
       console.error('Push subscribe failed:', error);
       res.status(500).json({ error: 'Не вдалося увімкнути сповіщення' });
     }
+  };
+
+  app.post('/api/push/subscribe', requireAuth, async (req, res) => {
+    const sub = req.body?.subscription || {};
+    const endpoint = typeof sub.endpoint === 'string' ? sub.endpoint : '';
+    const p256dh = typeof sub.keys?.p256dh === 'string' ? sub.keys.p256dh : '';
+    const auth = typeof sub.keys?.auth === 'string' ? sub.keys.auth : '';
+    if (!/^https:\/\//.test(endpoint) || endpoint.length > 1000 || !p256dh || !auth) {
+      return res.status(400).json({ error: 'Невірна підписка' });
+    }
+    await saveDevice(req, res, { endpoint, p256dh, auth });
+  });
+
+  // Телефон з додатком: чи працюють сповіщення на цій платформі і реєстрація токена
+  app.get('/api/push/native', (_req, res) => { res.json(nativePushReady()); });
+  app.post('/api/push/native', requireAuth, async (req, res) => {
+    const { platform, token } = req.body || {};
+    if (!validNativeToken(platform, token)) return res.status(400).json({ error: 'Невірний токен пристрою' });
+    await saveDevice(req, res, { endpoint: nativeEndpoint(platform, token), p256dh: '', auth: '' });
   });
 
   app.post('/api/push/unsubscribe', requireAuth, async (req, res) => {

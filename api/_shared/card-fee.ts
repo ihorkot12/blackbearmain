@@ -23,3 +23,7 @@ export function grossUp(baseUah: number, percent: number): Quote {
   const total = Math.ceil(base / (1 - percent / 100) - 1e-9);
   return { base_uah: base, fee_uah: total - base, total_uah: total, percent };
 }
+
+/** Куди monobank повертає після оплати. З додатка — на сторінку з кнопкою, яка відкриває додаток знову. */
+export const payReturnUrl = (base: string, path: string, fromApp: unknown) =>
+  fromApp === true ? `${base}/app-return.html?to=${encodeURIComponent(path)}` : base + path;

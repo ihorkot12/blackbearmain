@@ -5,11 +5,13 @@ import type { CapacitorConfig } from '@capacitor/cli';
 const config: CapacitorConfig = {
   appId: 'ua.kyiv.shinkarate.app',
   appName: 'Black Bear Dojo',
-  webDir: 'dist',
+  // у додатку лежить лише екран «Немає зв'язку», а не копія всього сайту
+  webDir: 'mobile-shell',
   backgroundColor: '#050505',
   server: {
     url: 'https://shin-karate.kyiv.ua/app',
     cleartext: false,
+    errorPath: 'index.html',
     allowNavigation: ['shin-karate.kyiv.ua']
   },
   android: {
@@ -20,6 +22,11 @@ const config: CapacitorConfig = {
     contentInset: 'never',
     // App-Bound Domains: у WKWebView працює service worker, тож без мережі показується офлайн-екран клубу.
     limitsNavigationsToAppBoundDomains: true
+  },
+  plugins: {
+    SystemBars: { insetsHandling: 'css', style: 'DARK' },
+    LocalNotifications: { smallIcon: 'ic_stat_bbd', iconColor: '#C8102E' },
+    PushNotifications: { presentationOptions: ['badge', 'sound', 'alert'] }
   }
 };
 

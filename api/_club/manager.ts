@@ -39,7 +39,7 @@ export const MANAGER_SCHEMA = `
  */
 const ID = '\\d+';
 const MAY: Array<[string, RegExp]> = ([
-  ['GET', '/api/check-auth'], ['POST', '/api/auth/change-password'], ['POST', '/api/push/(subscribe|unsubscribe)'], ['POST', '/api/account/delete-request'], ['POST', '/api/bug-report'],
+  ['GET', '/api/check-auth'], ['POST', '/api/auth/change-password'], ['POST', '/api/push/(subscribe|unsubscribe|native)'], ['POST', '/api/account/delete-request'], ['POST', '/api/bug-report'],
   ['GET|POST|PUT|DELETE', '/api/admin/manager(/.*)?'],
   ['GET', '/api/leads'], ['PUT', `/api/leads/${ID}`], ['GET', `/api/leads/${ID}/log`], ['POST', `/api/leads/${ID}/contact`], ['GET', '/api/admin/crm'], ['POST', '/api/participants'], ['GET', '/api/groups'],
   ['GET', '/api/admin/chats'], ['POST', `/api/admin/chats/${ID}/done`], ['GET', `/api/messages/${ID}`], ['POST', '/api/messages'],

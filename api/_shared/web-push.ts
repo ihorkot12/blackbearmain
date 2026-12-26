@@ -2,6 +2,7 @@
 // якщо сайт додано на екран «Додому». Ключі VAPID беруться з env, а якщо їх немає —
 // генеруються один раз і зберігаються в таблиці settings, тож налаштовувати нічого не треба.
 import webpush from 'web-push';
+import { isNativeEndpoint, sendNative } from './native-push.js';
 
 let vapidReady: Promise<{ publicKey: string; privateKey: string } | null> | null = null;
 let schemaReady: Promise<void> | null = null;
@@ -71,9 +72,26 @@ export function getVapidKeys(pool: any) {
 
 type PushMessage = { title: string; body: string; url?: string; tag?: string };
 
+/** Телефони з додатком і браузери лежать в одній таблиці: перші впізнаємо за адресою apns: або fcm:. */
 async function sendToRows(pool: any, rows: any[], message: PushMessage) {
-  const keys = await getVapidKeys(pool);
-  if (!keys || !rows.length) return { sent: 0, failed: 0 };
+  const phones = rows.filter((r) => isNativeEndpoint(r.endpoint));
+  const [web, app] = await Promise.all([sendToBrowsers(pool, rows.filter((r) => !isNativeEndpoint(r.endpoint)), message), sendToPhones(pool, phones, message)]);
+  return { sent: web.sent + app.sent, failed: web.failed + app.failed };
+}
+
+async function sendToPhones(pool: any, rows: any[], message: PushMessage) {
+  if (!rows.length) return { sent: 0, failed: 0 };
+  const results = await sendNative(rows.map((r) => r.endpoint), { title: message.title.slice(0, 80), body: message.body.slice(0, 240), url: message.url || '/app', tag: message.tag });
+  const ids = (kind: string) => rows.filter((_, i) => results[i] === kind).map((r) => r.id);
+  const [sent, gone] = [ids('sent'), ids('gone')];
+  if (sent.length) await pool.query('UPDATE push_subscriptions SET last_success_at = NOW() WHERE id = ANY($1)', [sent]).catch(() => {});
+  if (gone.length) await pool.query('DELETE FROM push_subscriptions WHERE id = ANY($1)', [gone]).catch(() => {});
+  return { sent: sent.length, failed: rows.length - sent.length };
+}
+
+async function sendToBrowsers(pool: any, rows: any[], message: PushMessage) {
+  const keys = rows.length ? await getVapidKeys(pool) : null;
+  if (!keys) return { sent: 0, failed: 0 };
   webpush.setVapidDetails(SUBJECT, keys.publicKey, keys.privateKey);
   const payload = JSON.stringify({
     title: message.title.slice(0, 80),

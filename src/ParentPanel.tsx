@@ -50,6 +50,8 @@ import { ParentTabBar } from './components/ParentTabBar';
 import { BeltIcon } from './components/BeltIcon';
 import { useTabHistory } from './lib/useTabHistory';
 import { PushPrompt } from './components/PushPrompt';
+import { AppSettings } from './native/AppSettings';
+import { isNative, leaveAccount, planReminders } from './native/bridge';
 
 const clampProgress = (value: unknown) => {
   const numericValue = typeof value === 'number' ? value : Number(value);
@@ -478,6 +480,7 @@ const ParentPanel = () => {
   const cashPending = clubRequests?.cash?.status === 'pending';
 
   const handleLogout = async () => {
+    await leaveAccount('parent_token');
     localStorage.removeItem('parent_token');
     localStorage.removeItem('parent_name');
     await parentFetch('/api/auth/logout', { method: 'POST' });
@@ -619,6 +622,16 @@ const ParentPanel = () => {
     : 'Нормативи, техніка і пояснення для учня та сімʼї';
   const cancelled = clubRequests?.cancelled || [];
   const nextUp = nextTrainingOf(schedule, cancelled, clubRequests?.today);
+  const childId = Number(participant?.id) || 0;
+  const frozen = Boolean(isAttendanceFreezeActive(participant));
+  const childName = String(participant?.name || '').trim() || 'Black Bear Dojo';
+  useEffect(() => {
+    if (!isNative() || !childId || !clubRequests) return;
+    const plan = () => { planReminders({ id: childId, name: childName, frozen }, schedule, cancelled, clubRequests.today).catch(() => {}); };
+    plan();
+    window.addEventListener('bb-reminders', plan);
+    return () => window.removeEventListener('bb-reminders', plan);
+  }, [childId, childName, schedule, clubRequests, frozen]);
   const nextTraining = nextUp?.entry;
   const nextTrainingText = nextUp ? `${trainingDayLabel(nextUp.date, clubRequests?.today).split(',')[0]}, ${nextTraining.start_time}` : 'Розклад ще не призначено';
   // скасоване показуємо, лише якщо воно ближче за тиждень
@@ -1284,6 +1297,8 @@ const ParentPanel = () => {
                   </motion.button>
                 ))}
               </div>
+
+              <AppSettings tokenKey="parent_token" />
 
               <div id="bb-parent-telegram-social-anchor" className="bb-parent-connect-anchor" />
 

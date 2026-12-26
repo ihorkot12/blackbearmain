@@ -3,6 +3,7 @@ import { useNavigate, useParams } from 'react-router-dom';
 import { AnimatePresence, motion } from 'motion/react';
 import { ArrowLeft, Minus, Plus, ShoppingBag, X, CheckCircle2, Clock3, XCircle, Package } from 'lucide-react';
 import { homePath } from '../lib/appMode';
+import { isNative, openPayment } from '../native/bridge';
 import { ShopProduct, ShopOrder, productImageUrl, formatUah, ORDER_STATUS_LABEL } from './shopApi';
 
 const backTarget = () => {
@@ -77,13 +78,13 @@ const ProductSheet = ({ product, onClose }: { product: ShopProduct; onClose: () 
       const res = await fetch('/api/shop/orders', {
         method: 'POST',
         headers,
-        body: JSON.stringify({ productId: product.id, size, qty, name, phone, delivery, npCity, npBranch, comment, website }),
+        body: JSON.stringify({ productId: product.id, size, qty, name, phone, delivery, npCity, npBranch, comment, website, app: isNative() }),
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data.error || 'Не вдалося оформити замовлення');
       if (data.pageUrl) {
-        window.location.href = data.pageUrl;
-        return;
+        await openPayment(data.pageUrl);
+        if (!isNative()) return;
       }
       navigate(`/shop/order/${encodeURIComponent(data.reference)}`);
     } catch (err: any) {

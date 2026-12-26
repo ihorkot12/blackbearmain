@@ -124,15 +124,17 @@ export const trainingDayLabel = (iso: string, today = isoToday()) => {
   return `${FULL_DAYS[parseIso(iso).getDay()]}, ${parseIso(iso).toLocaleDateString('uk-UA', { day: 'numeric', month: 'long' })}`;
 };
 
+/** Перше заняття цього дня; after відсіює ті, що до цієї години вже закінчились. */
+export const trainingAt = (items: any[], date: string, after = '') => [...items]
+  .filter((i) => dayIndex(i.day_of_week) === parseIso(date).getDay() && !(after && endedBy(i, after)))
+  .sort((a, b) => String(a.start_time).padStart(5, '0').localeCompare(String(b.start_time).padStart(5, '0')))[0];
+
 /** Найближче заняття від поточного моменту, яке не скасовано. */
 export const nextTrainingOf = (items: any[], cancelled: Cancelled[], today = isoToday(), now = new Date()) => {
   const off = new Set(cancelled.map((c) => c.date));
   const date = nextTrainingDates(items, today, 12, now).find((d) => !off.has(d));
   if (!date) return null;
-  const time = clock(now);
-  const entry = [...items]
-    .filter((i) => dayIndex(i.day_of_week) === parseIso(date).getDay() && !(date === today && endedBy(i, time)))
-    .sort((a, b) => String(a.start_time).padStart(5, '0').localeCompare(String(b.start_time).padStart(5, '0')))[0];
+  const entry = trainingAt(items, date, date === today ? clock(now) : '');
   return entry ? { date, entry } : null;
 };
 

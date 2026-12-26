@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { BellRing, X } from 'lucide-react';
+import { enablePush, isNative, pushState } from '../native/bridge';
 
 // Картка «Увімкнути сповіщення». Показується, коли пуші можливі, ще не дозволені і картку не закривали.
 // На iPhone пуші працюють лише з іконки на екрані «Додому» (iOS 16.4+), тож у звичайному Safari підказуємо, як її додати.
@@ -23,6 +24,10 @@ export const PushPrompt = ({ tokenKey }: { tokenKey: 'parent_token' | 'admin_tok
       if (localStorage.getItem(DISMISS_KEY) === '1') return;
     } catch {
       /* ignore */
+    }
+    if (isNative()) {
+      pushState().then((s) => { if (s === 'ask') setState('ask'); }).catch(() => {});
+      return;
     }
     if (!('serviceWorker' in navigator) || window.location.protocol !== 'https:') return;
     if (isIos() && !isStandalone()) {
@@ -49,6 +54,12 @@ export const PushPrompt = ({ tokenKey }: { tokenKey: 'parent_token' | 'admin_tok
   const enable = async () => {
     setState('busy');
     try {
+      if (isNative()) {
+        if (!(await enablePush(tokenKey))) return setState('hidden');
+        setState('done');
+        setTimeout(() => setState('hidden'), 2500);
+        return;
+      }
       const permission = await Notification.requestPermission();
       if (permission !== 'granted') return setState('hidden');
       const keyRes = await fetch('/api/push/public-key');

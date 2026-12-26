@@ -2,7 +2,7 @@ import { parentSessionAlive } from './_shared/security.js';
 import crypto from 'crypto';
 import fetch from 'node-fetch';
 import pkg from 'pg';
-import { grossUp, parseFeePercent } from './_shared/card-fee.js';
+import { grossUp, parseFeePercent, payReturnUrl } from './_shared/card-fee.js';
 import { monthLabel, parsePayablePeriod } from './_shared/billing.js';
 
 const { Pool } = pkg;
@@ -262,7 +262,7 @@ export default async function handler(req: any, res: any) {
       comment: purpose,
       ...(email ? { customerEmails: [email] } : {}),
     },
-    redirectUrl: `${baseUrl}/parent?payment=monobank&invoice=${encodeURIComponent(reference)}`,
+    redirectUrl: payReturnUrl(baseUrl, `/parent?payment=monobank&invoice=${encodeURIComponent(reference)}`, body.app),
     webHookUrl: `${baseUrl}/api/monobank/webhook`,
     validity: 3600,
     paymentType,

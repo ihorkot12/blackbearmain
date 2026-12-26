@@ -5,7 +5,7 @@
     <key>CAPACITOR_DEBUG</key>
 	<string>$(CAPACITOR_DEBUG)</string>
 	<key>CFBundleDevelopmentRegion</key>
-	<string>en</string>
+	<string>uk</string>
 	<key>CFBundleDisplayName</key>
         <string>Black Bear Dojo</string>
 	<key>CFBundleExecutable</key>
@@ -22,6 +22,25 @@
 	<string>$(MARKETING_VERSION)</string>
 	<key>CFBundleVersion</key>
 	<string>$(CURRENT_PROJECT_VERSION)</string>
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleURLName</key>
+			<string>ua.kyiv.shinkarate.app</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>blackbeardojo</string>
+			</array>
+		</dict>
+	</array>
+	<key>NSCameraUsageDescription</key>
+	<string>Щоб сфотографувати довідку, документ або фото учня і додати в кабінет.</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>Щоб вибрати фото довідки, документа або учня для кабінету.</string>
+	<key>NSFaceIDUsageDescription</key>
+	<string>Щоб кабінет з даними дитини відкривали лише ви.</string>
+	<key>UIUserInterfaceStyle</key>
+	<string>Dark</string>
 	<key>WKAppBoundDomains</key>
 	<array>
 		<string>shin-karate.kyiv.ua</string>
@@ -36,20 +55,11 @@
 	<string>Main</string>
 	<key>UIRequiredDeviceCapabilities</key>
 	<array>
-		<string>armv7</string>
+		<string>arm64</string>
 	</array>
 	<key>UISupportedInterfaceOrientations</key>
 	<array>
 		<string>UIInterfaceOrientationPortrait</string>
-		<string>UIInterfaceOrientationLandscapeLeft</string>
-		<string>UIInterfaceOrientationLandscapeRight</string>
-	</array>
-	<key>UISupportedInterfaceOrientations~ipad</key>
-	<array>
-		<string>UIInterfaceOrientationPortrait</string>
-		<string>UIInterfaceOrientationPortraitUpsideDown</string>
-		<string>UIInterfaceOrientationLandscapeLeft</string>
-		<string>UIInterfaceOrientationLandscapeRight</string>
 	</array>
 	<key>UIViewControllerBasedStatusBarAppearance</key>
 	<true/>

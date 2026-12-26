@@ -1,5 +1,6 @@
 import React from 'react';
 import { motion } from 'motion/react';
+import { tap } from '../native/bridge';
 import { Camera, UserPlus, Zap, MessageSquare, Users, LayoutDashboard, Menu } from 'lucide-react';
 
 // Нижня панель адмінки на телефоні: тренер у залі робить головне одним дотиком,
@@ -41,7 +42,7 @@ export const AdminTabBar = ({
             <button
               key={item.id}
               id={`admin-tab-${item.id}`}
-              onClick={() => onSelect(item.id)}
+              onClick={() => { tap(); onSelect(item.id); }}
               aria-current={isActive ? 'page' : undefined}
               className={`relative flex flex-col items-center justify-center gap-1 text-[11px] font-semibold transition-colors duration-150 ${isActive ? 'text-white' : 'text-zinc-500'}`}
             >

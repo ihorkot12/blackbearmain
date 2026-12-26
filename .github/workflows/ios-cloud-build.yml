@@ -4,14 +4,10 @@ on:
   push:
     branches: [ "main" ]
     paths:
+      # додаток відкриває живий сайт, тому зміни самого сайту нової збірки не потребують
       - ".github/workflows/ios-cloud-build.yml"
       - "capacitor.config.ts"
-      - "index.html"
-      - "manifest.webmanifest"
-      - "package.json"
-      - "package-lock.json"
-      - "public/**"
-      - "src/**"
+      - "mobile-shell/**"
       - "ios/**"
   workflow_dispatch:
     inputs:
@@ -44,12 +40,6 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
-      - name: Type-check
-        run: npm run lint
-
-      - name: Build web app
-        run: npm run build
-
       - name: Sync Capacitor iOS project
         run: npx cap sync ios
 
@@ -62,8 +52,31 @@ jobs:
             -configuration Release \
             -sdk iphonesimulator \
             -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath "$RUNNER_TEMP/dd" \
             build \
             CODE_SIGNING_ALLOWED=NO
+
+      - name: Open the app in an iPhone simulator
+        if: github.event_name == 'push' || inputs.mode == 'simulator-check'
+        timeout-minutes: 15
+        run: |
+          mkdir -p "$RUNNER_TEMP/shots"
+          DEVICE=$(xcrun simctl list devices available -j | python3 -c "import json,sys; d=[x for r,v in json.load(sys.stdin)['devices'].items() if 'iOS' in r for x in v if 'Pro Max' in x['name']]; print(d[-1]['udid'])")
+          xcrun simctl boot "$DEVICE"; xcrun simctl bootstatus "$DEVICE" -b
+          xcrun simctl status_bar "$DEVICE" override --time 9:41 --batteryState charged --batteryLevel 100 --cellularBars 4 || true
+          xcrun simctl install "$DEVICE" "$RUNNER_TEMP/dd/Build/Products/Release-iphonesimulator/App.app"
+          xcrun simctl launch "$DEVICE" ua.kyiv.shinkarate.app
+          sleep 25; xcrun simctl io "$DEVICE" screenshot "$RUNNER_TEMP/shots/1-start.png"
+          xcrun simctl openurl "$DEVICE" "blackbeardojo://open?to=%2Fshop"
+          sleep 12; xcrun simctl io "$DEVICE" screenshot "$RUNNER_TEMP/shots/2-link.png"
+          xcrun simctl spawn "$DEVICE" launchctl list | grep ua.kyiv.shinkarate.app
+
+      - name: Upload simulator screenshots
+        if: always() && (github.event_name == 'push' || inputs.mode == 'simulator-check')
+        uses: actions/upload-artifact@v4
+        with:
+          name: iphone-screens
+          path: ${{ runner.temp }}/shots/*.png
 
       - name: Check signing inputs
         if: github.event_name == 'workflow_dispatch' && inputs.mode == 'signed-archive'
