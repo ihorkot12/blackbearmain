@@ -11,7 +11,7 @@ open(G+'/t/v.js','w').write('export {'+','.join(used)+"} from 'three';")
 subprocess.check_call(['npx','--yes','esbuild','v.js','--bundle','--minify','--format=esm','--legal-comments=inline','--outfile='+S+'/three.min.js'],cwd=G+'/t')
 open(S+'/app.js','w').write(js+'\n')
 for f in('patch.png','kanji.png','oswald-cyr.woff2','oswald-lat.woff2','inter-cyr.woff2','inter-lat.woff2','kj.woff2','poses.webp'):shutil.copy(G+'/'+f,S)
-shutil.rmtree(S+'/v',ignore_errors=True);os.makedirs(S+'/v');shutil.copy(G+'/g.mp3',S+'/v/g.mp3')
+shutil.rmtree(S+'/v',ignore_errors=True);os.makedirs(S+'/v');[shutil.copy(G+f'/g{i}.mp3',S+'/v') for i in range(3)]
 shutil.rmtree(S+'/img',ignore_errors=True);shutil.copytree(G+'/img',S+'/img',dirs_exist_ok=True)
 T='Енциклопедія карате для дітей: рухи, ката, пояси, Київ'
 D='Кума вчить карате: стійки, удари, понад 170 термінів, пояси, правила куміте, завдання щодня. Клуб кіокушинкай у Києві: Шулявка, Сирець, правий берег.'
