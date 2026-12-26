@@ -1,5 +1,5 @@
 import { EVENT_KINDS, type EventKind } from '../_shared/club-events.js';
-import { kyivToday } from '../_shared/billing.js';
+import { MIN_ILLNESS_DAYS, ensureBillingSchema, getPayableMonths, kyivToday, monthLabel, reviewIllness } from '../_shared/billing.js';
 import { ensureTrainingSchema, isTrainingDay, shiftDate } from '../_shared/trainings.js';
 import { sendPushToTeam } from '../_shared/web-push.js';
 import { cut, isDate, makeRoute, type ClubDeps } from './team.js';
@@ -34,7 +34,7 @@ export const MANAGER_SCHEMA = `
 `;
 
 /**
- * Що дозволено менеджеру. Усе, чого тут немає, для нього закрито: гроші клубу, акаунти, паролі, кошик, налаштування,
+ * Що дозволено менеджеру. Усе, чого тут немає, для нього закрито: кабінет власника, акаунти, паролі, кошик, налаштування,
  * оцінки й пояси, картки здоровʼя. Новий маршрут теж закритий, доки його сюди не додадуть.
  */
 const ID = '\\d+';
@@ -47,6 +47,8 @@ const MAY: Array<[string, RegExp]> = ([
   ['GET', '/api/admin/trainings/cancelled'], ['POST|DELETE', '/api/admin/trainings/cancel'],
   ['GET', '/api/admin/team'], ['POST', '/api/admin/substitutes'], ['DELETE', `/api/admin/substitutes/${ID}`], ['POST', '/api/admin/coach-tasks'], ['POST', `/api/admin/coach-tasks/${ID}/done`], ['DELETE', `/api/admin/coach-tasks/${ID}`],
   ['GET', '/api/admin/lesson-plans'], ['GET', '/api/admin/handbook'],
+  ['GET', '/api/ratings'], ['POST', '/api/attendance'], ['POST', '/api/payments'], ['DELETE', `/api/payments/${ID}`],
+  ['GET', '/api/admin/club-requests'], ['PATCH', `/api/admin/(cash-claims|illness-requests)/${ID}`], ['GET', `/api/admin/illness-requests/${ID}/file`],
   ['GET', '/api/admin/journey'], ['PUT', `/api/admin/journey/${ID}`], ['GET|POST', '/api/admin/roster'], ['DELETE', `/api/admin/roster/${ID}`],
 ] as Array<[string, string]>).map(([m, p]) => [m, new RegExp(`^${p}/?$`)]);
 export const managerMay = (method: string, path: string) => MAY.some(([m, p]) => m.split('|').includes(method.toUpperCase() === 'HEAD' ? 'GET' : method.toUpperCase()) && p.test(path));
@@ -77,7 +79,9 @@ const STEPS: Record<string, Array<[number, string]>> = {
 const mondayOf = (date: string) => shiftDate(date, -((new Date(`${date}T12:00:00Z`).getUTCDay() + 6) % 7));
 const whole = (v: unknown, max: number): number | null | undefined => { if (v === '' || v === null || v === undefined) return null; const n = Number(v); return Number.isInteger(n) && n >= 0 && n <= max ? n : undefined; };
 
-export function registerManager({ app, pool, requireOffice, requireOwner, logAuditAction }: ClubDeps) {
+const LEAVE_REASONS = ['moved', 'money', 'time', 'health', 'lost_interest', 'other_club', 'conflict', 'other'];
+
+export function registerManager({ app, pool, requireOffice, requireOwner, notifyParent, logAuditAction, report }: ClubDeps & { report: (year: number, month: number) => Promise<any> }) {
   const route = makeRoute(pool);
   const me = (req: any) => req.user || {};
   const log = (req: any, text: string, kind: string, id: number | null, details = {}) => logAuditAction(me(req).id || null, me(req).role || 'admin', text, kind, id, details);
@@ -89,6 +93,10 @@ export function registerManager({ app, pool, requireOffice, requireOwner, logAud
     const rows = (await pool.query(
       `SELECT p.id, p.name, COALESCE(EXTRACT(YEAR FROM AGE(p.birthday))::int, p.age) AS age, to_char(p.birthday, 'YYYY-MM-DD') AS birthday, p.belt, p.parent_name, COALESCE(NULLIF(p.parent_phone, ''), p.phone) AS phone,
               p.group_id, g.name AS group_name, c.name AS coach, (COALESCE(p.attendance_frozen, FALSE) AND (p.attendance_frozen_until IS NULL OR p.attendance_frozen_until >= CURRENT_DATE)) AS frozen,
+              to_char(p.attendance_frozen_until, 'YYYY-MM-DD') AS frozen_until, p.attendance_freeze_note AS freeze_note,
+              -- Не ходить: понад два тижні без тренувань, а групу за цей час відмічали.
+              (p.created_at < CURRENT_DATE - 14 AND NOT EXISTS (SELECT 1 FROM attendance a WHERE a.participant_id = p.id AND a.status IN ('present', 'late') AND a.date >= CURRENT_DATE - 13)
+                AND (SELECT COUNT(DISTINCT x.date) FROM attendance x JOIN participants q ON q.id = x.participant_id WHERE q.group_id = p.group_id AND x.date > CURRENT_DATE - 14) >= 2) AS away,
               COALESCE(p.payment_status, 'unpaid') <> 'unpaid' AS paid,
               (SELECT to_char(MAX(a.date), 'YYYY-MM-DD') FROM attendance a WHERE a.participant_id = p.id AND a.status IN ('present', 'late')) AS last_present,
               (SELECT COALESCE(json_agg(x.status ORDER BY x.date DESC), '[]') FROM (SELECT a.status, a.date FROM attendance a WHERE a.participant_id = p.id ORDER BY a.date DESC LIMIT 8) x) AS marks
@@ -109,6 +117,83 @@ export function registerManager({ app, pool, requireOffice, requireOwner, logAud
     });
   };
   app.get('/api/admin/manager/kids', requireOffice, route('manager kids', async (_req, res) => { res.json({ today: kyivToday().date, kids: await kidsOf(null) }); }));
+
+  /** Картка дитини: відмітки, оплати, місяці до оплати. Без паролів і нотаток про здоровʼя. */
+  app.get('/api/admin/manager/kids/:id', requireOffice, route('manager kid', async (req, res) => {
+    const id = Number(req.params.id) || 0;
+    const today = kyivToday().date;
+    const known = (await pool.query('SELECT 1 FROM participants WHERE id = $1', [id])).rows[0];
+    if (!known) return res.status(404).json({ error: 'Учня не знайдено' });
+    await ensureBillingSchema(pool);
+    const [marks, payments, months, carried] = await Promise.all([
+      pool.query(`SELECT to_char(date, 'YYYY-MM-DD') AS date, status FROM attendance WHERE participant_id = $1 AND date > $2::date - 45 ORDER BY date DESC`, [id, today]),
+      pool.query(`SELECT id, amount::float AS amount, to_char(date, 'YYYY-MM-DD') AS date, month, year, COALESCE(type, 'subscription') AS type, method, (method = 'cash' AND created_at > NOW() - INTERVAL '24 hours') AS undo FROM payments WHERE participant_id = $1 ORDER BY date DESC, id DESC LIMIT 6`, [id]),
+      getPayableMonths(pool, id),
+      pool.query(`SELECT amount::float AS amount, apply_month AS month, apply_year AS year FROM illness_requests WHERE participant_id = $1 AND status = 'confirmed' AND apply_year * 12 + apply_month >= $2 ORDER BY apply_year, apply_month`, [id, Number(today.slice(0, 4)) * 12 + Number(today.slice(5, 7))]),
+    ]);
+    res.json({ today, marks: marks.rows, payments: payments.rows, months, carried: carried.rows.map((c: any) => ({ ...c, label: monthLabel(c.month, c.year) })), min_days: MIN_ILLNESS_DAYS });
+  }));
+  /** Заморозка: дитина лишається в групі, але не рахується в боржниках і пропусках. */
+  app.put('/api/admin/manager/kids/:id/freeze', requireOffice, route('manager freeze', async (req, res) => {
+    const id = Number(req.params.id) || 0;
+    const frozen = req.body?.frozen === true;
+    const until = req.body?.until || null;
+    const today = kyivToday().date;
+    if (frozen && until && (!isDate(until) || until < today || until > shiftDate(today, 366))) return res.status(400).json({ error: 'Дата має бути від сьогодні до року вперед' });
+    const r = await pool.query(`UPDATE participants SET attendance_frozen = $2, attendance_frozen_until = $3, attendance_freeze_note = $4 WHERE id = $1 RETURNING name`, [id, frozen, frozen ? until : null, frozen ? cut(req.body?.note, 300) || '' : '']);
+    if (!r.rowCount) return res.status(404).json({ error: 'Учня не знайдено' });
+    log(req, frozen ? `Заморожено: ${r.rows[0].name}${until ? ` до ${until}` : ''}` : `Розморожено: ${r.rows[0].name}`, 'participant', id, { until });
+    res.json({ success: true });
+  }));
+  /** Перенесення за правилом клубу: хвороба понад два тижні — половина абонемента на перший неоплачений місяць. */
+  app.post('/api/admin/manager/kids/:id/carry', requireOffice, route('manager carry', async (req, res) => {
+    const id = Number(req.params.id) || 0;
+    const { date_from: from, date_to: to } = req.body || {};
+    const today = kyivToday().date;
+    if (!isDate(from) || !isDate(to) || to < from || from < shiftDate(today, -180) || to > today) return res.status(400).json({ error: 'Вкажіть, з якого по який день дитина хворіла' });
+    if (Math.round((Date.parse(to) - Date.parse(from)) / 86400000) + 1 < MIN_ILLNESS_DAYS) return res.status(400).json({ error: `Половина абонемента переноситься, якщо хвороба тривала від ${MIN_ILLNESS_DAYS} днів` });
+    await ensureBillingSchema(pool);
+    const person = (await pool.query(
+      `SELECT p.name, p.payment_status, EXISTS (SELECT 1 FROM payments y WHERE y.participant_id = p.id AND COALESCE(y.type, 'subscription') = 'subscription' AND make_date(y.year::int, y.month::int, 1) BETWEEN date_trunc('month', $2::date)::date AND $3::date) AS paid,
+              EXISTS (SELECT 1 FROM illness_requests i WHERE i.participant_id = p.id AND i.status IN ('pending', 'confirmed') AND i.date_from <= $3::date AND i.date_to >= $2::date) AS twice
+         FROM participants p WHERE p.id = $1`, [id, from, to])).rows[0];
+    if (!person) return res.status(404).json({ error: 'Учня не знайдено' });
+    if (person.twice) return res.status(409).json({ error: 'За ці дні перенесення вже є або чекає рішення' });
+    if (!person.paid && !(person.payment_status === 'paid' && to.slice(0, 7) === today.slice(0, 7))) return res.status(409).json({ error: 'За ці місяці оплати немає, переносити нічого' });
+    const made = (await pool.query(`INSERT INTO illness_requests (participant_id, date_from, date_to) VALUES ($1, $2, $3) RETURNING id`, [id, from, to])).rows[0];
+    const r = await reviewIllness(pool, made.id, { status: 'confirmed', userId: Number(me(req).id) || null, coachId: null });
+    if (!r) return res.status(409).json({ error: 'Перенесення вже опрацьовано' });
+    const label = monthLabel(r.month, r.year);
+    notifyParent(id, 'payment', `Через хворобу на ${label} перенесено ${r.amount} грн, сума до оплати вже зменшена.`).catch(() => {});
+    log(req, `Перенесення за хворобу: ${r.amount} ₴`, 'payment', id, { month: r.month, year: r.year, from, to });
+    res.json({ success: true, amount: r.amount, label });
+  }));
+
+  // ---------- Фінанси й рух учнів ----------
+  /** Гроші клубу загалом. Зарплати кожного тренера й порівняння тренерів лишаються у звіті власника. */
+  app.get('/api/admin/manager/club', requireOffice, route('manager club', async (req, res) => {
+    const today = kyivToday();
+    const asked = /^(20\d{2})-(0[1-9]|1[0-2])$/.exec(String(req.query.month || ''));
+    const year = asked ? Number(asked[1]) : today.year;
+    const month = asked ? Number(asked[2]) : today.month;
+    if (year * 12 + month > today.year * 12 + today.month) return res.status(400).json({ error: 'Цей місяць ще не настав' });
+    const r = await report(year, month);
+    const kinds = new Map<string, number>();
+    for (const e of r.stats.expenses) kinds.set(e.kind, (kinds.get(e.kind) || 0) + e.sum);
+    const move = (m: any) => ({ id: m.id, participant_id: m.exists ? m.participant_id : null, name: m.name, date: m.date, group_name: m.group_name, reason: m.reason });
+    res.json({
+      month: r.month, current: r.current, totals: r.totals, months: r.stats.months, since: r.stats.since, income_types: r.stats.income_types,
+      expenses: [...kinds.entries()].map(([kind, sum]) => ({ kind, sum })).sort((a, b) => b.sum - a.sum),
+      joined: r.stats.joined.map(move), left: r.stats.left.map(move),
+      groups: r.groups.map((g: any) => ({ id: g.id, name: g.name, students: g.students, capacity: g.capacity, paid: g.paid, unpaid: g.unpaid, frozen: g.frozen, debt: g.debt, income: g.income, joined: g.joined, left: g.left })),
+    });
+  }));
+  app.put('/api/admin/manager/moves/:id', requireOffice, route('manager leave reason', async (req, res) => {
+    const reason = req.body?.reason || null;
+    if (reason && !LEAVE_REASONS.includes(reason)) return res.status(400).json({ error: 'Невідома причина' });
+    const r = await pool.query(`UPDATE student_moves SET reason = $2 WHERE id = $1 AND kind = 'out'`, [Number(req.params.id) || 0, reason]);
+    res.status(r.rowCount ? 200 : 404).json(r.rowCount ? { success: true } : { error: 'Запис не знайдено' });
+  }));
 
   // ---------- Головна менеджера ----------
   app.get('/api/admin/manager/home', requireOffice, route('manager home', async (req, res) => {
@@ -143,6 +228,7 @@ export function registerManager({ app, pool, requireOffice, requireOwner, logAud
       today, waiting_count: chats.rows[0].n,
       calls: leads.rows.filter(due), trials: leads.rows.filter((l: any) => l.status === 'trial' && l.next_date && l.next_date >= today && l.next_date <= far),
       missed: kids.filter((k: any) => k.missed >= 2 && !k.frozen).sort((a: any, b: any) => b.missed - a.missed).map((k: any) => ({ id: k.id, name: k.name, phone: k.phone, group_name: k.group_name, coach: k.coach, missed: k.missed, last_present: k.last_present })),
+      away: kids.filter((k: any) => k.away && !k.frozen).length,
       unpaid: kids.filter((k: any) => !k.paid && !k.frozen).length, kids: kids.length,
       no_photo: kids.filter((k: any) => !k.photo).length, no_medical: kids.filter((k: any) => !k.medical).length,
       events: events.rows.map((e: any) => ({ ...e, label: EVENT_KINDS[e.kind as EventKind] })), steps: steps.rows, posts: posts.rows, tasks: tasks.rows, birthdays,

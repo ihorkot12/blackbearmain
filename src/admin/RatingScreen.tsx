@@ -19,10 +19,10 @@ export const scoreParts = (r: any): string => [
   r.coach_points ? `від тренера ${signed(r.coach_points)}` : '',
 ].filter(Boolean).join(', ');
 
-export const RatingScreen = () => {
+export const RatingScreen = ({ manager = false }: { manager?: boolean }) => {
   const [period, setPeriod] = useState<Period>('month');
   const [shift, setShift] = useState(0);
-  const [scope, setScope] = useState('mine');
+  const [scope, setScope] = useState(manager ? 'club' : 'mine');
   const [groups, setGroups] = useState<any[]>([]);
   const [data, setData] = useState<any>(null);
   const [state, setState] = useState<'loading' | 'ready' | 'error'>('loading');
@@ -69,7 +69,7 @@ export const RatingScreen = () => {
           <button type="button" aria-label="Наступний період" disabled={shift === 0} onClick={() => setShift((s) => Math.min(0, s + 1))} className="flex h-11 w-11 items-center justify-center rounded-xl text-zinc-300 active:bg-white/10 disabled:opacity-25"><ChevronRight size={20} /></button>
         </div>
         <select value={scope} onChange={(e) => setScope(e.target.value)} aria-label="Чий рейтинг" className="h-13 min-h-12 rounded-2xl border border-white/10 bg-zinc-900 px-4 text-white lg:min-w-56">
-          <option value="mine">Мої групи</option>
+          {!manager && <option value="mine">Мої групи</option>}
           <option value="club">Весь клуб</option>
           {groups.map((g) => <option key={g.id} value={String(g.id)}>{g.name}</option>)}
         </select>

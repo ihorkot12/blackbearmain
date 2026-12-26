@@ -4,6 +4,7 @@ import AdminShop from './shop/AdminShop';
 import { PushPrompt } from './components/PushPrompt';
 import { ManagerHome } from './admin/ManagerHome';
 import { Kids } from './admin/Kids';
+import { ManagerClub } from './admin/ManagerClub';
 import { Smm } from './admin/Smm';
 import { AdminTabBar } from './components/AdminTabBar';
 import { useNavigate, useLocation } from 'react-router-dom';
@@ -342,12 +343,12 @@ export const LoginPage = () => {
 
 const ADMIN_LAUNCH_TABS = new Set([
   'dashboard', 'today', 'attendance', 'parent_messages', 'homework', 'participants', 'groups', 'schedule', 'events', 'registrations', 'rating', 'rank_management',
-  'kids', 'smm', 'team', 'journey', 'join', 'crm', 'report', 'leads', 'shop', 'shingi', 'manual', 'notifications', 'content', 'coaches', 'locations', 'admin_users', 'audit_logs', 'trash', 'settings'
+  'kids', 'smm', 'club', 'team', 'journey', 'join', 'crm', 'report', 'leads', 'shop', 'shingi', 'manual', 'notifications', 'content', 'coaches', 'locations', 'admin_users', 'audit_logs', 'trash', 'settings'
 ]);
 
-const COACH_CLOSED = ['leads', 'registrations', 'content', 'coaches', 'locations', 'settings', 'admin_users', 'notifications', 'audit_logs', 'trash', 'report', 'join', 'smm', 'kids'];
+const COACH_CLOSED = ['leads', 'registrations', 'content', 'coaches', 'locations', 'settings', 'admin_users', 'notifications', 'audit_logs', 'trash', 'report', 'join', 'smm', 'kids', 'club'];
 /** Розділи менеджера. Сервер перевіряє те саме в api/_club/manager.ts. */
-const MANAGER_TABS = ['dashboard', 'leads', 'smm', 'kids', 'events', 'parent_messages', 'team', 'journey', 'join'];
+const MANAGER_TABS = ['dashboard', 'leads', 'smm', 'kids', 'club', 'rating', 'events', 'parent_messages', 'team', 'journey', 'join'];
 
 const getAdminLaunchParams = () => {
   if (typeof window === 'undefined') {
@@ -582,6 +583,7 @@ export const AdminPage = () => {
         { id: 'dashboard', label: 'Головна', icon: LayoutDashboard, roles: ['admin', 'coach', 'manager'] },
         ...(role === 'manager' ? [{ id: 'leads', label: 'Заявки й CRM', icon: UserPlus, roles: ['manager'] }] : []),
         { id: 'smm', label: 'Instagram', icon: Camera, roles: ['admin', 'manager'] },
+        { id: 'club', label: 'Фінанси й рух учнів', icon: BarChart3, roles: ['manager'] },
         { id: 'today', label: 'Сьогодні', icon: Zap, roles: ['admin', 'coach'] },
         { id: 'attendance', label: 'Відмітка', icon: Calendar, roles: ['admin', 'coach'] },
         { id: 'parent_messages', label: 'Чати', icon: MessageSquare, roles: ['admin', 'coach', 'manager'] },
@@ -600,7 +602,7 @@ export const AdminPage = () => {
         { id: 'groups', label: 'Групи', icon: Users, roles: ['admin', 'coach'] },
         { id: 'schedule', label: 'Розклад', icon: Clock, roles: ['admin', 'coach'] },
         { id: 'events', label: role === 'coach' ? 'Події' : 'Події й табори', icon: Star, roles: ['admin', 'coach', 'manager'] },
-        { id: 'rating', label: 'Рейтинг', icon: Trophy, roles: ['admin', 'coach'] },
+        { id: 'rating', label: 'Рейтинг', icon: Trophy, roles: ['admin', 'coach', 'manager'] },
         { id: 'rank_management', label: 'Пояси й досягнення', icon: Award, roles: ['admin', 'coach'] },
         { id: 'manual', label: 'Методичка', icon: Book, roles: ['admin', 'coach'] },
       ]
@@ -919,6 +921,7 @@ export const AdminPage = () => {
               {activeTab === 'dashboard' && <PushPrompt tokenKey="admin_token" />}
               {activeTab === 'dashboard' && role === 'manager' && <ManagerHome onOpen={handleQuickAction} />}
               {activeTab === 'smm' && role !== 'coach' && <Smm />}
+              {activeTab === 'club' && role === 'manager' && <ManagerClub onOpen={handleQuickAction} />}
               {activeTab === 'kids' && role === 'manager' && <Kids onOpen={handleQuickAction} initialAction={initialAction} onActionComplete={() => setInitialAction(null)} />}
               {activeTab === 'dashboard' && role !== 'manager' && <AdminHome onOpen={handleQuickAction} role={role} owner={isOwner} />}
               {activeTab === 'shingi' && role === 'admin' && <AdminShinGi />}
@@ -943,7 +946,7 @@ export const AdminPage = () => {
               {activeTab === 'today' && <TodayTraining onOpen={handleQuickAction} initialAction={initialAction} onActionComplete={() => setInitialAction(null)} />}
               {activeTab === 'attendance' && <AttendanceEditor role={role} coachId={coachId} initialAction={initialAction} onActionComplete={() => setInitialAction(null)} />}
               {activeTab === 'notifications' && <Notifications />}
-              {activeTab === 'rating' && <RatingScreen />}
+              {activeTab === 'rating' && <RatingScreen manager={role === 'manager'} />}
               {activeTab === 'rank_management' && <RankManagement initialAction={initialAction} onActionComplete={() => setInitialAction(null)} />}
               {activeTab === 'homework' && <HomeworkCoachModule role={role} coachId={coachId} />}
               {activeTab === 'manual' && <KarateManual audience={role === 'coach' ? 'coach' : 'admin'} />}

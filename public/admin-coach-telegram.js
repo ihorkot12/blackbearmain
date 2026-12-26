@@ -173,7 +173,7 @@
   async function fetchData(force = false) {
     if (state.loading) return state.data;
     if (!force && state.data && Date.now() - state.loadedAt < 45000) return state.data;
-    if (!authToken()) return null;
+    if (!authToken() || localStorage.getItem('admin_role') === 'manager') return null;
 
     state.loading = true;
     try {

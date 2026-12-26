@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import { CalendarX, ChevronRight, MessageSquare, Phone, Plus } from 'lucide-react';
 import { toast } from 'sonner';
 import { plural } from './RatingScreen';
+import { CoachRequestsPanel } from './CoachRequests';
 import { TrainingCancelled } from './TrainingCancelled';
 import { scheduleMatchesGroup } from './scheduleMatch';
 import { Loading, Sheet, Title, box, dayText, field, label, red, sendAdmin, useAdmin } from './ui';
@@ -69,11 +70,14 @@ export const ManagerHome = ({ onOpen }: { onOpen: Open }) => {
     { n: data.tasks.length, title: 'Мої завдання', text: data.tasks.slice(0, 2).map((t: any) => t.title).join('; '), open: () => onOpen('team', 'tasks') },
     { n: posts.length, title: 'Вийти в Instagram', text: posts.slice(0, 2).map((p: any) => `${p.title}: ${STATE[p.status].toLowerCase()}`).join('; '), open: () => onOpen('smm') },
     { n: late.length, title: 'Підготовка подій', text: late.slice(0, 2).map((s: any) => s.title).join('; '), open: () => onOpen('events', `plan:${late[0].event_id}`) },
+    { n: data.away, title: 'Не ходять понад два тижні', text: 'Подзвонити або заморозити', open: () => onOpen('kids', 'away') },
     { n: data.unpaid, title: 'Не оплатили місяць', text: 'Кому нагадати', open: () => onOpen('kids', 'unpaid') },
   ].filter((w) => w.n > 0);
   return (
     <div className="max-w-5xl space-y-8 pb-10">
       <div className="flex flex-wrap items-end justify-between gap-4"><Title text={dayText(data.today, true)}>Головна</Title><button type="button" onClick={() => setAdding(true)} className={`${red} w-full sm:w-auto`}><Plus size={19} />Нове звернення</button></div>
+
+      <CoachRequestsPanel onChanged={load} />
 
       <Block title="Зробити сьогодні">{work.length === 0 ? <p className={`${box} px-5 py-5 text-zinc-300`}>На сьогодні все закрито.</p> : <ul className={`${box} divide-y divide-white/10 overflow-hidden`}>{work.map((w) => <li key={w.title}><button type="button" onClick={w.open} className="flex min-h-16 w-full items-center gap-4 px-5 py-3 text-left"><span className="flex h-9 min-w-9 shrink-0 items-center justify-center rounded-full bg-[#C8102E] px-2 font-black">{w.n}</span><span className="min-w-0 flex-1"><span className="block font-bold">{w.title}</span><span className="block truncate text-sm text-zinc-400">{w.text}</span></span><ChevronRight size={18} className="shrink-0 text-zinc-500" /></button></li>)}</ul>}</Block>
 

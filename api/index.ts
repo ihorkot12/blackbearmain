@@ -4776,7 +4776,7 @@ async function startServer() {
   };
   registerTeam(clubDeps);
   registerJourney(clubDeps);
-  registerManager(clubDeps);
+  registerManager({ ...clubDeps, report: clubReport });
   registerCrm(clubDeps);
   registerGrowth({ ...clubDeps, report: clubReport });
   registerStaffHome({ app, pool, requireStaff, canAccessParticipant, logAuditAction, notifyParent: (id, type, message) => notifyParent(id, type, message, undefined, true) });
@@ -7435,6 +7435,7 @@ async function startServer() {
       if (isNaN(numAmount)) {
         return res.status(400).json({ error: "Invalid amount format" });
       }
+      if (user.role === 'manager' && !(numAmount > 0 && numAmount <= 100000)) return res.status(400).json({ error: 'Перевірте суму' });
       const numMonth = parseInt(month?.toString() || (new Date().getMonth() + 1).toString());
       const numYear = parseInt(year?.toString() || new Date().getFullYear().toString());
       const paymentType = type || 'subscription';
@@ -7483,7 +7484,7 @@ async function startServer() {
       if (!found.rows[0]) return res.status(404).json({ error: 'Оплату не знайдено' });
       if (!(await canAccessParticipant(user, found.rows[0].participant_id))) return res.status(403).json({ error: 'Це учень іншого тренера' });
       if (found.rows[0].method !== 'cash') return res.status(409).json({ error: 'Скасувати можна лише готівку. Оплату карткою повертають через банк' });
-      if (user.role === 'coach' && !found.rows[0].fresh) return res.status(403).json({ error: 'Минула доба. Таку оплату скасовує адміністратор' });
+      if ((user.role === 'coach' || user.role === 'manager') && !found.rows[0].fresh) return res.status(403).json({ error: 'Минула доба. Таку оплату скасовує адміністратор' });
       const removed = await pool.query("DELETE FROM payments WHERE id = $1 RETURNING participant_id, type, month, year", [req.params.id]);
       const row = removed.rows[0];
       logAuditAction(user.id || null, user.role || 'admin', `Скасовано оплату: ${found.rows[0].amount} ₴`, 'payment', found.rows[0].participant_id, { month: row?.month, year: row?.year });
