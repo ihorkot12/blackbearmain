@@ -1,6 +1,7 @@
 import type express from 'express';
 import { getMonthlyDue, kyivToday } from '../_shared/billing.js';
 import { UNMARKED_DAYS, ensureTrainingSchema, shiftDate, unmarkedTrainings } from '../_shared/trainings.js';
+import { ALL_PAYMENTS, clubStats, registerStats } from './owner-stats.js';
 import { inTransaction } from '../_shared/points.js';
 
 // Для власника: звіт клубу, заявки і безпечне очищення журналів.
@@ -45,7 +46,8 @@ export function registerOwner({ app, pool, requireOffice, requireStaff, logAudit
     const prev = month === 1 ? { year: year - 1, month: 12 } : { year, month: month - 1 };
     await ensureTrainingSchema(pool);
 
-    const [people, marks, money, before, leads, fresh, unmarked, coachless] = await Promise.all([
+    const [stats, people, marks, money, before, leads, unmarked, coachless] = await Promise.all([
+      clubStats(pool, year, month, today.date, current),
       pool.query(
         `SELECT g.id, g.name, g.capacity, g.coach_id, c.name AS coach_name, l.name AS location_name,
                 p.id AS pid, p.name AS person, (COALESCE(p.payment_status, '') = 'paid') AS paid_flag,
@@ -55,19 +57,19 @@ export function registerOwner({ app, pool, requireOffice, requireStaff, logAudit
            LEFT JOIN coaches c ON c.id = g.coach_id
            LEFT JOIN locations l ON l.id = g.location_id
            LEFT JOIN participants p ON p.group_id = g.id AND COALESCE(p.status, 'active') IN ('active', 'new')
+                AND (p.created_at IS NULL OR p.created_at < make_date($2, $1, 1) + INTERVAL '1 month' OR EXISTS (SELECT 1 FROM payments z WHERE z.participant_id = p.id AND z.month = $1 AND z.year = $2))
           ORDER BY g.order_index, g.id, p.name`, [month, year, today.date]),
       pool.query(
         `SELECT p.group_id, COUNT(*) FILTER (WHERE a.status IN ('present', 'late'))::int AS present, COUNT(*) FILTER (WHERE a.status = 'absent')::int AS absent, COUNT(DISTINCT a.date)::int AS days
            FROM attendance a JOIN participants p ON p.id = a.participant_id
           WHERE a.date >= $1::date AND a.date < $1::date + INTERVAL '1 month' GROUP BY 1`, [from]),
       pool.query(
-        `SELECT p.group_id, COALESCE(SUM(y.amount), 0)::float AS total, COALESCE(SUM(y.amount) FILTER (WHERE y.method = 'cash'), 0)::float AS cash
-           FROM payments y JOIN participants p ON p.id = y.participant_id WHERE y.month = $1 AND y.year = $2 GROUP BY 1`, [month, year]),
-      pool.query('SELECT COALESCE(SUM(amount), 0)::float AS total FROM payments WHERE month = $1 AND year = $2', [prev.month, prev.year]),
+        `SELECT group_id, COALESCE(SUM(amount), 0)::float AS total, COALESCE(SUM(amount) FILTER (WHERE method = 'cash'), 0)::float AS cash
+           FROM ${ALL_PAYMENTS} a WHERE month = $1 AND year = $2 GROUP BY 1`, [month, year]),
+      pool.query(`SELECT COALESCE(SUM(amount), 0)::float AS total FROM ${ALL_PAYMENTS} a WHERE month = $1 AND year = $2`, [prev.month, prev.year]),
       pool.query(
         `SELECT COUNT(*)::int AS total, COUNT(*) FILTER (WHERE status = 'converted')::int AS students, COUNT(*) FILTER (WHERE status = 'new')::int AS untouched
            FROM leads WHERE created_at >= $1::date AND created_at < $1::date + INTERVAL '1 month'`, [from]),
-      pool.query(`SELECT COUNT(*)::int AS n FROM participants WHERE created_at >= $1::date AND created_at < $1::date + INTERVAL '1 month'`, [from]),
       current ? unmarkedTrainings(pool, null, shiftDate(today.date, -UNMARKED_DAYS), shiftDate(today.date, -1)) : Promise.resolve([]),
       pool.query(`SELECT COUNT(*)::int AS n FROM participants WHERE group_id IS NULL AND COALESCE(status, 'active') = 'active'`),
     ]);
@@ -86,7 +88,7 @@ export function registerOwner({ app, pool, requireOffice, requireStaff, logAudit
           id, name: row.name, coach_id: row.coach_id, coach: row.coach_name || null, location: row.location_name || null, capacity: Number(row.capacity) || 0,
           students: 0, paid: 0, unpaid: 0, frozen: 0, debt: 0,
           income: Number(moneyOf.get(id)?.total) || 0, trainings: Number(m.days) || 0, visits: seen ? Math.round((Number(m.present) / seen) * 100) : null,
-          unmarked: unmarked.filter((t: any) => Number(t.group_id) === id).length,
+          unmarked: unmarked.filter((t: any) => Number(t.group_id) === id).length, ...stats.per_group[id],
         });
       }
       if (!row.pid) continue;
@@ -109,15 +111,17 @@ export function registerOwner({ app, pool, requireOffice, requireStaff, logAudit
     const income = money.rows.reduce((t: number, r: any) => t + Number(r.total), 0);
     const cash = money.rows.reduce((t: number, r: any) => t + Number(r.cash), 0);
     res.json({
-      month: `${year}-${String(month).padStart(2, '0')}`, current, groups: list,
+      month: `${year}-${String(month).padStart(2, '0')}`, current, groups: list, stats: { ...stats, per_group: undefined },
       totals: {
         income, cash, card: income - cash, previous: Number(before.rows[0].total) || 0, debt: sum('debt'),
         students: sum('students'), paid: sum('paid'), unpaid: sum('unpaid'), frozen: sum('frozen'), places: sum('capacity'),
-        unmarked: unmarked.length, without_group: coachless.rows[0].n, new_students: fresh.rows[0].n,
+        unmarked: unmarked.length, without_group: coachless.rows[0].n, joined: stats.joined.length, left: stats.left.length,
         leads: leads.rows[0].total, leads_students: leads.rows[0].students, leads_untouched: leads.rows[0].untouched,
       },
     });
   }));
+
+  registerStats({ app, pool, requireOffice, route, log });
 
   // ---------- Заявки ----------
   app.put('/api/leads/:id', requireOffice, route('lead save', async (req, res) => {

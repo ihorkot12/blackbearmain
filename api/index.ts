@@ -7,6 +7,7 @@ import crypto from 'crypto';
 import pkg from 'pg';
 import compression from 'compression';
 import { OWNER_SCHEMA, registerOwner } from './_club/owner.js';
+import { ALL_PAYMENTS, STATS_BACKFILL, STATS_SCHEMA } from './_club/owner-stats.js';
 import { checkPassword, digitsOf, ensureSecuritySchema, issuedBefore, loginFailed, loginPassed, loginWait, parentSessionAlive, phoneOwners, restoreRecord, trashLeads, trashParticipant, uaPhone } from './_shared/security.js';
 import helmet from 'helmet';
 import bcrypt from 'bcryptjs';
@@ -736,6 +737,8 @@ async function initDb() {
 
     await ensureSecuritySchema(schemaStep);
     await schemaStep(OWNER_SCHEMA);
+    await schemaStep(STATS_SCHEMA);
+    await schemaStep(STATS_BACKFILL);
 
     // Seed initial admin if empty
     const adminRes = await client.query("SELECT COUNT(*) as count FROM admin_users");
@@ -7257,7 +7260,7 @@ async function startServer() {
             (SELECT COUNT(*) FROM locations) as total_locations,
             (SELECT COUNT(*) FROM participants WHERE status = 'active') as total_participants,
             (SELECT COUNT(*) FROM participants p WHERE payment_status = 'unpaid' AND status = 'active' ${excludeActiveAttendanceFreezeSql('p')}) as unpaid_participants,
-            (SELECT COALESCE(SUM(amount), 0) FROM payments WHERE month = EXTRACT(MONTH FROM CURRENT_DATE) AND year = EXTRACT(YEAR FROM CURRENT_DATE)) as monthly_revenue,
+            (SELECT COALESCE(SUM(amount), 0) FROM ${ALL_PAYMENTS} a WHERE month = EXTRACT(MONTH FROM CURRENT_DATE) AND year = EXTRACT(YEAR FROM CURRENT_DATE)) as monthly_revenue,
             (SELECT ROUND(AVG(CAST(p_count AS FLOAT) / NULLIF(capacity, 0) * 100)) FROM (SELECT g.capacity, COUNT(p.id) as p_count FROM groups g LEFT JOIN participants p ON g.id = p.group_id AND p.status = 'active' GROUP BY g.id, g.capacity) as occupancy) as avg_occupancy
         `;
       }
@@ -7562,7 +7565,7 @@ async function startServer() {
     try {
       let query = `
         SELECT month, SUM(amount) as total
-        FROM payments
+        FROM ${ALL_PAYMENTS} a
         WHERE year = $1
       `;
       let params: any[] = [targetYear];
@@ -7586,7 +7589,7 @@ async function startServer() {
       // Group by type
       let typeQuery = `
         SELECT type, SUM(amount) as total
-        FROM payments
+        FROM ${ALL_PAYMENTS} a
         WHERE year = $1
       `;
       let typeParams: any[] = [targetYear];

@@ -32,7 +32,7 @@ const BELT_FLOW = [
   'Чорний',
 ];
 
-const normalizeBelt = (belt?: string | null) => {
+export const normalizeBelt = (belt?: string | null) => {
   const value = String(belt || '').trim();
   if (!value) return 'Білий';
   return value
@@ -384,6 +384,9 @@ export function registerParticipantTools(deps: Deps) {
         [primaryId, secondaryId]
       );
 
+      // Дубль прибрали, учень нікуди не пішов: у статистиці це не втрата.
+      await client.query("SELECT set_config('bbd.quiet', '1', true)");
+      await client.query("DELETE FROM student_moves WHERE participant_id = $1", [secondaryId]);
       await client.query('DELETE FROM participants WHERE id = $1', [secondaryId]);
       await mergeLedgers(client, primaryId);
       await client.query('COMMIT');

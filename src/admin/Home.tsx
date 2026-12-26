@@ -105,7 +105,7 @@ export const AdminHome = ({ onOpen, role }: { onOpen: Open; role: string }) => {
 
       {!coach && (
         <button type="button" onClick={() => onOpen('report')} className="flex min-h-16 w-full items-center justify-between gap-4 rounded-3xl bg-white px-5 py-3 text-left text-black">
-          <span><span className="block text-lg font-bold">Звіт клубу</span><span className="block text-sm text-zinc-600">Гроші, борги, групи й тренери за місяць</span></span>
+          <span><span className="block text-lg font-bold">Звіт клубу</span><span className="block text-sm text-zinc-600">Прибуток, учні, тренери, успіхи й підказки</span></span>
           <ChevronRight size={22} className="shrink-0" />
         </button>
       )}
