@@ -1,10 +1,10 @@
 import { useEffect, useState } from 'react';
-import { Check, ChevronLeft, Pencil, Phone, Plus, Trash2 } from 'lucide-react';
+import { Check, ChevronDown, ChevronLeft, Pencil, Phone, Plus, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { plural } from './RatingScreen';
 import { Empty, Loading, Sheet, Title, box, chip, dayText, field, ghost, label, red, sendAdmin, useAdmin } from './ui';
 
-const TABS = [['subs', 'Заміни'], ['tasks', 'Завдання'], ['plans', 'Плани занять']] as const;
+const TABS = [['subs', 'Заміни'], ['tasks', 'Завдання'], ['plans', 'Плани занять'], ['handbook', 'Методичка']] as const;
 
 /** «Тренерська»: хто кого замінює, що треба зробити і за яким планом вести заняття. */
 export const Team = ({ role, initialAction, onActionComplete }: { role: string; initialAction?: string | null; onActionComplete?: () => void }) => {
@@ -14,7 +14,7 @@ export const Team = ({ role, initialAction, onActionComplete }: { role: string; 
     <div className="max-w-4xl space-y-5 pb-10">
       <Title>Тренерська</Title>
       <div className="flex gap-2 overflow-x-auto scrollbar-hide">{TABS.map(([k, name]) => <button key={k} type="button" aria-pressed={tab === k} onClick={() => setTab(k)} className={chip(tab === k)}>{name}</button>)}</div>
-      {tab === 'plans' ? <Plans /> : <Board tab={tab} admin={role !== 'coach'} />}
+      {tab === 'plans' ? <Plans /> : tab === 'handbook' ? <Handbook /> : <Board tab={tab} admin={role !== 'coach'} />}
     </div>
   );
 };
@@ -139,7 +139,27 @@ const MarkSheet = ({ id, onClose }: { id: number; onClose: () => void }) => {
   );
 };
 
-const bandOf = (g: any) => (g?.age && g.age < 7 ? '4-7' : g?.age && g.age < 12 ? '7-12' : '12+');
+/** Методичка тренера: ті самі правила, слова і чек-листи для всіх залів. */
+const Handbook = () => {
+  const { data, failed, load } = useAdmin('/api/admin/handbook');
+  if (!data) return <Loading failed={failed} load={load} />;
+  return (
+    <>
+      <p className="text-zinc-400">Один шаблон для всіх залів, груп і тренерів. Торкніться розділу.</p>
+      <div className={`${box} divide-y divide-white/10 overflow-hidden`}>{data.sections.map((s: any) => { const List = s.ordered ? 'ol' : 'ul'; return (
+        <details key={s.id} className="group">
+          <summary className="flex min-h-16 cursor-pointer list-none items-center justify-between gap-4 px-5 py-3 text-lg font-bold [&::-webkit-details-marker]:hidden">{s.title}<ChevronDown size={20} className="shrink-0 text-zinc-400 transition-transform group-open:rotate-180" /></summary>
+          <div className="space-y-3 px-5 pb-6 leading-relaxed text-zinc-200">
+            {s.text && <p>{s.text}</p>}
+            {s.list && <List className={`space-y-2 pl-5 marker:text-zinc-400 ${s.ordered ? 'list-decimal' : 'list-disc'}`}>{s.list.map((x: string) => <li key={x}>{x}</li>)}</List>}
+            {s.rows && <dl className="space-y-3">{s.rows.map(([k, v]: [string, string], i: number) => <div key={k} className="grid gap-x-5 gap-y-0.5 sm:grid-cols-[200px_minmax(0,1fr)]"><dt className="font-bold text-white">{s.ordered ? `${i + 1}. ${k}` : k}</dt><dd>{v}</dd></div>)}</dl>}
+            {s.foot && <p className="border-l-2 border-[#C8102E] pl-4">{s.foot}</p>}
+          </div>
+        </details>); })}</div>
+    </>
+  );
+};
+
 const Plans = () => {
   const { data, failed, load } = useAdmin('/api/admin/lesson-plans');
   const [age, setAge] = useState('');
@@ -149,17 +169,20 @@ const Plans = () => {
   const [busy, setBusy] = useState(false);
   if (!data) return <Loading failed={failed} load={load} />;
   const owner = data.owner;
-  const band = age || (data.groups[0] ? bandOf(data.groups[0]) : '7-12');
+  const band = age || (data.groups[0]?.age || '7-12');
   const plans = data.plans.filter((p: any) => p.age === band);
-  const ready = plans.filter((p: any) => p.approved);
-  const drafts = plans.length - ready.length;
-  const nextFor = (g: any) => { const list = data.plans.filter((p: any) => p.age === bandOf(g) && p.approved); if (!list.length) return null; const i = list.findIndex((p: any) => p.id === g.plan_id); return list[(i + 1) % list.length]; };
+  const drafts = plans.filter((p: any) => !p.approved).length;
+  const allDrafts = data.plans.filter((p: any) => !p.approved).length;
+  const own = plans.filter((p: any) => !p.week);
+  const weeks = Array.from({ length: data.weeks }, (_, i) => ({ n: i + 1, days: plans.filter((p: any) => p.week === i + 1) })).filter((w) => w.days.length);
+  const near = data.groups.map((g: any) => ({ g, p: data.plans.find((x: any) => x.id === g.plan) })).filter((x: any) => x.p);
+  const place = (p: any) => (p.week ? `Тиждень ${p.week}, ${String(data.days[p.day]).toLowerCase()}` : data.ages[p.age].label);
+  const setWeek = async (week: number) => { setBusy(true); const ok = await sendAdmin('PUT', '/api/admin/lesson-week', { week }); setBusy(false); if (ok) { toast.success(`Тиждень клубу: ${week}`); load(); } };
   const approve = async (p: any, approved: boolean) => { if (await sendAdmin('PUT', `/api/admin/lesson-plans/${p.id}`, { approved })) { toast.success(approved ? 'Тренери бачать це заняття' : 'Заняття знову чернетка'); setOpen(null); load(); } };
-  const approveAll = async () => {
-    if (!window.confirm(`Затвердити всі чернетки «${data.ages[band].label}»: ${drafts}? Тренери одразу їх побачать.`)) return;
-    setBusy(true);
-    for (const p of plans.filter((x: any) => !x.approved)) if (!(await sendAdmin('PUT', `/api/admin/lesson-plans/${p.id}`, { approved: true }))) break;
-    setBusy(false); load();
+  const approveAll = async (only: string | null, count: number) => {
+    if (!window.confirm(`Затвердити ${only ? `чернетки «${data.ages[only].label}»` : 'всю програму'}: ${count}? Тренери одразу побачать ці заняття.`)) return;
+    setBusy(true); const out = await sendAdmin('POST', '/api/admin/lesson-plans/approve', { age: only }); setBusy(false);
+    if (out) { toast.success(`Затверджено: ${out.count}`); load(); }
   };
   const save = async (e: any) => {
     e.preventDefault(); setBusy(true);
@@ -186,18 +209,29 @@ const Plans = () => {
   );
   return (
     <>
-      <p className="text-zinc-400">{owner ? 'Чернетки занять складено за програмою кіокушину. Виправте під вашу методичку й затвердьте: до того тренери їх не бачать.' : 'Заняття, затверджені головним тренером. Відкрийте і ведіть за планом.'}</p>
-      {data.groups.some((g: any) => nextFor(g)) && (
-        <section><h3 className="mb-2 px-1 text-lg font-bold">Що далі у групах</h3><ul className={`${box} divide-y divide-white/10`}>{data.groups.map((g: any) => { const p = nextFor(g); return p && <li key={g.group_id}><button type="button" onClick={() => setOpen({ ...p, group: g })} className="flex w-full items-center justify-between gap-4 px-5 py-4 text-left"><span className="min-w-0"><span className="block text-sm text-zinc-400">{g.name}</span><span className="block font-bold">{p.title}</span>{g.date && <span className="block text-sm text-zinc-400">Минуле: {g.title || 'заняття видалено'}, {dayText(g.date)}</span>}</span><span className="shrink-0 text-sm text-zinc-300">{total(p)} хв</span></button></li>; })}</ul></section>
+      <section className={`${box} p-5`}>
+        <div className="flex flex-wrap items-end justify-between gap-4">
+          <div className="min-w-0 flex-1 basis-64"><h3 className="text-2xl font-black">{data.week ? `Тиждень ${data.week}` : 'Тиждень клубу не вказано'}</h3><p className="mt-1 text-zinc-300">{data.week ? (data.plans.find((p: any) => p.week === data.week)?.title || 'Заняття цього тижня ще не затверджені') : owner ? 'Оберіть, з якого тижня методички клуб займається зараз. Далі номер росте сам щопонеділка.' : 'Його ставить головний тренер.'}</p></div>
+          {owner && <label className={`${label} w-40`}>{data.week ? 'Змінити' : 'Зараз тиждень'}<select disabled={busy} className={field} value={data.week || ''} onChange={(e) => setWeek(Number(e.target.value))}>{!data.week && <option value="">Оберіть</option>}{Array.from({ length: data.weeks }, (_, i) => <option key={i} value={i + 1}>{i + 1}</option>)}</select></label>}
+        </div>
+        <p className="mt-3 text-sm text-zinc-400">Увесь клуб вчить одну техніку, кожна група у своєму вигляді. Після {data.weeks}-го тижня коло починається спочатку.</p>
+      </section>
+      {owner && allDrafts > 0 && <div className="flex flex-wrap items-center justify-between gap-4 rounded-3xl bg-white p-5 text-black"><p className="min-w-0 flex-1 basis-64 font-semibold">Заняття складено за вашою методичкою. Тренери побачать їх, коли ви затвердите.</p><button type="button" disabled={busy} onClick={() => approveAll(null, allDrafts)} className="min-h-12 rounded-2xl bg-[#C8102E] px-5 font-bold text-white disabled:opacity-50">Затвердити все: {allDrafts}</button></div>}
+      {near.length > 0 && (
+        <section><h3 className="mb-2 px-1 text-lg font-bold">Найближче заняття</h3><ul className={`${box} divide-y divide-white/10`}>{near.map(({ g, p }: any) => <li key={g.group_id}><button type="button" onClick={() => setOpen({ ...p, group: g })} className="flex w-full items-center justify-between gap-4 px-5 py-4 text-left"><span className="min-w-0"><span className="block text-sm text-zinc-400">{g.name}{g.next ? `, ${dayText(g.next, true)}` : ''}</span><span className="block font-bold">{p.title}</span>{g.date && <span className="block text-sm text-zinc-400">Минуле: {g.title || 'заняття видалено'}, {dayText(g.date)}{g.note ? `. ${g.note}` : ''}</span>}</span><span className="shrink-0 text-sm text-zinc-300">{total(p)} хв</span></button></li>)}</ul></section>
       )}
+      <h3 className="px-1 pt-2 text-lg font-bold">Уся програма</h3>
       <div className="flex gap-2 overflow-x-auto scrollbar-hide">{Object.entries(data.ages as Record<string, any>).map(([k, a]) => <button key={k} type="button" aria-pressed={band === k} onClick={() => setAge(k)} className={chip(band === k)}>{a.label}</button>)}</div>
-      {plans.length === 0 ? <Empty>{owner ? 'Занять для цього віку немає.' : 'Головний тренер ще не затвердив заняття для цього віку.'}</Empty> : <ol className={`${box} divide-y divide-white/10`}>{plans.map((p: any, i: number) => <li key={p.id}><button type="button" onClick={() => setOpen(p)} className="flex w-full items-center gap-4 px-5 py-4 text-left"><span className="w-6 shrink-0 text-lg font-black text-zinc-500">{i + 1}</span><span className="min-w-0 flex-1"><span className="block font-bold">{p.title}</span><span className="block text-sm text-zinc-400">{p.goal}</span></span>{owner && !p.approved && <span className="shrink-0 rounded-full bg-amber-400 px-3 py-1 text-xs font-bold text-black">Чернетка</span>}</button></li>)}</ol>}
-      {owner && <div className="flex flex-wrap gap-2">{drafts > 0 && <button type="button" disabled={busy} onClick={approveAll} className="min-h-12 rounded-2xl bg-white px-5 font-bold text-black disabled:opacity-50">Затвердити всі: {drafts}</button>}<button type="button" onClick={() => setEdit({ age: band, title: '', goal: '', blocks: [{ minutes: 5, title: 'Шикування і поклін', text: '' }] })} className={ghost}><Plus size={18} />Своє заняття</button></div>}
+      {plans.length === 0 ? <Empty>{owner ? 'Занять для цього віку немає.' : 'Головний тренер ще не затвердив заняття для цього віку.'}</Empty> : <ol className={`${box} divide-y divide-white/10`}>{weeks.map((w) => <li key={w.n} className="flex gap-4 px-5 py-4"><span className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full font-black ${w.n === data.week ? 'bg-[#C8102E]' : 'bg-white/10'}`}>{w.n}</span><div className="min-w-0 flex-1"><p className="font-bold">{w.days[0].title}</p><p className="text-sm text-zinc-400">{w.days[0].goal}</p><div className="mt-2.5 grid max-w-sm grid-cols-3 gap-1.5">{w.days.map((p: any) => <button key={p.id} type="button" onClick={() => setOpen(p)} aria-label={`${data.days[p.day]}, ${p.title}${p.approved ? '' : ', чернетка'}`} className={`min-h-11 rounded-full border px-1 text-sm font-semibold ${p.approved ? 'border-white/25' : 'border-dashed border-amber-400 text-amber-200'}`}>{data.days[p.day]}</button>)}</div></div></li>)}{own.map((p: any) => <li key={p.id}><button type="button" onClick={() => setOpen(p)} className="flex min-h-16 w-full items-center justify-between gap-4 px-5 py-3 text-left"><span className="min-w-0"><span className="block font-bold">{p.title}</span><span className="block text-sm text-zinc-400">{p.goal || 'Своє заняття'}</span></span>{!p.approved && <span className="shrink-0 text-sm font-semibold text-amber-200">Чернетка</span>}</button></li>)}</ol>}
+      {owner && <div className="flex flex-wrap gap-2">{drafts > 0 && drafts < allDrafts && <button type="button" disabled={busy} onClick={() => approveAll(band, drafts)} className="min-h-12 rounded-2xl bg-white px-5 font-bold text-black disabled:opacity-50">Затвердити {data.ages[band].label}: {drafts}</button>}<button type="button" onClick={() => setEdit({ age: band, title: '', goal: '', blocks: [{ minutes: 5, title: 'Початок', text: '' }] })} className={ghost}><Plus size={18} />Своє заняття</button></div>}
       {open && !log && (
-        <Sheet title={open.title} text={[open.goal, `${total(open)} хв`].filter(Boolean).join('. ')} onClose={() => setOpen(null)}>
+        <Sheet title={open.title} text={[place(open), `${total(open)} хв`].join(', ')} onClose={() => setOpen(null)}>
+          {open.week && <p className="mb-4 rounded-2xl bg-[#C8102E] px-5 py-4 text-xl font-black leading-snug">{open.goal}</p>}
+          {!open.week && open.goal && <p className="mb-4 text-zinc-300">{open.goal}</p>}
+          {open.group?.kata && <p className="mb-4 border-l-2 border-amber-400 pl-4 text-zinc-200">Група займається двічі на тиждень, тож ката середи поділіть між цими заняттями. {open.group.kata}</p>}
           <ol className="space-y-3">{open.blocks.map((b: any, i: number) => <li key={i} className={`${box} p-4`}><div className="flex items-baseline justify-between gap-3"><h4 className="font-bold">{b.title}</h4><span className="shrink-0 text-sm font-semibold text-zinc-300">{b.minutes} хв</span></div><p className="mt-1.5 whitespace-pre-line leading-relaxed text-zinc-200">{b.text}</p></li>)}</ol>
           <div className="mt-5 grid gap-2">
-            {(open.approved || owner) && data.groups.length > 0 && <button type="button" onClick={() => setLog({ plan_id: open.id, group_id: open.group?.group_id || data.groups.find((g: any) => bandOf(g) === open.age)?.group_id || data.groups[0].group_id, date: data.today, note: '' })} className={open.approved ? red : ghost}>Заняття проведено</button>}
+            {(open.approved || owner) && data.groups.length > 0 && <button type="button" onClick={() => setLog({ plan_id: open.id, group_id: open.group?.group_id || data.groups.find((g: any) => g.age === open.age)?.group_id || data.groups[0].group_id, date: data.today, note: '' })} className={open.approved ? red : ghost}>Заняття проведено</button>}
             {owner && <div className="grid grid-cols-2 gap-2"><button type="button" onClick={() => approve(open, !open.approved)} className={open.approved ? ghost : 'min-h-12 rounded-2xl bg-white px-5 font-bold text-black'}>{open.approved ? 'Зняти з показу' : 'Затвердити'}</button><button type="button" onClick={() => setEdit(open)} className={ghost}><Pencil size={17} />Змінити</button></div>}
             {owner && <button type="button" onClick={async () => { if (window.confirm(`Видалити заняття «${open.title}» назавжди?`) && await sendAdmin('DELETE', `/api/admin/lesson-plans/${open.id}`)) { setOpen(null); load(); } }} className="min-h-11 font-semibold text-zinc-400">Видалити заняття</button>}
           </div>

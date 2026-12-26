@@ -5,7 +5,7 @@ import { plural } from './RatingScreen';
 import { Empty, Loading, Sheet, Title, box, chip, dayText, field, label, red, sendAdmin, useAdmin } from './ui';
 
 const BANDS: Array<[string, string]> = [['4-7', '4–7'], ['7-12', '7–12'], ['12+', '12+']];
-/** Шлях учня: від першого заняття до кімоно, поясу, захисту і змагань, зі строками. */
+/** Шлях учня: від першого заняття до кімоно, «лапи», захисту, старту і 10 кю, зі строками. */
 export const Journey = () => {
   const { data, failed, load } = useAdmin('/api/admin/journey');
   const [filter, setFilter] = useState('late');
@@ -48,8 +48,8 @@ export const Journey = () => {
         </Sheet>
       )}
       {terms && (
-        <Sheet title="Строки етапів" text="Через скільки тижнів від першого заняття. Зараз стоїть пропозиція, поставте свої." onClose={() => setTerms(null)}>
-          <div className="space-y-4">{steps.map((s) => <fieldset key={s.id}><legend className="font-bold">{s.title}</legend><div className="mt-1 grid grid-cols-3 gap-2">{BANDS.map(([k, name]) => <label key={k} className={label}>{name}<input inputMode="numeric" className={field} value={terms[s.id][k]} onChange={(e) => setTerms({ ...terms, [s.id]: { ...terms[s.id], [k]: e.target.value.replace(/\D/g, '') } })} /></label>)}</div></fieldset>)}</div>
+        <Sheet title="Строки етапів" text="Через скільки тижнів від першого заняття. Стоять строки з «Системи клубу», за потреби змініть." onClose={() => setTerms(null)}>
+          <div className="space-y-4">{steps.map((s) => <fieldset key={s.id}><legend className="font-bold">{s.title}{s.from ? `, з ${s.from} років` : s.to ? `, до ${s.to} років` : ''}</legend><div className="mt-1 grid grid-cols-3 gap-2">{BANDS.filter(([k]) => !(s.from >= 7 && k === '4-7') && !(s.to <= 12 && k === '12+')).map(([k, name]) => <label key={k} className={label}>{name}<input inputMode="numeric" className={field} value={terms[s.id][k]} onChange={(e) => setTerms({ ...terms, [s.id]: { ...terms[s.id], [k]: e.target.value.replace(/\D/g, '') } })} /></label>)}</div></fieldset>)}</div>
           <button type="button" disabled={busy} onClick={saveTerms} className={`${red} mt-6 w-full`}>Зберегти</button>
         </Sheet>
       )}

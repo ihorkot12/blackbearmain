@@ -45,6 +45,18 @@ const SAME_GROUP = `s.group_name IS NOT NULL
   AND (g.coach_id IS NULL OR s.coach_id = g.coach_id OR s.coach_id IS NULL)`;
 const TRAINS = `COALESCE(p.status, 'active') IN ('active', 'new') AND NOT (COALESCE(p.attendance_frozen, FALSE) AND (p.attendance_frozen_until IS NULL OR p.attendance_frozen_until >= CURRENT_DATE))`;
 
+/** Дні занять кожної групи: 1 — понеділок … 7 — неділя. */
+export async function groupDays(pool: any): Promise<Map<number, number[]>> {
+  const rows = (await pool.query(`SELECT g.id AS group_id, s.day_of_week FROM groups g JOIN schedule s ON ${SAME_GROUP}`)).rows;
+  const out = new Map<number, number[]>();
+  // 2026-06-01 — понеділок: від нього рахуємо, на які дні припадає рядок розкладу.
+  for (let day = 1; day <= 7; day += 1) for (const r of rows) {
+    const list = out.get(r.group_id) || [];
+    if (!list.includes(day) && isTrainingDay(r.day_of_week, shiftDate('2026-06-01', day - 1))) out.set(r.group_id, [...list, day]);
+  }
+  return out;
+}
+
 export type UnmarkedTraining = { group_id: number; group_name: string; date: string; start_time: string };
 
 /** Заняття за розкладом, де немає жодної відмітки і які не скасовано. Кінцева дата входить. */

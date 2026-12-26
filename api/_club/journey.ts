@@ -24,14 +24,16 @@ export const JOURNEY_SCHEMA = `
   );
 `;
 type Weeks = Record<'4-7' | '7-12' | '12+', number>;
-type Step = { id: string; title: string; auto: boolean; weeks: Weeks };
+/** from / to — з якого віку етап потрібен і до якого. */
+type Step = { id: string; title: string; auto: boolean; from?: number; to?: number; weeks: Weeks };
 export const STEPS_KEY = 'journey_steps';
-/** Строки — пропозиція: головний тренер змінює їх у «Шляху учня». */
+/** Строки з каркаса клубу (верхня межа, у тижнях): кімоно на 10-му занятті, «лапа» 2–3 місяці, старт 3–4, 10 кю 4–7. Головний тренер змінює їх у «Шляху учня». */
 const STEPS: Step[] = [
-  { id: 'kimono', title: 'Перше кімоно', auto: false, weeks: { '4-7': 4, '7-12': 4, '12+': 4 } },
-  { id: 'belt', title: 'Перший пояс', auto: true, weeks: { '4-7': 20, '7-12': 16, '12+': 16 } },
-  { id: 'gear', title: 'Захисне спорядження', auto: false, weeks: { '4-7': 26, '7-12': 20, '12+': 18 } },
-  { id: 'competition', title: 'Перші змагання', auto: true, weeks: { '4-7': 52, '7-12': 32, '12+': 28 } },
+  { id: 'kimono', title: 'Кімоно і білий пояс', auto: false, weeks: { '4-7': 4, '7-12': 4, '12+': 4 } },
+  { id: 'paw', title: 'Перша «лапа»', auto: false, to: 12, weeks: { '4-7': 13, '7-12': 13, '12+': 13 } },
+  { id: 'gear', title: 'Захисне спорядження', auto: false, from: 7, weeks: { '4-7': 13, '7-12': 13, '12+': 9 } },
+  { id: 'competition', title: 'Перший старт', auto: true, weeks: { '4-7': 17, '7-12': 17, '12+': 13 } },
+  { id: 'belt', title: 'Перша атестація, 10 кю', auto: true, from: 6, weeks: { '4-7': 30, '7-12': 26, '12+': 26 } },
 ];
 const readSteps = async (pool: any): Promise<Step[]> => {
   let saved: any = {};
@@ -55,7 +57,7 @@ export function registerJourney({ app, pool, requireStaff, requireOwner, canAcce
     const [steps, people, done] = await Promise.all([
       readSteps(pool),
       pool.query(
-        `SELECT p.id, p.name, COALESCE(EXTRACT(YEAR FROM AGE(p.birthday))::int, p.age) AS age, p.belt, g.name AS group_name, c.name AS coach, to_char(COALESCE(p.started_on, LEAST(p.created_at::date, (SELECT MIN(a.date) FROM attendance a WHERE a.participant_id = p.id AND a.status IN ('present', 'late')))), 'YYYY-MM-DD') AS started,
+        `SELECT p.id, p.name, COALESCE(EXTRACT(YEAR FROM AGE(p.birthday))::int, p.age) AS age, to_char(p.birthday, 'YYYY-MM-DD') AS birthday, p.belt, g.name AS group_name, c.name AS coach, to_char(COALESCE(p.started_on, LEAST(p.created_at::date, (SELECT MIN(a.date) FROM attendance a WHERE a.participant_id = p.id AND a.status IN ('present', 'late')))), 'YYYY-MM-DD') AS started,
                 p.started_on IS NOT NULL AS exact, to_char(p.belt_since, 'YYYY-MM-DD') AS belt_since,
                 (SELECT to_char(MIN(x.date), 'YYYY-MM-DD') FROM competitions x WHERE x.participant_id = p.id AND x.type = 'competition') AS competed
            FROM participants p LEFT JOIN groups g ON g.id = p.group_id LEFT JOIN coaches c ON c.id = g.coach_id
@@ -65,10 +67,14 @@ export function registerJourney({ app, pool, requireStaff, requireOwner, canAcce
     const manual = new Map<string, string>(done.rows.map((r: any) => [`${r.participant_id}|${r.step}`, r.date]));
     const students = people.rows.map((p: any) => {
       const band = bandOf(p.age);
-      const list = steps.map((s) => {
-        const auto = s.id === 'belt' ? (normalizeBelt(p.belt) !== 'Білий' ? p.belt_since || 'yes' : null) : s.id === 'competition' ? p.competed : null;
+      const age = Number(p.age) || 0;
+      const belted = normalizeBelt(p.belt) !== 'Білий';
+      const list = steps.filter((s) => manual.has(`${p.id}|${s.id}`) || !((age && s.from && age < s.from) || (s.to && (belted || age >= s.to)))).map((s) => {
+        const auto = s.id === 'belt' ? (belted ? p.belt_since || 'yes' : null) : s.id === 'competition' ? p.competed : null;
         const at = auto || manual.get(`${p.id}|${s.id}`) || null;
-        const due = p.started ? shiftDate(p.started, s.weeks[band] * 7) : null;
+        // Хто почав раніше потрібного віку, для того строк іде від дня народження.
+        const ripe = s.from && p.birthday ? `${Number(p.birthday.slice(0, 4)) + s.from}${p.birthday.slice(4).replace('-02-29', '-02-28')}` : '';
+        const due = p.started ? shiftDate(ripe > p.started ? ripe : p.started, s.weeks[band] * 7) : null;
         return { id: s.id, done: Boolean(at), date: at === 'yes' ? null : at, due, late: !at && Boolean(due) && due! < today };
       });
       const next = list.find((s) => !s.done) || null;

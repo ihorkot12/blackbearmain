@@ -1,8 +1,9 @@
 import type express from 'express';
 import { kyivToday } from '../_shared/billing.js';
 import { inTransaction, saveAttendance } from '../_shared/points.js';
-import { shiftDate } from '../_shared/trainings.js';
-import { LESSON_AGES, LESSON_ROWS } from './lesson-plans.js';
+import { groupDays, shiftDate } from '../_shared/trainings.js';
+import { HANDBOOK } from './handbook.js';
+import { LESSON_AGES, LESSON_DAYS, LESSON_ROWS, LESSON_WEEKS, dayOf } from './lesson-plans.js';
 
 // «Тренерська»: заміни, завдання тренерам і плани занять.
 
@@ -35,9 +36,36 @@ export const TEAM_SCHEMA = `
   );
 `;
 const literal = (v: string) => `'${v.replace(/'/g, "''")}'`;
-export const LESSON_SEED = `INSERT INTO lesson_plans (age, position, title, goal, blocks)
-  SELECT * FROM (VALUES ${LESSON_ROWS.map((r) => `(${literal(r.age)}, ${r.position}, ${literal(r.title)}, ${literal(r.goal)}, ${literal(JSON.stringify(r.blocks))}::jsonb)`).join(',\n')}) v
-  WHERE NOT EXISTS (SELECT 1 FROM lesson_plans);`;
+/** Програма клубу замінює лише незаймані перші чернетки (усі записані однією миттю). Усе, що головний тренер правив, затвердив або вже проводив, лишається. */
+export const LESSON_SEED = `
+  ALTER TABLE lesson_plans ADD COLUMN IF NOT EXISTS week INTEGER;
+  ALTER TABLE lesson_plans ADD COLUMN IF NOT EXISTS day TEXT;
+  DELETE FROM lesson_plans p WHERE p.week IS NULL AND NOT p.approved
+    AND p.updated_at IN (SELECT updated_at FROM lesson_plans WHERE week IS NULL GROUP BY updated_at HAVING COUNT(*) > 5)
+    AND NOT EXISTS (SELECT 1 FROM lesson_log l WHERE l.plan_id = p.id);
+  UPDATE lesson_plans SET position = position + 100 WHERE week IS NULL;
+  INSERT INTO lesson_plans (age, week, day, position, title, goal, blocks)
+  SELECT * FROM (VALUES ${LESSON_ROWS.map((r) => `(${literal(r.age)}, ${r.week}, ${literal(r.day)}, ${r.position}, ${literal(r.title)}, ${literal(r.goal)}, ${literal(JSON.stringify(r.blocks))}::jsonb)`).join(',\n')}) v
+  WHERE NOT EXISTS (SELECT 1 FROM lesson_plans WHERE week IS NOT NULL);`;
+
+// Тиждень клубу: весь клуб вчить одну техніку. Головний тренер називає номер, далі він росте сам щопонеділка.
+const WEEK_KEY = 'lesson_week';
+const mondayOf = (date: string) => shiftDate(date, -((new Date(`${date}T12:00:00Z`).getUTCDay() + 6) % 7));
+type WeekMark = { monday: string; week: number };
+const readWeek = async (pool: any): Promise<WeekMark | null> => {
+  try { const v = JSON.parse((await pool.query('SELECT value FROM settings WHERE key = $1', [WEEK_KEY])).rows[0]?.value || 'null'); return v && isDate(v.monday) && v.week >= 1 && v.week <= LESSON_WEEKS ? v : null; } catch { return null; }
+};
+const weekOn = (mark: WeekMark, date: string) => { const passed = Math.round((Date.parse(mondayOf(date)) - Date.parse(mark.monday)) / (7 * 86400000)); return ((((mark.week - 1 + passed) % LESSON_WEEKS) + LESSON_WEEKS) % LESSON_WEEKS) + 1; };
+/** Вік групи: спершу з назви («4–7 років», «12+»), інакше за середнім віком учнів. */
+const ageOf = (name: string, avg: any): string => {
+  const pair = /(\d{1,2})\s*[-–—]\s*(\d{1,2})/.exec(name || '');
+  const top = pair ? Number(pair[2]) : 0;
+  if (top) return top <= 7 ? '4-7' : top <= 12 ? '7-12' : '12+';
+  const from = Number(/(\d{1,2})\s*\+/.exec(name || '')?.[1] || 0);
+  if (from >= 10) return '12+';
+  const n = Number(avg);
+  return n && n < 7 ? '4-7' : n && n < 12 ? '7-12' : '12+';
+};
 
 export type ClubDeps = {
   app: express.Express;
@@ -209,17 +237,52 @@ export function registerTeam({ app, pool, requireStaff, requireOffice, requireOw
   app.get('/api/admin/lesson-plans', requireStaff, route('lesson plans', async (req, res) => {
     const mine = scopeOf(req);
     const owner = me(req).is_owner === true;
-    const [plans, last] = await Promise.all([
-      pool.query('SELECT id, age, position, title, goal, blocks, approved FROM lesson_plans WHERE ($1 OR approved) ORDER BY age, position, id', [owner]),
+    const today = kyivToday().date;
+    const [mark, days, plans, last] = await Promise.all([
+      readWeek(pool), groupDays(pool),
+      pool.query('SELECT id, age, week, day, position, title, goal, blocks, approved FROM lesson_plans WHERE ($1 OR approved) ORDER BY age, position, id', [owner]),
       pool.query(
         `SELECT g.id AS group_id, g.name, ROUND(AVG(p.age))::int AS age, (SELECT COUNT(*)::int FROM lesson_log x WHERE x.group_id = g.id) AS done,
-                l.plan_id, l.date, l.coach_name, l.note, l.title
+                l.plan_id, l.date, l.coach_name, l.note, l.title, l.week, l.day
            FROM groups g LEFT JOIN participants p ON p.group_id = g.id AND COALESCE(p.status, 'active') = 'active'
-           LEFT JOIN LATERAL (SELECT x.plan_id, to_char(x.date, 'YYYY-MM-DD') AS date, x.coach_name, x.note, lp.title FROM lesson_log x LEFT JOIN lesson_plans lp ON lp.id = x.plan_id WHERE x.group_id = g.id ORDER BY x.date DESC LIMIT 1) l ON TRUE
+           LEFT JOIN LATERAL (SELECT x.plan_id, to_char(x.date, 'YYYY-MM-DD') AS date, x.coach_name, x.note, lp.title, lp.week, lp.day FROM lesson_log x LEFT JOIN lesson_plans lp ON lp.id = x.plan_id WHERE x.group_id = g.id ORDER BY x.date DESC LIMIT 1) l ON TRUE
           WHERE ($1::int IS NULL OR g.coach_id = $1 OR EXISTS (SELECT 1 FROM training_substitutes s WHERE s.group_id = g.id AND s.coach_id = $1 AND s.date = $2::date))
-          GROUP BY g.id, l.plan_id, l.date, l.coach_name, l.note, l.title ORDER BY g.order_index, g.id`, [mine, kyivToday().date]),
+          GROUP BY g.id, l.plan_id, l.date, l.coach_name, l.note, l.title, l.week, l.day ORDER BY g.order_index, g.id`, [mine, today]),
     ]);
-    res.json({ owner, ages: LESSON_AGES, plans: plans.rows, groups: last.rows, today: kyivToday().date });
+    res.json({ owner, ages: LESSON_AGES, days: LESSON_DAYS, weeks: LESSON_WEEKS, week: mark ? weekOn(mark, today) : null, today, plans: plans.rows,
+      groups: last.rows.map((g: any) => {
+        const age = ageOf(g.name, g.age);
+        const own = days.get(g.group_id) || [];
+        const list = plans.rows.filter((p: any) => p.age === age);
+        // Сьогоднішнє заняття вже записане — показуємо наступне.
+        let next: any = null;
+        for (let i = g.date === today ? 1 : 0; i < 8 && own.length && !next; i += 1) {
+          const date = shiftDate(today, i);
+          const at = own.indexOf(((new Date(`${date}T12:00:00Z`).getUTCDay() + 6) % 7) + 1);
+          if (at >= 0) next = { date, day: dayOf(at, own.length) };
+        }
+        let plan: any = null;
+        if (mark && next) plan = list.find((p: any) => p.week === weekOn(mark, next.date) && p.day === next.day);
+        else if (!mark && list.length) plan = list[(list.findIndex((p: any) => p.id === g.plan_id) + 1) % list.length];
+        // Двічі на тиждень: ката із середи ділять між двома заняттями.
+        const kata = own.length === 2 && plan?.week ? list.find((p: any) => p.week === plan.week && p.day === 'wed')?.blocks?.[3]?.text || null : null;
+        return { ...g, age, plan: plan?.id || null, next: next?.date || null, kata };
+      }) });
+  }));
+  app.get('/api/admin/handbook', requireStaff, route('handbook', async (_req, res) => { res.json({ sections: HANDBOOK }); }));
+  app.put('/api/admin/lesson-week', requireOwner, route('lesson week', async (req, res) => {
+    const week = Number(req.body?.week);
+    if (!Number.isInteger(week) || week < 1 || week > LESSON_WEEKS) return res.status(400).json({ error: `Тиждень: від 1 до ${LESSON_WEEKS}` });
+    await pool.query('INSERT INTO settings (key, value) VALUES ($1, $2) ON CONFLICT (key) DO UPDATE SET value = $2', [WEEK_KEY, JSON.stringify({ monday: mondayOf(kyivToday().date), week })]);
+    log(req, `Тиждень клубу: ${week}`, 'settings', null, { week });
+    res.json({ success: true });
+  }));
+  app.post('/api/admin/lesson-plans/approve', requireOwner, route('plans approve', async (req, res) => {
+    const age = req.body?.age ?? null;
+    if (age !== null && !Object.hasOwn(LESSON_AGES, String(age))) return res.status(400).json({ error: 'Оберіть вік' });
+    const r = await pool.query('UPDATE lesson_plans SET approved = TRUE, updated_at = NOW() WHERE NOT approved AND ($1::text IS NULL OR age = $1)', [age]);
+    log(req, `Затверджено заняття: ${r.rowCount}`, 'lesson_plan', null);
+    res.json({ success: true, count: r.rowCount });
   }));
   const readPlan = (b: any) => {
     const title = cut(b?.title, 120);
