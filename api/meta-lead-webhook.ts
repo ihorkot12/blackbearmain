@@ -205,20 +205,35 @@ async function graphGet(path: string, fields?: string) {
   return body;
 }
 
+async function forgetLead(leadgenId: string) {
+  if (!pool) return;
+  await pool.query('DELETE FROM meta_lead_events WHERE leadgen_id = $1', [leadgenId]).catch((error: any) => {
+    console.error('Meta lead mark was not removed:', error?.message);
+  });
+}
+
 async function processLead(leadgenId: string, formId?: string, adId?: string) {
   const isNew = await markLeadSeen(leadgenId, formId, adId);
   if (!isNew) return { skipped: true, reason: 'duplicate' };
 
-  const lead = await graphGet(
-    leadgenId,
-    'id,created_time,field_data,form_id,ad_id,ad_name,adset_id,adset_name,campaign_id,campaign_name,platform'
-  );
-  const form = lead.form_id ? await graphGet(lead.form_id, 'id,name').catch(() => null) : null;
-  const fields = fieldDataToMap(lead.field_data);
+  let lead: any;
+  let form: any = null;
+  let fields: Record<string, string> = {};
+  try {
+    lead = await graphGet(
+      leadgenId,
+      'id,created_time,field_data,form_id,ad_id,ad_name,adset_id,adset_name,campaign_id,campaign_name,platform'
+    );
+    form = lead.form_id ? await graphGet(lead.form_id, 'id,name').catch(() => null) : null;
+    fields = fieldDataToMap(lead.field_data);
+    await saveLead(lead, fields, form?.name || null);
+  } catch (error) {
+    // Meta повторить запит: без цього повтор вважався б дублем і заявка губилась би.
+    await forgetLead(leadgenId);
+    throw error;
+  }
   const name = clean(getField(fields, ['full_name', 'first_name', 'name'])) || 'Meta Lead';
   const phone = clean(getField(fields, ['phone_number', 'phone'])) || 'Не вказано';
-
-  await saveLead(lead, fields, form?.name || null);
 
   const answers = Object.entries(fields)
     .map(([key, value]) => `<b>${htmlEscape(key)}:</b> ${htmlEscape(value)}`)
@@ -269,17 +284,18 @@ export default async function handler(req: any, res: any) {
       for (const change of entry.changes || []) {
         if (change.field !== 'leadgen') continue;
         const value = change.value || {};
-        if (!value.leadgen_id) continue;
+        if (!/^\d{5,30}$/.test(String(value.leadgen_id || ''))) continue;
 
         processed.push(
-          await processLead(value.leadgen_id, value.form_id, value.ad_id)
+          await processLead(String(value.leadgen_id), value.form_id, value.ad_id)
         );
       }
     }
 
     return res.status(200).json({ success: true, processed });
   } catch (error: any) {
-    console.error('Meta lead webhook failed:', error);
-    return res.status(500).json({ error: error?.message || 'Webhook failed' });
+    // Адреса запиту містить ключ доступу, тому в журнал іде текст без нього.
+    console.error('Meta lead webhook failed:', String(error?.message || error).replace(/access_token=[^&\s]+/g, 'access_token=…'));
+    return res.status(500).json({ error: 'Webhook failed' });
   }
 }

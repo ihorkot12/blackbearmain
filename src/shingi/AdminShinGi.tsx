@@ -2005,7 +2005,7 @@ export const AdminShinGi = () => {
             disabled={!!t.disabled}
             title={t.disabled}
             onClick={() => setTab(t.id)}
-            className={`shrink-0 rounded-xl px-4 py-2.5 text-[11px] font-black uppercase tracking-widest transition-all ${
+            className={`min-h-11 shrink-0 rounded-xl px-4 py-2.5 text-[11px] font-black uppercase tracking-widest transition-all ${
               tab === t.id ? 'bg-red-600 text-white shadow-lg shadow-red-600/20' : 'bg-zinc-900/50 text-zinc-400 hover:text-white'
             } ${t.disabled ? 'cursor-not-allowed opacity-40 hover:text-zinc-400' : ''}`}
           >

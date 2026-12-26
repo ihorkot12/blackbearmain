@@ -202,7 +202,7 @@ export const AdminShop = () => {
           { id: 'orders', label: `Замовлення${openCount ? ` (${openCount})` : ''}` },
           { id: 'products', label: `Товари (${products.length})` },
         ].map((t) => (
-          <button key={t.id} onClick={() => setTab(t.id as any)} className={`px-4 py-2 rounded-xl text-sm font-bold ${tab === t.id ? 'bg-white text-black' : 'text-zinc-400'}`}>
+          <button key={t.id} onClick={() => setTab(t.id as any)} className={`min-h-11 px-4 py-2 rounded-xl text-sm font-bold ${tab === t.id ? 'bg-white text-black' : 'text-zinc-400'}`}>
             {t.label}
           </button>
         ))}

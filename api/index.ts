@@ -6,6 +6,7 @@ import session from 'express-session';
 import crypto from 'crypto';
 import pkg from 'pg';
 import compression from 'compression';
+import { OWNER_SCHEMA, registerOwner } from './_club/owner.js';
 import { checkPassword, digitsOf, ensureSecuritySchema, issuedBefore, loginFailed, loginPassed, loginWait, parentSessionAlive, phoneOwners, restoreRecord, trashLeads, trashParticipant, uaPhone } from './_shared/security.js';
 import helmet from 'helmet';
 import bcrypt from 'bcryptjs';
@@ -734,6 +735,7 @@ async function initDb() {
     `);
 
     await ensureSecuritySchema(schemaStep);
+    await schemaStep(OWNER_SCHEMA);
 
     // Seed initial admin if empty
     const adminRes = await client.query("SELECT COUNT(*) as count FROM admin_users");
@@ -3345,7 +3347,7 @@ async function startServer() {
     const user = (req as any).user;
     try {
       // Limit to 100 most recent leads to save bandwidth/quota
-      let query = "SELECT * FROM leads";
+      let query = "SELECT *, to_char(next_date, 'YYYY-MM-DD') AS next_date FROM leads";
       const params: any[] = [];
 
       if (user.role === 'coach' && user.coach_id) {
@@ -3353,7 +3355,7 @@ async function startServer() {
         params.push(user.coach_id);
       }
 
-      query += " ORDER BY created_at DESC LIMIT 100";
+      query += " ORDER BY created_at DESC LIMIT 500";
       const result = await pool.query(query, params);
       res.json(result.rows);
     } catch (e: any) {
@@ -3648,39 +3650,7 @@ async function startServer() {
     }
   });
 
-  app.put("/api/leads/:id", requireOffice, async (req, res) => {
-    if (!pool) return res.status(500).json({ error: "Database not configured" });
-    const { name, phone, age_group, location, status, value, assigned_coach_id, converted_participant_id } = req.body;
-    try {
-      await pool.query(
-        `UPDATE leads
-         SET name = $1,
-             phone = $2,
-             age_group = $3,
-             location = $4,
-             status = $5,
-             value = $6,
-             assigned_coach_id = $7,
-             converted_participant_id = $8
-         WHERE id = $9`,
-        [
-          name,
-          phone,
-          age_group,
-          location,
-          status,
-          value === '' || value === undefined ? 0 : value,
-          assigned_coach_id || null,
-          converted_participant_id || null,
-          req.params.id
-        ]
-      );
-      res.json({ success: true });
-    } catch (e) {
-      console.error("Failed to update lead:", e);
-      res.status(500).json({ error: "Failed to update lead" });
-    }
-  });
+
 
   // Caches for Optimization
   let initCache: any = null;
@@ -4753,6 +4723,7 @@ async function startServer() {
     sendAdminTelegram: (text) => sendTelegramMessage(text),
     sendCoachTelegram: (chatId, text) => sendCoachTelegramBotMessage(chatId, text),
   });
+  registerOwner({ app, pool, requireOffice, requireStaff, logAuditAction });
   registerStaffHome({ app, pool, requireStaff, canAccessParticipant, logAuditAction, notifyParent: (id, type, message) => notifyParent(id, type, message, undefined, true) });
   registerClubEvents({ app, pool, requireStaff, getParentParticipantId, getParentFamilyParticipantIds, logAuditAction, notifyParent: (id, type, message) => notifyParent(id, type, message, undefined, true) });
   registerDocumentsAndHealth({ app, pool, requireStaff, requireAdmin, getParentParticipantId, getParentFamilyParticipantIds, notifyParent: (id, type, message) => notifyParent(id, type, message), logAuditAction });
@@ -5810,8 +5781,8 @@ async function startServer() {
       if (!isBcryptHash(hashedPassword)) {
         hashedPassword = await bcrypt.hash(rawPassword, 10);
       }
-      await pool.query(
-        "INSERT INTO participants (name, age, birthday, group_id, parent_login, parent_password, payment_status, status, parent_name, phone, parent_phone, email, member_type, belt, achievements_text, attendance_frozen, attendance_frozen_until, attendance_freeze_note) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18)",
+      const created = await pool.query(
+        "INSERT INTO participants (name, age, birthday, group_id, parent_login, parent_password, payment_status, status, parent_name, phone, parent_phone, email, member_type, belt, achievements_text, attendance_frozen, attendance_frozen_until, attendance_freeze_note) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18) RETURNING id",
         [
           String(name).trim(),
           Number(age) > 0 ? Math.round(Number(age)) : null,
@@ -5833,7 +5804,7 @@ async function startServer() {
           String(attendance_freeze_note || '').trim()
         ]
       );
-      res.json({ success: true, parent_login: finalLogin, parent_password: rawPassword });
+      res.json({ success: true, id: created.rows[0].id, parent_login: finalLogin, parent_password: rawPassword });
     } catch (e) {
       console.error(e);
       res.status(500).json({ error: "Не вдалося зберегти учня. Спробуйте ще раз" });
@@ -7560,7 +7531,7 @@ async function startServer() {
         query += " WHERE g.coach_id = $1";
         params.push(user.coach_id);
       }
-      query += " ORDER BY n.created_at DESC LIMIT 100";
+      query += " ORDER BY n.created_at DESC LIMIT 600";
       const result = await pool.query(query, params);
       res.json(result.rows);
     } catch (e) {
@@ -7568,30 +7539,6 @@ async function startServer() {
     }
   });
 
-  app.delete("/api/notifications", requireStaff, async (req, res) => {
-    if (!pool) return res.status(500).json({ error: "Database not configured" });
-    const user = (req as any).user;
-    try {
-      let result;
-      if (user.role === 'admin') {
-        result = await pool.query("DELETE FROM notifications");
-      } else if (user.role === 'coach' && user.coach_id) {
-        result = await pool.query(`
-          DELETE FROM notifications
-          WHERE participant_id IN (
-            SELECT p.id FROM participants p
-            JOIN groups g ON p.group_id = g.id
-            WHERE g.coach_id = $1
-          )
-        `, [user.coach_id]);
-      } else {
-        return res.status(403).json({ error: "Forbidden" });
-      }
-      res.json({ success: true, deleted: result?.rowCount || 0 });
-    } catch (e) {
-      res.status(500).json({ error: "Failed to clear notifications" });
-    }
-  });
 
   app.delete("/api/notifications/:id", requireOffice, async (req, res) => {
     if (!pool) return res.status(500).json({ error: "Database not configured" });
@@ -7603,31 +7550,7 @@ async function startServer() {
     }
   });
 
-  app.delete("/api/messages", requireStaff, async (req, res) => {
-    if (!pool) return res.status(500).json({ error: "Database not configured" });
-    const user = (req as any).user;
-    try {
-      let result;
-      if (user.role === 'admin') {
-        result = await pool.query("DELETE FROM messages");
-      } else if (user.role === 'coach' && user.coach_id) {
-        result = await pool.query(`
-          DELETE FROM messages
-          WHERE participant_id IN (
-            SELECT p.id FROM participants p
-            JOIN groups g ON p.group_id = g.id
-            WHERE g.coach_id = $1
-          )
-        `, [user.coach_id]);
-      } else {
-        return res.status(403).json({ error: "Forbidden" });
-      }
-      res.json({ success: true, deleted: result?.rowCount || 0 });
-    } catch (e) {
-      console.error("Failed to clear messages:", e);
-      res.status(500).json({ error: "Failed to clear messages" });
-    }
-  });
+
 
   // Financial Reports
   app.get("/api/reports/finance", requireStaff, async (req, res) => {
@@ -8047,16 +7970,6 @@ async function startServer() {
     }
   });
 
-  app.delete("/api/audit-logs", requireAdmin, async (req, res) => {
-    if (!pool) return res.status(500).json({ error: "Database not configured" });
-    try {
-      const result = await pool.query("DELETE FROM audit_logs");
-      res.json({ success: true, deleted: result.rowCount || 0 });
-    } catch (e) {
-      console.error('Failed to clear audit logs:', e);
-      res.status(500).json({ error: "Failed to clear logs" });
-    }
-  });
 
   app.delete("/api/audit-logs/test-artifacts", requireAdmin, async (req, res) => {
     if (!pool) return res.status(500).json({ error: "Database not configured" });

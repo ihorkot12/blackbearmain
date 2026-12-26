@@ -26,6 +26,9 @@ import { BeltRequirementsCard, DuplicateMergePanel, HealthDocsPanel, DocumentsEd
 import { ParticipantCards } from './admin/ParticipantCards';
 import { AccessDialog, StudentCard, makeParentPassword } from './admin/StudentCard';
 import { Trash } from './admin/Trash';
+import { ClubReport } from './admin/ClubReport';
+import { Leads } from './admin/Leads';
+import { Journal, Notifications, Registrations } from './admin/Journals';
 import { clearMarks, dropMarks, keepMarks, pendingFor, usePendingMarks } from './admin/pendingMarks';
 import { PasswordDialog } from './components/PasswordDialog';
 import { RatingScreen } from './admin/RatingScreen';
@@ -332,7 +335,7 @@ export const LoginPage = () => {
 
 const ADMIN_LAUNCH_TABS = new Set([
   'dashboard', 'today', 'attendance', 'parent_messages', 'homework', 'participants', 'groups', 'schedule', 'events', 'registrations', 'rating', 'rank_management',
-  'crm', 'leads', 'shop', 'shingi', 'manual', 'notifications', 'content', 'coaches', 'locations', 'admin_users', 'audit_logs', 'trash', 'settings'
+  'crm', 'report', 'leads', 'shop', 'shingi', 'manual', 'notifications', 'content', 'coaches', 'locations', 'admin_users', 'audit_logs', 'trash', 'settings'
 ]);
 
 const getAdminLaunchParams = () => {
@@ -467,7 +470,7 @@ export const AdminPage = () => {
         setAuthChecked(true);
         
         // If coach and activeTab is restricted, switch to first allowed tab
-        if (data.role === 'coach' && ['leads', 'registrations', 'content', 'coaches', 'locations', 'settings', 'admin_users', 'notifications', 'audit_logs', 'trash'].includes(activeTab)) {
+        if (data.role === 'coach' && ['leads', 'registrations', 'content', 'coaches', 'locations', 'settings', 'admin_users', 'notifications', 'audit_logs', 'trash', 'report'].includes(activeTab)) {
           setActiveTab('today');
         }
       } catch (e) {
@@ -481,7 +484,7 @@ export const AdminPage = () => {
   useTabHistory(activeTab, setActiveTab, ADMIN_LAUNCH_TABS, 'dashboard', () => setIsMobileMenuOpen(false));
 
   const handleQuickAction = (tab: string, action?: string) => {
-    if (role === 'coach' && ['leads', 'registrations', 'content', 'coaches', 'locations', 'settings', 'admin_users', 'notifications', 'audit_logs', 'trash'].includes(tab)) {
+    if (role === 'coach' && ['leads', 'registrations', 'content', 'coaches', 'locations', 'settings', 'admin_users', 'notifications', 'audit_logs', 'trash', 'report'].includes(tab)) {
       setInitialAction(null);
       setActiveTab('today');
       setIsMobileMenuOpen(false);
@@ -582,6 +585,7 @@ export const AdminPage = () => {
     {
       title: 'Гроші й заявки',
       items: [
+        { id: 'report', label: 'Звіт клубу', icon: TrendingUp, roles: ['admin'] },
         { id: 'crm', label: role === 'coach' ? 'Мої фінанси' : 'Фінанси', icon: BarChart3, roles: ['admin', 'coach'] },
         { id: 'leads', label: 'Заявки', icon: UserPlus, roles: ['admin'] },
         { id: 'shop', label: 'Магазин', icon: ShoppingBag, roles: ['admin'] },
@@ -894,9 +898,10 @@ export const AdminPage = () => {
               {activeTab === 'shingi' && role === 'admin' && <AdminShinGi />}
               {activeTab === 'shop' && role === 'admin' && <AdminShop />}
               {activeTab === 'content' && <ContentEditor initialAction={initialAction} onActionComplete={() => setInitialAction(null)} />}
-              {activeTab === 'audit_logs' && <AuditLogsViewer />}
+              {activeTab === 'audit_logs' && <Journal />}
+              {activeTab === 'report' && role === 'admin' && <ClubReport onOpen={handleQuickAction} />}
               {activeTab === 'trash' && role === 'admin' && <Trash />}
-      {activeTab === 'leads' && <LeadsViewer />}
+      {activeTab === 'leads' && <Leads />}
               {activeTab === 'crm' && <CRMFinance role={role} coachId={coachId} initialAction={initialAction} onActionComplete={() => setInitialAction(null)} />}
               {activeTab === 'coaches' && <CoachesEditor />}
               {activeTab === 'locations' && <LocationsEditor />}
@@ -905,10 +910,10 @@ export const AdminPage = () => {
               {activeTab === 'events' && <EventsManager />}
               {activeTab === 'schedule' && <ScheduleEditor initialAction={initialAction} onActionComplete={() => setInitialAction(null)} role={role} coachId={coachId} />}
               {activeTab === 'participants' && <ParticipantsEditor onOpen={handleQuickAction} initialAction={initialAction} onActionComplete={() => setInitialAction(null)} role={role} coachId={coachId} />}
-              {activeTab === 'registrations' && <RegistrationManager onEdit={(id) => handleQuickAction('participants', `edit:${id}`)} />}
+              {activeTab === 'registrations' && <Registrations onEdit={(id) => handleQuickAction('participants', `edit:${id}`)} />}
               {activeTab === 'today' && <TodayTraining onOpen={handleQuickAction} initialAction={initialAction} onActionComplete={() => setInitialAction(null)} />}
               {activeTab === 'attendance' && <AttendanceEditor role={role} coachId={coachId} initialAction={initialAction} onActionComplete={() => setInitialAction(null)} />}
-              {activeTab === 'notifications' && <NotificationsViewer />}
+              {activeTab === 'notifications' && <Notifications />}
               {activeTab === 'rating' && <RatingScreen />}
               {activeTab === 'rank_management' && <RankManagement initialAction={initialAction} onActionComplete={() => setInitialAction(null)} />}
               {activeTab === 'homework' && <HomeworkCoachModule role={role} coachId={coachId} />}
@@ -1774,155 +1779,6 @@ const RankManagement = ({ initialAction, onActionComplete }: { initialAction?: s
   );
 };
 
-const NotificationsViewer = () => {
-  const [notifications, setNotifications] = useState<any[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [isClearing, setIsClearing] = useState(false);
-  const [showClearConfirm, setShowClearConfirm] = useState(false);
-
-  const fetchNotifications = async () => {
-    const token = localStorage.getItem('admin_token');
-    try {
-      const res = await fetch('/api/notifications', {
-        headers: { 'Authorization': `Bearer ${token}` }
-      });
-      const data = await res.json();
-      setNotifications(Array.isArray(data) ? data : []);
-    } catch (e) {
-      toast.error('Помилка завантаження сповіщень');
-    }
-    setLoading(false);
-  };
-
-  const handleClearAll = async () => {
-    setIsClearing(true);
-    const token = localStorage.getItem('admin_token');
-    try {
-      const res = await fetch('/api/notifications', {
-        method: 'DELETE',
-        headers: { 'Authorization': `Bearer ${token}` }
-      });
-      if (res.ok) {
-        toast.success('Всі сповіщення видалено');
-        fetchNotifications();
-      }
-    } catch (e) {
-      toast.error('Помилка при видаленні');
-    }
-    setIsClearing(false);
-    setShowClearConfirm(false);
-  };
-
-  const handleDeleteOne = async (id: number) => {
-    const token = localStorage.getItem('admin_token');
-    try {
-      const res = await fetch(`/api/notifications/${id}`, {
-        method: 'DELETE',
-        headers: { 'Authorization': `Bearer ${token}` }
-      });
-      if (res.ok) {
-        fetchNotifications();
-      }
-    } catch (e) {
-      toast.error('Помилка при видаленні');
-    }
-  };
-
-  useEffect(() => {
-    fetchNotifications();
-  }, []);
-
-  if (loading) return (
-    <div className="flex items-center justify-center h-96">
-      <RefreshCw className="animate-spin text-red-600" size={48} />
-    </div>
-  );
-
-  return (
-    <div className="space-y-6 lg:space-y-8">
-      <div className="flex flex-col lg:flex-row justify-between items-start lg:items-end gap-6">
-        <div>
-          <h2 className="text-3xl lg:text-4xl font-black uppercase tracking-tighter mb-2">Сповіщення</h2>
-          <p className="text-zinc-500 font-medium text-sm lg:text-base">Історія надісланих сповіщень батькам</p>
-        </div>
-        {notifications.length > 0 && (
-          <button 
-            onClick={() => setShowClearConfirm(true)}
-            disabled={isClearing}
-            className="px-6 py-3 bg-red-600/10 text-red-600 rounded-xl font-black uppercase tracking-widest text-[10px] hover:bg-red-600 hover:text-white transition-all border border-red-600/20 disabled:opacity-50"
-          >
-            {isClearing ? 'Очищення...' : 'Очистити все'}
-          </button>
-        )}
-      </div>
-
-      <ConfirmModal 
-        isOpen={showClearConfirm}
-        onClose={() => setShowClearConfirm(false)}
-        onConfirm={handleClearAll}
-        title="Очистити всі сповіщення?"
-        message="Ця дія видалить всю історію сповіщень без можливості відновлення."
-        loading={isClearing}
-      />
-
-      <div className="bg-zinc-900/30 rounded-[2rem] lg:rounded-[3rem] border border-white/5 overflow-hidden">
-        <div className="overflow-x-auto">
-          <table className="w-full text-left border-collapse min-w-[600px]">
-            <thead>
-              <tr className="border-b border-white/5">
-                <th className="p-6 lg:p-8 text-[10px] font-black uppercase tracking-[0.2em] text-zinc-500">Учень / Батьки</th>
-                <th className="p-6 lg:p-8 text-[10px] font-black uppercase tracking-[0.2em] text-zinc-500">Повідомлення</th>
-                <th className="p-6 lg:p-8 text-[10px] font-black uppercase tracking-[0.2em] text-zinc-500">Тип</th>
-                <th className="p-6 lg:p-8 text-[10px] font-black uppercase tracking-[0.2em] text-zinc-500">Дата</th>
-                <th className="p-6 lg:p-8 text-[10px] font-black uppercase tracking-[0.2em] text-zinc-500 text-right">Дії</th>
-              </tr>
-            </thead>
-            <tbody>
-              {notifications.map(n => (
-                <tr key={n.id} className="border-b border-white/5 hover:bg-white/[0.02] transition-colors">
-                  <td className="p-6 lg:p-8">
-                    <div className="font-bold text-sm lg:text-base">{n.participant_name}</div>
-                    <div className="text-[10px] text-zinc-500 font-bold uppercase tracking-widest mt-1">ID: {n.participant_id}</div>
-                  </td>
-                  <td className="p-6 lg:p-8">
-                    <p className="text-zinc-300 text-xs lg:text-sm max-w-md leading-relaxed">{n.message}</p>
-                  </td>
-                  <td className="p-6 lg:p-8">
-                    <span className={`px-3 py-1 rounded-lg text-[9px] font-black uppercase tracking-widest ${
-                      n.type === 'attendance' ? 'bg-orange-500/20 text-orange-500' : 
-                      n.type === 'payment' ? 'bg-green-500/20 text-green-500' : 'bg-zinc-800 text-zinc-500'
-                    }`}>
-                      {n.type === 'attendance' ? 'Відвідуваність' : n.type === 'payment' ? 'Оплата' : n.type}
-                    </span>
-                  </td>
-                  <td className="p-6 lg:p-8">
-                    <div className="text-zinc-500 font-bold text-[10px] uppercase tracking-widest">
-                      {new Date(n.created_at).toLocaleString('uk-UA')}
-                    </div>
-                  </td>
-                  <td className="p-6 lg:p-8 text-right">
-                    <button 
-                      onClick={() => handleDeleteOne(n.id)}
-                      className="p-2 text-zinc-600 hover:text-red-500 transition-colors"
-                    >
-                      <Trash2 size={16} />
-                    </button>
-                  </td>
-                </tr>
-              ))}
-              {notifications.length === 0 && (
-                <tr>
-                  <td colSpan={4} className="p-20 text-center text-zinc-500 font-bold italic">Сповіщень ще не було</td>
-                </tr>
-              )}
-            </tbody>
-          </table>
-        </div>
-      </div>
-    </div>
-  );
-};
-
 const SettingsEditor = () => {
   const [settings, setSettings] = useState<any>({});
   const [loading, setLoading] = useState(true);
@@ -2181,10 +2037,10 @@ const AdminUsersEditor = () => {
 
   return (
     <div className="space-y-12">
-      <div className="flex items-center justify-between">
+      <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
         <div>
-          <h1 className="text-5xl font-black uppercase tracking-tighter mb-4">Керування акаунтами</h1>
-          <p className="text-zinc-500 font-medium max-w-2xl">Створення та редагування акаунтів для тренерів та адміністраторів.</p>
+          <h1 className="text-5xl font-black uppercase tracking-tighter mb-4">Акаунти</h1>
+          <p className="text-zinc-500 font-medium max-w-2xl">Хто може входити в систему: тренери й адміністратори.</p>
         </div>
         <button 
           onClick={() => {
@@ -2192,7 +2048,7 @@ const AdminUsersEditor = () => {
             setFormData({ login: '', password: '', role: 'coach', name: '', coach_id: '' });
             setShowModal(true);
           }}
-          className="bg-red-600 hover:bg-red-700 text-white px-10 py-5 rounded-3xl font-black uppercase tracking-widest text-xs transition-all shadow-2xl shadow-red-600/20 flex items-center gap-4 group"
+          className="justify-center bg-red-600 hover:bg-red-700 text-white px-10 py-4 rounded-2xl font-black uppercase tracking-widest text-xs transition-all shadow-2xl shadow-red-600/20 flex items-center gap-4 group"
         >
           <Plus size={20} className="group-hover:scale-110 transition-transform" />
           Додати акаунт
@@ -2205,7 +2061,21 @@ const AdminUsersEditor = () => {
         </p>
       )}
 
-      <div className="bg-zinc-900/50 border border-white/5 rounded-[3rem] overflow-x-auto backdrop-blur-xl">
+      <ul className="divide-y divide-white/10 overflow-hidden rounded-3xl border border-white/10 bg-zinc-900/50 lg:hidden">
+        {users.map((user) => (
+          <li key={user.id} className="flex items-center gap-2 py-3 pl-5 pr-3">
+            <div className="min-w-0 flex-1">
+              <p className="truncate font-bold">{user.name || user.login}</p>
+              <p className="truncate text-sm text-zinc-400">{[user.role === 'admin' ? 'адміністратор' : 'тренер', user.login].join(', ')}</p>
+              {user.role === 'coach' && !user.coach_id && <p className="text-sm font-semibold text-amber-300">Не привʼязаний: не бачить учнів</p>}
+            </div>
+            <button type="button" aria-label={`Змінити: ${user.name}`} onClick={() => { setEditingUser(user); setFormData({ ...user, coach_id: user.coach_id || '', password: '' }); setShowModal(true); }} className="flex h-12 w-12 items-center justify-center rounded-2xl border border-white/10 text-zinc-300"><Edit2 size={18} /></button>
+            <button type="button" aria-label={`Видалити: ${user.name}`} onClick={() => setConfirmDelete({ id: user.id, name: user.name })} className="flex h-12 w-12 items-center justify-center rounded-2xl border border-white/10 text-zinc-400"><Trash2 size={18} /></button>
+          </li>
+        ))}
+      </ul>
+
+      <div className="hidden lg:block bg-zinc-900/50 border border-white/5 rounded-[3rem] overflow-x-auto backdrop-blur-xl">
         <table className="w-full text-left border-collapse">
           <thead>
             <tr className="border-b border-white/5">
@@ -2470,6 +2340,9 @@ const ParticipantsEditor = ({ onOpen, initialAction, onActionComplete, role, coa
         attendance_frozen_until: '',
         attendance_freeze_note: ''
       });
+      onActionComplete?.();
+    } else if (initialAction?.startsWith('group:')) {
+      setFilterGroupId(initialAction.slice(6));
       onActionComplete?.();
     } else if (initialAction?.startsWith('filter:')) {
       setFilterState(initialAction.slice(7));
@@ -4569,7 +4442,7 @@ const ContentEditor = ({ initialAction, onActionComplete }: { initialAction?: st
           <button
             key={s.id}
             onClick={() => setActiveSection(s.id)}
-            className={`flex items-center gap-3 px-5 lg:px-6 py-3 lg:py-4 rounded-2xl font-black uppercase tracking-widest text-[9px] lg:text-[10px] whitespace-nowrap transition-all border ${
+            className={`flex min-h-11 shrink-0 items-center gap-3 px-5 lg:px-6 py-3 lg:py-4 rounded-2xl font-black uppercase tracking-widest text-[9px] lg:text-[10px] whitespace-nowrap transition-all border ${
               activeSection === s.id 
                 ? 'bg-red-600 border-red-600 text-white shadow-lg' 
                 : 'bg-zinc-900/50 border-white/5 text-zinc-500 hover:border-white/10'
@@ -4791,7 +4664,7 @@ const CoachesEditor = () => {
   if (editingCoach) {
     return (
       <div className="max-w-3xl">
-        <div className="flex justify-between items-center mb-8">
+        <div className="mb-6 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
           <h2 className="text-3xl font-bold">Редагування тренера</h2>
           <div className="flex gap-4">
             <button 
@@ -4802,7 +4675,7 @@ const CoachesEditor = () => {
             </button>
             <button 
               onClick={() => handleSaveCoach(editingCoach)}
-              className="flex items-center gap-2 bg-red-600 hover:bg-red-700 text-white px-6 py-2 rounded-xl font-bold transition-colors"
+              className="flex min-h-12 items-center justify-center gap-2 bg-red-600 hover:bg-red-700 text-white px-6 rounded-2xl font-bold transition-colors"
             >
               <Save size={18} />
               Зберегти
@@ -4910,7 +4783,7 @@ const CoachesEditor = () => {
 
   return (
     <div>
-      <div className="flex justify-between items-center mb-8">
+      <div className="mb-6 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex items-center gap-4">
           <h2 className="text-3xl font-bold">Тренери</h2>
           <button 
@@ -4923,7 +4796,7 @@ const CoachesEditor = () => {
         </div>
         <button 
           onClick={() => setEditingCoach(emptyCoach)}
-          className="flex items-center gap-2 bg-red-600 hover:bg-red-700 text-white px-6 py-2 rounded-xl font-bold transition-colors"
+          className="flex min-h-12 items-center justify-center gap-2 bg-red-600 hover:bg-red-700 text-white px-6 rounded-2xl font-bold transition-colors"
         >
           <Plus size={18} />
           Додати тренера
@@ -5065,7 +4938,7 @@ const LocationsEditor = () => {
 
   return (
     <div>
-      <div className="flex justify-between items-center mb-8">
+      <div className="mb-6 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex items-center gap-4">
           <h2 className="text-3xl font-bold">Локації</h2>
           <button 
@@ -5078,7 +4951,7 @@ const LocationsEditor = () => {
         </div>
         <button 
           onClick={() => setEditingLocation({ name: '', address: '', map_link: '', order_index: 0 })}
-          className="flex items-center gap-2 bg-red-600 hover:bg-red-700 text-white px-6 py-2 rounded-xl font-bold transition-colors"
+          className="flex min-h-12 items-center justify-center gap-2 bg-red-600 hover:bg-red-700 text-white px-6 rounded-2xl font-bold transition-colors"
         >
           <Plus size={18} />
           Додати локацію
@@ -5136,7 +5009,7 @@ const LocationsEditor = () => {
 
       <div className="grid grid-cols-1 gap-4">
         {Array.isArray(locations) && locations.map(loc => (
-          <div key={loc.id} className="bg-zinc-900 p-6 rounded-2xl border border-white/5 flex justify-between items-center">
+          <div key={loc.id} className="bg-zinc-900 p-6 rounded-2xl border border-white/5 flex flex-col gap-4 sm:flex-row sm:justify-between sm:items-center">
             <div>
               <h3 className="text-xl font-bold">{loc.name}</h3>
               <p className="text-zinc-400">{loc.address}</p>
@@ -5868,6 +5741,18 @@ const CRMFinance = ({ role, coachId, initialAction, onActionComplete }: { role: 
 
   const handleAddPayment = () => savePayment(newPayment, () => { setIsAddingPayment(false); fetchData(); });
   const [confirmPayment, setConfirmPayment] = useState<any>(null);
+  const downloadPayments = () => {
+    const kinds: Record<string, string> = { subscription: 'Абонемент', exam: 'Атестація', equipment: 'Екіпірування', other: 'Інше' };
+    const ways: Record<string, string> = { cash: 'Готівка', card: 'Картка' };
+    const cell = (v: any) => { const t = String(v ?? '').replace(/"/g, '""'); return `"${/^[=+\-@]/.test(t) ? `'${t}` : t}"`; };
+    const rows = [['Дата', 'Учень', 'Група', 'За що', 'Як', 'Сума, грн'], ...payments.map((p) => [new Date(p.date).toLocaleDateString('uk-UA'), p.participant_name, p.group_name || '', kinds[p.type] || p.type, ways[p.method] || 'Картка на сайті', String(Number(p.amount)).replace('.', ',')])];
+    const url = URL.createObjectURL(new Blob([`\uFEFF${rows.map((row) => row.map(cell).join(';')).join('\r\n')}`], { type: 'text/csv;charset=utf-8' }));
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `oplaty-${year}-${String(month).padStart(2, '0')}.csv`;
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(url), 2000);
+  };
   // Тренер скасовує лише свіжу готівку, далі це робить адміністратор.
   const canCancelPayment = (pay: any) => pay.method === 'cash' && (role !== 'coach' || Date.now() - new Date(pay.created_at).getTime() < 24 * 3600 * 1000);
 
@@ -6195,7 +6080,8 @@ const CRMFinance = ({ role, coachId, initialAction, onActionComplete }: { role: 
       <div className="bg-zinc-900/50 rounded-[2.5rem] border border-white/5 overflow-hidden">
         <div className="p-8 border-b border-white/5 flex flex-col md:flex-row justify-between items-center gap-6">
           <h3 className="text-xl font-black uppercase tracking-tight">Історія оплат</h3>
-          <div className="flex gap-4">
+          <div className="flex flex-wrap gap-2">
+            <button type="button" disabled={payments.length === 0} onClick={downloadPayments} className="flex min-h-11 items-center gap-2 rounded-xl border border-white/10 px-4 text-sm font-semibold disabled:opacity-40"><Download size={16} />Таблиця</button>
             <select 
               value={month} 
               onChange={e => setMonth(parseInt(e.target.value))}
@@ -6447,604 +6333,3 @@ const CRMFinance = ({ role, coachId, initialAction, onActionComplete }: { role: 
   );
 };
 
-const RegistrationManager = ({ onEdit }: { onEdit?: (id: number) => void }) => {
-  const [newParticipants, setNewParticipants] = useState<any[]>([]);
-  const [loading, setLoading] = useState(true);
-
-  const fetchData = async () => {
-    setLoading(true);
-    const token = localStorage.getItem('admin_token');
-    try {
-      const res = await fetch('/api/participants', {
-        headers: { 'Authorization': `Bearer ${token}` }
-      });
-      const data = await res.json();
-      if (Array.isArray(data)) {
-        setNewParticipants(data.filter(p => p.status === 'new'));
-      }
-    } catch (e) {
-      toast.error('Помилка завантаження');
-    }
-    setLoading(false);
-  };
-
-  useEffect(() => {
-    fetchData();
-  }, []);
-
-  const handleConfirm = async (id: number) => {
-    const token = localStorage.getItem('admin_token');
-    try {
-      const res = await fetch(`/api/participants/${id}`, {
-        method: 'PUT',
-        headers: { 
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${token}`
-        },
-        body: JSON.stringify({ status: 'active' })
-      });
-      if (res.ok) {
-        toast.success('Учасника підтверджено');
-        fetchData();
-      }
-    } catch (e) {
-      toast.error('Помилка підтвердження');
-    }
-  };
-
-  const handleDelete = async (id: number) => {
-    const token = localStorage.getItem('admin_token');
-    try {
-      const res = await fetch(`/api/participants/${id}`, {
-        method: 'DELETE',
-        headers: { 'Authorization': `Bearer ${token}` }
-      });
-      if (res.ok) {
-        toast.success('Заявку видалено');
-        fetchData();
-      }
-    } catch (e) {
-      toast.error('Помилка видалення');
-    }
-  };
-
-  if (loading) return (
-    <div className="flex items-center justify-center h-96">
-      <RefreshCw className="animate-spin text-red-600" size={48} />
-    </div>
-  );
-
-  return (
-    <div className="space-y-8">
-      <div>
-        <h2 className="text-3xl lg:text-4xl font-black uppercase tracking-tighter mb-2">Нові реєстрації</h2>
-        <p className="text-zinc-500 font-medium">Учасники, які зареєструвалися через сайт та очікують підтвердження</p>
-      </div>
-
-      <div className="grid gap-4">
-        {newParticipants.length > 0 ? newParticipants.map(p => (
-          <motion.div 
-            key={p.id}
-            initial={{ opacity: 0, y: 10 }}
-            animate={{ opacity: 1, y: 0 }}
-            className="bg-zinc-900/30 backdrop-blur-md p-6 rounded-3xl border border-white/5 flex flex-col md:flex-row justify-between items-start md:items-center gap-6"
-          >
-            <div className="flex items-center gap-4">
-              <div className="w-12 h-12 bg-red-600 text-white rounded-xl flex items-center justify-center font-black text-xl">
-                {p.name[0]}
-              </div>
-              <div>
-                <h4 className="text-lg font-black uppercase tracking-tight">{p.name}</h4>
-                <div className="flex flex-wrap gap-x-4 gap-y-1 mt-1">
-                  <p className="text-[10px] text-zinc-500 font-bold uppercase tracking-widest flex items-center gap-1">
-                    <User size={10} /> {p.parent_name || 'Не вказано'}
-                  </p>
-                  <p className="text-[10px] text-zinc-500 font-bold uppercase tracking-widest flex items-center gap-1">
-                    <Phone size={10} /> {p.phone}
-                  </p>
-                  <p className="text-[10px] text-zinc-500 font-bold uppercase tracking-widest flex items-center gap-1">
-                    <Users size={10} /> {p.group_name || 'Без групи'}
-                  </p>
-                  <p className="text-[10px] text-zinc-500 font-bold uppercase tracking-widest flex items-center gap-1">
-                    <Calendar size={10} /> {p.age} років
-                  </p>
-                </div>
-              </div>
-            </div>
-            
-            <div className="flex gap-3 w-full md:w-auto">
-              <button 
-                onClick={() => onEdit?.(p.id)}
-                className="flex-1 md:flex-none px-6 py-3 bg-white/5 text-white rounded-xl font-black uppercase tracking-widest text-[10px] hover:bg-white/10 transition-all border border-white/5 flex items-center justify-center gap-2"
-              >
-                <Edit2 size={14} />
-                Редагувати
-              </button>
-              <button 
-                onClick={() => handleConfirm(p.id)}
-                className="flex-1 md:flex-none px-6 py-3 bg-red-600 text-white rounded-xl font-black uppercase tracking-widest text-[10px] hover:bg-red-700 transition-all shadow-lg shadow-red-600/20 flex items-center justify-center gap-2"
-              >
-                <CheckCircle2 size={14} />
-                Підтвердити
-              </button>
-              <button 
-                onClick={() => handleDelete(p.id)}
-                className="flex-1 md:flex-none px-6 py-3 bg-white/5 text-white rounded-xl font-black uppercase tracking-widest text-[10px] hover:bg-white/10 transition-all border border-white/5 flex items-center justify-center gap-2"
-              >
-                <Trash2 size={14} />
-                Видалити
-              </button>
-            </div>
-          </motion.div>
-        )) : (
-          <div className="text-center py-20 bg-zinc-900/10 rounded-[3rem] border border-dashed border-white/5">
-            <Smile size={48} className="text-zinc-800 mx-auto mb-4" />
-            <p className="text-zinc-500 font-bold uppercase tracking-widest text-xs">Нових реєстрацій немає</p>
-          </div>
-        )}
-      </div>
-    </div>
-  );
-};
-
-const AuditLogsViewer = () => {
-  const [logs, setLogs] = useState<any[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
-  const [clearingTarget, setClearingTarget] = useState<string | null>(null);
-
-  useEffect(() => {
-    fetchLogs();
-  }, []);
-
-  const fetchLogs = async () => {
-    setIsLoading(true);
-    const token = localStorage.getItem('admin_token');
-    try {
-      const res = await fetch('/api/audit-logs?limit=200', {
-        headers: { 'Authorization': `Bearer ${token}` }
-      });
-      const data = await res.json();
-      setLogs(data);
-    } catch (e) {
-      toast.error('Помилка завантаження журналу');
-    } finally {
-      setIsLoading(false);
-    }
-  };
-
-  const clearJournal = async (target: string, endpoint: string, label: string, afterClear?: () => void) => {
-    if (!window.confirm(`Очистити ${label}? Цю дію неможливо скасувати.`)) return;
-    const token = localStorage.getItem('admin_token');
-    setClearingTarget(target);
-    try {
-      const res = await fetch(endpoint, {
-        method: 'DELETE',
-        headers: { 'Authorization': `Bearer ${token}` }
-      });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) {
-        toast.error(data.error || `Не вдалося очистити ${label}`);
-        return;
-      }
-      afterClear?.();
-      toast.success(`${label} очищено${data.deleted !== undefined ? `: ${data.deleted}` : ''}`);
-    } catch (e) {
-      toast.error(`Помилка очищення: ${label}`);
-    } finally {
-      setClearingTarget(null);
-    }
-  };
-
-  const getActionColor = (action: string) => {
-    if (action.includes('оплату')) return 'text-green-500 bg-green-500/10';
-    if (action.includes('відвідування')) return 'text-blue-500 bg-blue-500/10';
-    if (action.includes('рангу')) return 'text-purple-500 bg-purple-500/10';
-    if (action.includes('досягнення')) return 'text-amber-500 bg-amber-500/10';
-    return 'text-zinc-400 bg-white/5';
-  };
-
-  return (
-    <div className="p-4 lg:p-12 space-y-8 animate-in fade-in duration-500">
-      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-6">
-        <div>
-          <h1 className="text-4xl lg:text-7xl font-black uppercase tracking-tighter leading-none mb-4">
-            Журнал <span className="text-red-600">подій</span>
-          </h1>
-          <p className="text-zinc-500 font-medium text-lg">Історія всіх ключових дій адміністрації та тренерів</p>
-        </div>
-        <div className="flex flex-wrap gap-3">
-          <button
-            onClick={fetchLogs}
-            className="h-14 px-6 bg-white/5 hover:bg-white/10 rounded-2xl flex items-center gap-3 transition-all font-black uppercase tracking-widest text-xs"
-          >
-            <RefreshCw size={18} className={isLoading ? 'animate-spin' : ''} />
-            Оновити
-          </button>
-          <button
-            onClick={() => clearJournal('notifications', '/api/notifications', 'сповіщення')}
-            disabled={clearingTarget !== null}
-            className="h-14 px-6 bg-white/5 hover:bg-red-600/10 text-zinc-300 hover:text-red-500 rounded-2xl flex items-center gap-3 transition-all font-black uppercase tracking-widest text-xs disabled:opacity-50"
-          >
-            <Bell size={18} />
-            Сповіщення
-          </button>
-          <button
-            onClick={() => clearJournal('messages', '/api/messages', 'журнал повідомлень')}
-            disabled={clearingTarget !== null}
-            className="h-14 px-6 bg-white/5 hover:bg-red-600/10 text-zinc-300 hover:text-red-500 rounded-2xl flex items-center gap-3 transition-all font-black uppercase tracking-widest text-xs disabled:opacity-50"
-          >
-            <MessageSquare size={18} />
-            Чати
-          </button>
-          <button
-            onClick={() => clearJournal('audit', '/api/audit-logs', 'журнал подій', () => setLogs([]))}
-            disabled={clearingTarget !== null}
-            className="h-14 px-6 bg-red-600/10 hover:bg-red-600/20 text-red-500 rounded-2xl flex items-center gap-3 transition-all font-black uppercase tracking-widest text-xs disabled:opacity-50"
-          >
-            <Trash2 size={18} />
-            Події
-          </button>
-        </div>
-      </div>
-
-      <div className="bg-zinc-900/50 border border-white/5 rounded-[2.5rem] overflow-hidden">
-        <div className="overflow-x-auto">
-          <table className="w-full border-collapse">
-            <thead>
-              <tr className="border-b border-white/5 bg-white/[0.02]">
-                <th className="px-8 py-6 text-left text-[10px] font-black uppercase tracking-[0.2em] text-zinc-500">Час</th>
-                <th className="px-8 py-6 text-left text-[10px] font-black uppercase tracking-[0.2em] text-zinc-500">Користувач</th>
-                <th className="px-8 py-6 text-left text-[10px] font-black uppercase tracking-[0.2em] text-zinc-500">Дія</th>
-                <th className="px-8 py-6 text-left text-[10px] font-black uppercase tracking-[0.2em] text-zinc-500">Тип</th>
-                <th className="px-8 py-6 text-left text-[10px] font-black uppercase tracking-[0.2em] text-zinc-500">Деталі</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-white/5">
-              {isLoading ? (
-                <tr>
-                  <td colSpan={5} className="px-8 py-20 text-center">
-                    <div className="inline-block w-8 h-8 border-2 border-red-600/30 border-t-red-600 rounded-full animate-spin" />
-                  </td>
-                </tr>
-              ) : logs.length === 0 ? (
-                <tr>
-                  <td colSpan={5} className="px-8 py-20 text-center text-zinc-500 font-medium">Подій ще не зафіксовано</td>
-                </tr>
-              ) : (
-                logs.map((log) => (
-                  <tr key={log.id} className="hover:bg-white/[0.02] transition-colors group">
-                    <td className="px-8 py-6 whitespace-nowrap">
-                      <div className="text-zinc-400 font-medium text-sm">
-                        {new Date(log.created_at).toLocaleString('uk-UA', { 
-                          day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' 
-                        })}
-                      </div>
-                    </td>
-                    <td className="px-8 py-6 whitespace-nowrap">
-                      <div className="flex items-center gap-3">
-                        <div className="w-8 h-8 rounded-full bg-red-600/10 flex items-center justify-center text-red-600 font-bold text-xs uppercase">
-                          {log.user_name?.charAt(0)}
-                        </div>
-                        <span className="font-bold text-white uppercase tracking-wider text-xs">{log.user_name}</span>
-                      </div>
-                    </td>
-                    <td className="px-8 py-6">
-                      <span className={`inline-flex px-4 py-1.5 rounded-full text-[10px] font-black uppercase tracking-widest ${getActionColor(log.action)}`}>
-                        {log.action}
-                      </span>
-                    </td>
-                    <td className="px-8 py-6 whitespace-nowrap">
-                      <div className="text-zinc-500 font-black uppercase tracking-widest text-[10px]">{log.entity_type}</div>
-                    </td>
-                    <td className="px-8 py-6">
-                      <div className="text-zinc-400 text-xs font-medium max-w-xs truncate">
-                        {log.details ? JSON.stringify(log.details) : '-'}
-                      </div>
-                    </td>
-                  </tr>
-                ))
-              )}
-            </tbody>
-          </table>
-        </div>
-      </div>
-    </div>
-  );
-};
-
-const LeadsViewer = () => {
-  const [leads, setLeads] = useState<any[]>([]);
-  const [coaches, setCoaches] = useState<any[]>([]);
-  const [editingLead, setEditingLead] = useState<any | null>(null);
-  const [confirmDelete, setConfirmDelete] = useState<{ id: number, name: string } | null>(null);
-  const [isDeleting, setIsDeleting] = useState(false);
-
-  const fetchData = async () => {
-    const token = localStorage.getItem('admin_token');
-    try {
-      const [lRes, cRes] = await Promise.all([
-        fetch('/api/leads', { headers: { 'Authorization': `Bearer ${token}` } }),
-        fetch('/api/coaches', { headers: { 'Authorization': `Bearer ${token}` } })
-      ]);
-      const lData = await lRes.json();
-      const cData = await cRes.json();
-      setLeads(Array.isArray(lData) ? lData : []);
-      setCoaches(Array.isArray(cData) ? cData : []);
-    } catch (err) {
-      console.error('Fetch leads failed:', err);
-    }
-  };
-
-  useEffect(() => {
-    fetchData();
-  }, []);
-
-  const handleSaveLead = async (lead: any) => {
-    const token = localStorage.getItem('admin_token');
-    try {
-      const res = await fetch(`/api/leads/${lead.id}`, {
-        method: 'PUT',
-        headers: { 
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${token}`
-        },
-        body: JSON.stringify(lead)
-      });
-      if (res.ok) {
-        toast.success('Заявку оновлено');
-        setEditingLead(null);
-        fetchData();
-      }
-    } catch (e) {
-      toast.error('Помилка оновлення');
-    }
-  };
-
-  const [isDeletingAll, setIsDeletingAll] = useState(false);
-  const [showDeleteAllConfirm, setShowDeleteAllConfirm] = useState(false);
-
-  const handleDeleteAll = async () => {
-    setIsDeletingAll(true);
-    const token = localStorage.getItem('admin_token');
-    try {
-      const res = await fetch('/api/leads/delete-all', {
-        method: 'DELETE',
-        headers: { 'Authorization': `Bearer ${token}` }
-      });
-      
-      if (res.ok) {
-        toast.success('Всі заявки видалено');
-        fetchData();
-      } else {
-        toast.error('Помилка видалення заявок');
-      }
-    } catch (e) {
-      toast.error('Помилка видалення заявок');
-    }
-    setIsDeletingAll(false);
-    setShowDeleteAllConfirm(false);
-  };
-
-  const handleDelete = async () => {
-    if (!confirmDelete) return;
-    setIsDeleting(true);
-    
-    try {
-      const token = localStorage.getItem('admin_token');
-      const res = await fetch(`/api/leads/${confirmDelete.id}`, {
-        method: 'DELETE',
-        headers: { 'Authorization': `Bearer ${token}` }
-      });
-      
-      if (res.ok) {
-        toast.success('Заявку видалено');
-        fetchData();
-      } else {
-        toast.error('Помилка видалення заявки');
-      }
-    } catch (e) {
-      toast.error('Помилка видалення заявки');
-    }
-    setIsDeleting(false);
-    setConfirmDelete(null);
-  };
-
-  return (
-    <div>
-      <div className="flex items-center justify-between gap-4 mb-8">
-        <div className="flex items-center gap-4">
-          <h2 className="text-3xl font-bold">Заявки з сайту</h2>
-          <button 
-            onClick={fetchData}
-            className="p-2 hover:bg-white/5 rounded-lg transition-colors text-zinc-500 hover:text-white"
-            title="Оновити"
-          >
-            <RefreshCw size={18} />
-          </button>
-        </div>
-        {leads.length > 0 && (
-          <button 
-            onClick={() => setShowDeleteAllConfirm(true)}
-            className="px-6 py-3 bg-red-600/10 text-red-500 hover:bg-red-600 hover:text-white rounded-xl font-bold transition-all flex items-center gap-2 border border-red-600/20"
-          >
-            <Trash2 size={18} />
-            Видалити всі ({leads.length})
-          </button>
-        )}
-      </div>
-      
-      <ConfirmModal 
-        isOpen={showDeleteAllConfirm}
-        onClose={() => setShowDeleteAllConfirm(false)}
-        onConfirm={handleDeleteAll}
-        loading={isDeletingAll}
-        title="Видалити ВСІ заявки?"
-        message="Ви впевнені, що хочете видалити абсолютно всі заявки? Цю дію неможливо скасувати."
-      />
-      
-      {editingLead && (
-        <div className="fixed inset-0 z-[100] flex items-center justify-center p-6">
-          <div className="absolute inset-0 bg-black/80 backdrop-blur-sm" onClick={() => setEditingLead(null)} />
-          <motion.div 
-            initial={{ opacity: 0, scale: 0.95 }}
-            animate={{ opacity: 1, scale: 1 }}
-            className="relative w-full max-w-2xl bg-zinc-900 border border-white/10 rounded-[2.5rem] p-10 shadow-2xl"
-          >
-            <h3 className="text-3xl font-black uppercase tracking-tighter mb-8">Редагувати лід</h3>
-            <div className="grid grid-cols-2 gap-6 mb-8">
-              <div className="col-span-2 md:col-span-1">
-                <label className="block text-xs font-black uppercase tracking-widest text-zinc-500 mb-2">Ім'я</label>
-                <input 
-                  type="text" 
-                  value={editingLead.name} 
-                  onChange={e => setEditingLead({...editingLead, name: e.target.value})}
-                  className="w-full bg-black border border-white/10 rounded-2xl p-4 text-white focus:border-red-600 outline-none"
-                />
-              </div>
-              <div className="col-span-2 md:col-span-1">
-                <label className="block text-xs font-black uppercase tracking-widest text-zinc-500 mb-2">Телефон</label>
-                <input 
-                  type="text" 
-                  value={editingLead.phone} 
-                  onChange={e => setEditingLead({...editingLead, phone: e.target.value})}
-                  className="w-full bg-black border border-white/10 rounded-2xl p-4 text-white focus:border-red-600 outline-none"
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-black uppercase tracking-widest text-zinc-500 mb-2">Статус</label>
-                <select 
-                  value={editingLead.status} 
-                  onChange={e => setEditingLead({...editingLead, status: e.target.value})}
-                  className="w-full bg-black border border-white/10 rounded-2xl p-4 text-white focus:border-red-600 outline-none"
-                >
-                  <option value="new">Нова</option>
-                  <option value="contacted">В роботі</option>
-                  <option value="trial">Пробне тренування</option>
-                  <option value="converted">Учень</option>
-                  <option value="rejected">Відмова</option>
-                </select>
-              </div>
-              <div>
-                <label className="block text-xs font-black uppercase tracking-widest text-zinc-500 mb-2">Цінність (₴)</label>
-                <input 
-                  type="number" 
-                  value={editingLead.value || ''} 
-                  onChange={e => setEditingLead({...editingLead, value: e.target.value})}
-                  className="w-full bg-black border border-white/10 rounded-2xl p-4 text-white focus:border-red-600 outline-none"
-                  placeholder="2500"
-                />
-              </div>
-              <div className="col-span-2">
-                <label className="block text-xs font-black uppercase tracking-widest text-zinc-500 mb-2">Призначений тренер</label>
-                <select 
-                  value={editingLead.assigned_coach_id || ''} 
-                  onChange={e => setEditingLead({...editingLead, assigned_coach_id: e.target.value})}
-                  className="w-full bg-black border border-white/10 rounded-2xl p-4 text-white focus:border-red-600 outline-none"
-                >
-                  <option value="">Не призначено</option>
-                  {coaches.map(c => (
-                    <option key={c.id} value={c.id}>{c.name}</option>
-                  ))}
-                </select>
-              </div>
-            </div>
-            <div className="flex gap-4">
-              <button 
-                onClick={() => handleSaveLead(editingLead)}
-                className="flex-1 bg-red-600 hover:bg-red-700 text-white font-black uppercase tracking-widest text-xs py-5 rounded-2xl transition-all"
-              >
-                Зберегти зміни
-              </button>
-              <button 
-                onClick={() => setEditingLead(null)}
-                className="flex-1 bg-zinc-800 hover:bg-zinc-700 text-white font-black uppercase tracking-widest text-xs py-5 rounded-2xl transition-all"
-              >
-                Скасувати
-              </button>
-            </div>
-          </motion.div>
-        </div>
-      )}
-
-      <div className="bg-zinc-900/50 rounded-[2.5rem] border border-white/5 overflow-hidden">
-        <div className="overflow-x-auto">
-          <table className="w-full text-left">
-            <thead>
-              <tr className="border-b border-white/5">
-                <th className="px-8 py-6 text-[10px] font-black uppercase tracking-widest text-zinc-500">Дата / Лід</th>
-                <th className="px-8 py-6 text-[10px] font-black uppercase tracking-widest text-zinc-500">Локація / Група</th>
-                <th className="px-8 py-6 text-[10px] font-black uppercase tracking-widest text-zinc-500">Цінність</th>
-                <th className="px-8 py-6 text-[10px] font-black uppercase tracking-widest text-zinc-500">Статус</th>
-                <th className="px-8 py-6 text-[10px] font-black uppercase tracking-widest text-zinc-500 text-right">Дії</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-white/5">
-              {leads.length === 0 ? (
-                <tr>
-                  <td colSpan={5} className="px-8 py-20 text-center text-zinc-500 font-medium italic">Заявок поки немає</td>
-                </tr>
-              ) : (
-                leads.map(lead => (
-                  <tr key={lead.id} className="hover:bg-white/[0.02] transition-colors">
-                    <td className="px-8 py-6">
-                      <p className="text-[10px] text-zinc-500 font-bold mb-1">{new Date(lead.created_at).toLocaleDateString('uk-UA')}</p>
-                      <p className="font-bold text-white">{lead.name}</p>
-                      <p className="text-xs text-red-500 font-mono">{lead.phone}</p>
-                    </td>
-                    <td className="px-8 py-6">
-                      <p className="text-sm text-white">{lead.location || '—'}</p>
-                      <p className="text-xs text-zinc-500">{lead.age_group}</p>
-                    </td>
-                    <td className="px-8 py-6">
-                      <p className="font-black text-white">{parseFloat(lead.value || 0).toLocaleString()} ₴</p>
-                    </td>
-                    <td className="px-8 py-6">
-                      <span className={`px-3 py-1 rounded-full text-[10px] font-black uppercase ${
-                        lead.status === 'new' ? 'bg-red-500/10 text-red-500' :
-                        lead.status === 'contacted' ? 'bg-blue-500/10 text-blue-500' :
-                        lead.status === 'trial' ? 'bg-amber-500/10 text-amber-500' :
-                        lead.status === 'converted' ? 'bg-green-500/10 text-green-500' :
-                        'bg-zinc-500/10 text-zinc-500'
-                      }`}>
-                        {lead.status === 'new' ? 'Нова' : 
-                         lead.status === 'contacted' ? 'В роботі' :
-                         lead.status === 'trial' ? 'Пробне' :
-                         lead.status === 'converted' ? 'Учень' :
-                         lead.status === 'rejected' ? 'Відмова' : lead.status}
-                      </span>
-                    </td>
-                    <td className="px-8 py-6 text-right">
-                      <div className="flex justify-end gap-2">
-                        <button 
-                          onClick={() => setEditingLead(lead)}
-                          className="p-3 bg-white/5 hover:bg-white/10 rounded-xl transition-all text-zinc-400 hover:text-white"
-                        >
-                          <Edit2 size={16} />
-                        </button>
-                        <button 
-                          onClick={() => setConfirmDelete({ id: lead.id, name: lead.name })}
-                          className="p-3 bg-red-600/5 hover:bg-red-600/20 rounded-xl transition-all text-red-500/50 hover:text-red-500"
-                        >
-                          <Trash2 size={16} />
-                        </button>
-                      </div>
-                    </td>
-                  </tr>
-                ))
-              )}
-            </tbody>
-          </table>
-        </div>
-      </div>
-
-      <ConfirmModal 
-        isOpen={!!confirmDelete}
-        onClose={() => setConfirmDelete(null)}
-        onConfirm={handleDelete}
-        loading={isDeleting}
-        title="Видалити заявку?"
-        message={`Ви впевнені, що хочете видалити заявку від ${confirmDelete?.name}? Цю дію неможливо скасувати.`}
-      />
-    </div>
-  );
-};

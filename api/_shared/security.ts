@@ -141,7 +141,7 @@ export async function restoreRecord(db: any, id: number): Promise<string | null>
     if (row.group_id && !(await db.query('SELECT 1 FROM groups WHERE id = $1', [row.group_id])).rows.length) row.group_id = null;
     await put('participants', [row]);
   }
-  const allowed = new Set([...(await db.query(RELATED)).rows.map((r: any) => r.table), 'leads']);
+  const allowed = new Set([...(await db.query(RELATED)).rows.map((r: any) => r.table), 'leads', 'audit_logs']);
   for (const [table, rows] of Object.entries(record.data.tables || {})) {
     if (!allowed.has(table)) continue;
     // Запис міг посилатися на те, чого вже немає (акаунт, завдання): пропускаємо тільки його.
