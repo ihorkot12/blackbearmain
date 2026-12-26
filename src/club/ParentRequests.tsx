@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
-import { CalendarX, Clock, Stethoscope, X } from 'lucide-react';
+import { CalendarX, Camera, FileText, Paperclip, Stethoscope, X } from 'lucide-react';
 import { fileToDataUrl } from './ClubDocs';
 import { nextTrainingDates } from './ParentLists';
 import type { PayableMonth } from './PayMonth';
@@ -103,13 +103,25 @@ export const AbsenceCard = ({ schedule, requests, reload }: { schedule: any[]; r
   );
 };
 
-export const IllnessCard = ({ requests, reload }: { requests: ClubRequests | null; reload: () => Promise<void> }) => {
-  const [open, setOpen] = useState(false);
+/** Довідка про хворобу: сфотографувати або вибрати файл. start — відкрити форму одразу (кнопка на головній). */
+export const IllnessCard = ({ requests, reload, start = false }: { requests: ClubRequests | null; reload: () => Promise<void>; start?: boolean }) => {
+  const [open, setOpen] = useState(start);
+  const box = useRef<HTMLElement>(null);
+  const ready = Boolean(requests);
+  useEffect(() => { if (start && ready) box.current?.scrollIntoView({ block: 'start' }); }, [start, ready]);
   const [from, setFrom] = useState('');
   const [to, setTo] = useState('');
   const [file, setFile] = useState<File | null>(null);
+  const [preview, setPreview] = useState('');
+  useEffect(() => {
+    if (!file || !file.type.startsWith('image/')) { setPreview(''); return; }
+    const url = URL.createObjectURL(file);
+    setPreview(url);
+    return () => URL.revokeObjectURL(url);
+  }, [file]);
   const [saving, setSaving] = useState(false);
   if (!requests) return null;
+  const pick = (e: any) => { const next = e.target.files?.[0]; if (next) setFile(next); e.target.value = ''; };
   const half = Math.round(Number(requests.due?.priceUah || 0) / 2);
   const submit = async () => {
     if (!from || !to) { toast.error('Вкажіть перший і останній день хвороби'); return; }
@@ -124,7 +136,7 @@ export const IllnessCard = ({ requests, reload }: { requests: ClubRequests | nul
   };
   const field = 'mt-1 h-12 w-full rounded-xl border border-white/10 bg-black px-3 text-white outline-none focus:border-red-600';
   return (
-    <section className="rounded-3xl border border-white/10 bg-zinc-900/50 p-5">
+    <section ref={box} className="scroll-mt-20 rounded-3xl border border-white/10 bg-zinc-900/50 p-5">
       <div className="flex items-start gap-3">
         <Stethoscope size={20} className="mt-0.5 shrink-0" />
         <div className="min-w-0 flex-1">
@@ -152,9 +164,18 @@ export const IllnessCard = ({ requests, reload }: { requests: ClubRequests | nul
             <label className="min-w-0 text-sm text-zinc-400">Перший день<input type="date" max={requests.today} value={from} onChange={(e) => setFrom(e.target.value)} className={field} /></label>
             <label className="min-w-0 text-sm text-zinc-400">Останній день<input type="date" min={from} max={requests.today} value={to} onChange={(e) => setTo(e.target.value)} className={field} /></label>
           </div>
-          <label className="text-sm text-zinc-400">Фото або PDF довідки
-            <input type="file" accept="image/*,application/pdf" onChange={(e) => setFile(e.target.files?.[0] || null)} className="mt-1 block w-full text-sm text-zinc-300 file:mr-3 file:h-11 file:rounded-full file:border-0 file:bg-white file:px-4 file:font-semibold file:text-black" />
-          </label>
+          {file ? (
+            <div className="flex items-center gap-3 rounded-2xl border border-white/15 p-2 pr-1">
+              {preview ? <img src={preview} alt="Довідка" className="h-20 w-16 shrink-0 rounded-xl object-cover" /> : <span className="grid h-20 w-16 shrink-0 place-items-center rounded-xl bg-white/10"><FileText size={24} /></span>}
+              <span className="min-w-0 flex-1"><span className="block font-semibold">Довідку додано</span><span className="block text-sm text-zinc-400">Перевірте, щоб текст і печатку було видно</span></span>
+              <button type="button" aria-label="Прибрати довідку" onClick={() => setFile(null)} className="grid h-11 w-11 shrink-0 place-items-center text-zinc-400"><X size={20} /></button>
+            </div>
+          ) : (
+            <div className="grid grid-cols-2 gap-2">
+              <label className="flex min-h-20 cursor-pointer flex-col items-center justify-center gap-1.5 rounded-2xl bg-white px-2 text-center text-[15px] font-bold text-black focus-within:ring-2 focus-within:ring-[#C8102E]"><Camera size={22} />Сфотографувати<input type="file" accept="image/*" capture="environment" onChange={pick} className="sr-only" /></label>
+              <label className="flex min-h-20 cursor-pointer flex-col items-center justify-center gap-1.5 rounded-2xl border border-white/20 px-2 text-center text-[15px] font-bold focus-within:ring-2 focus-within:ring-[#C8102E]"><Paperclip size={22} />Завантажити<input type="file" accept="image/*,application/pdf" onChange={pick} className="sr-only" /></label>
+            </div>
+          )}
           <div className="grid grid-cols-2 gap-2">
             <button type="button" onClick={() => setOpen(false)} className="h-12 rounded-2xl border border-white/15 font-semibold">Закрити</button>
             <button type="button" onClick={submit} disabled={saving} className="h-12 rounded-2xl bg-[#C8102E] font-semibold text-white disabled:opacity-60">{saving ? 'Надсилаємо…' : 'Надіслати'}</button>

@@ -26,7 +26,8 @@ import { Send,
   ClipboardCheck,
   Plus,
   Trash2,
-  CalendarX
+  CalendarX,
+  Stethoscope
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { ClubEmblem } from './components/ClubEmblem';
@@ -550,7 +551,9 @@ const ParentPanel = () => {
   const totalAchievements = badges.length + events.length;
   const currentSkillChecklist = normalizeSkillChecklist(participant?.skill_checklist);
   const isAdultMember = participant?.member_type === 'adult';
+  const [illnessStart, setIllnessStart] = useState(false);
   const switchParentTab = (tab: string) => {
+    setIllnessStart(false);
     if (tab === 'notifications') setMessagesView('club');
     if (tab === 'messages') setMessagesView('chat');
     setActiveTab(tab === 'notifications' ? 'messages' : tab);
@@ -1229,6 +1232,7 @@ const ParentPanel = () => {
                 {[
                   { title: 'Домашні завдання', text: urgentHomework?.title || homeworkStatusText, icon: ClipboardCheck, onClick: () => switchParentTab('homework'), count: homeworkNeedsAction.length },
                   { title: 'Написати тренеру', text: 'Питання, прохання, запізнення', icon: MessageSquare, onClick: () => switchParentTab('messages'), count: 0 },
+                  { title: 'Довідка про хворобу', text: '50% на наступний місяць', icon: Stethoscope, onClick: () => { switchParentTab('payments'); setIllnessStart(true); }, count: 0 },
                   { title: 'Від клубу', text: firstImportantNotification?.message || 'Новини й сповіщення', icon: Bell, onClick: openImportantNotification, count: unreadNotificationsCount },
                   { title: 'Методичка', text: manualCardText, icon: BookOpen, onClick: () => switchParentTab('manual'), count: 0 },
                   { title: 'Кіокушин з Кумою', text: 'Рухи, ката і бункай: вчити вдома', icon: Zap, onClick: () => { window.location.href = KUMA_URL; }, count: 0 },
@@ -1513,7 +1517,7 @@ const ParentPanel = () => {
                   </div>
                 )}
                 
-                <IllnessCard requests={clubRequests} reload={reloadClubRequests} />
+                <IllnessCard key={`${participant?.id}-${illnessStart}`} start={illnessStart} requests={clubRequests} reload={reloadClubRequests} />
 
                 <PaymentsList payments={payments} />
               </div>
