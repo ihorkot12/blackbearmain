@@ -222,6 +222,37 @@ const ThankYouOverlay = ({ onBack }: { onBack: () => void }) => (
   </motion.div>
 );
 
+/** Два входи для дітей: гра та енциклопедія з Кумою. */
+const KUMA_LINKS = [
+  { href: '/encyclopedia/kuma#gra', title: 'Гра', text: 'Біжи й бий з Кумою', img: '/kuma/img/g-run.webp', pos: '50% 60%' },
+  { href: '/encyclopedia/kuma', title: 'Енциклопедія', text: 'Рухи, ката, пояси', img: '/kuma/img/t-maeC.webp', pos: '35% 30%' }
+];
+
+function KumaLinks({ className = '' }: { className?: string }) {
+  return (
+    <nav aria-label="Гра та енциклопедія для дітей" className={`grid grid-cols-[2fr_3fr] gap-3 ${className}`}>
+      {KUMA_LINKS.map(q => (
+        <a
+          key={q.href}
+          href={q.href}
+          className="group relative flex min-h-[112px] flex-col justify-end overflow-hidden rounded-2xl border border-white/15 bg-zinc-950 p-3.5 transition-colors hover:border-red-600 focus-visible:outline focus-visible:outline-2 focus-visible:outline-white"
+        >
+          <img
+            src={q.img}
+            alt=""
+            decoding="async"
+            style={{ objectPosition: q.pos }}
+            className="absolute inset-0 h-full w-full object-cover opacity-90 transition-transform duration-500 group-hover:scale-105"
+          />
+          <span aria-hidden className="absolute inset-0 bg-gradient-to-t from-black via-black/40 to-transparent" />
+          <span className="relative text-lg font-black uppercase leading-none tracking-tight text-white sm:text-xl">{q.title}</span>
+          <span className="relative mt-1.5 text-xs leading-snug text-zinc-300 sm:text-sm">{q.text}</span>
+        </a>
+      ))}
+    </nav>
+  );
+}
+
 export const MainLanding = ({ initialContent }: { initialContent: any }) => {
   React.useEffect(() => startEngagementTracking('main'), []);
   const location = useLocation();
@@ -485,6 +516,11 @@ export const MainLanding = ({ initialContent }: { initialContent: any }) => {
                 </div>
               </Reveal>
 
+              {/* швидкий вхід у дитячу гру та енциклопедію: на телефоні під кнопкою запису */}
+              <Reveal delay={0.28} className="lg:hidden">
+                <KumaLinks className="mb-10" />
+              </Reveal>
+
               <Reveal delay={0.32}>
                 <ul className="flex flex-wrap items-center gap-x-7 gap-y-3">
                   {['Чемпіони та призери України і Європи', 'Міжнародні турніри', 'Групи до 12 дітей', 'Два зали в Києві'].map(item => (
@@ -498,6 +534,8 @@ export const MainLanding = ({ initialContent }: { initialContent: any }) => {
             </div>
 
             <div className="relative lg:ml-auto lg:w-full lg:max-w-[440px] lg:pb-28 xl:max-w-[470px]">
+              {/* на компʼютері ті самі два входи стоять над фото, у межах першого екрана */}
+              <KumaLinks className="mb-5 max-lg:hidden" />
               <motion.div
                 className="relative hidden lg:block"
                 initial={reduce ? false : { opacity: 0, x: 40 }}
