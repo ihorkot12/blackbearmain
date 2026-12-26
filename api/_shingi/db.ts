@@ -25,6 +25,8 @@ export const pool = process.env.DATABASE_URL
       types: shingiTypes as any,
     })
   : null;
+// База сама закриває сплячі зʼєднання: без цього рядка така подія зупиняє функцію.
+pool?.on('error', (error: Error) => console.warn('Database idle connection closed:', error.message));
 
 export const EVENT_STATUSES = ['draft', 'announced', 'registration', 'groups_published', 'done', 'cancelled'] as const;
 export const ENTRY_STATUSES = ['draft', 'submitted', 'paid', 'withdrawn', 'no_show', 'fought'] as const;

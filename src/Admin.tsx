@@ -85,7 +85,41 @@ const ChartFrame = ({ className, children }: { className: string; children: Reac
 };
 
 // --- Custom Confirmation Modal ---
-const ConfirmModal = ({ isOpen, onClose, onConfirm, title, message, loading }: any) => (
+const adminHeaders = () => ({ 'Content-Type': 'application/json', Authorization: `Bearer ${localStorage.getItem('admin_token')}` });
+
+/** Точна сума місяця цього учня: зі знижкою на сімʼю, УБД і перенесенням за хворобу. */
+const fetchDueAmount = async (participantId: number | string): Promise<string> => {
+  const due = await fetch(`/api/admin/due/${participantId}`, { headers: adminHeaders() }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
+  return due?.dueUah > 0 ? String(due.dueUah) : '';
+};
+
+const cancelPayment = async (id: number, onDone: () => void) => {
+  const res = await fetch(`/api/payments/${id}`, { method: 'DELETE', headers: adminHeaders() }).catch(() => null);
+  const data = await res?.json().catch(() => ({}));
+  if (!res?.ok) { toast.error(data?.error || 'Не вдалося скасувати оплату'); return; }
+  toast.success('Оплату скасовано');
+  onDone();
+};
+
+let paymentBusy = false;
+/** Внести оплату: один запис на один дотик, з перевіркою повтору і кнопкою скасування. */
+const savePayment = async (payment: any, onDone: () => void, force = false): Promise<void> => {
+  if (paymentBusy) return;
+  if (!payment.participant_id || !(Number(payment.amount) > 0)) { toast.error('Оберіть учня і вкажіть суму'); return; }
+  paymentBusy = true;
+  const res = await fetch('/api/payments', { method: 'POST', headers: adminHeaders(), body: JSON.stringify({ ...payment, date: toDateInputValue(), force }) }).catch(() => null);
+  const data = await res?.json().catch(() => ({}));
+  paymentBusy = false;
+  if (res?.ok) {
+    const undo = payment.method === 'cash' && data?.id ? { label: 'Скасувати', onClick: () => cancelPayment(data.id, onDone) } : undefined;
+    toast.success(`Оплату внесено: ${payment.amount} грн`, { action: undo, duration: 8000 });
+    onDone();
+  } else if (data?.duplicate) {
+    if (window.confirm(`${data.error}. Внести ще раз?`)) await savePayment(payment, onDone, true);
+  } else toast.error(data?.error || 'Немає звʼязку. Оплату не внесено');
+};
+
+const ConfirmModal = ({ isOpen, onClose, onConfirm, title, message, loading, yes = 'Так, видалити', no = 'Скасувати' }: any) => (
   <AnimatePresence>
     {isOpen && (
       <div className="fixed inset-0 z-[100] flex items-center justify-center p-6">
@@ -117,13 +151,13 @@ const ConfirmModal = ({ isOpen, onClose, onConfirm, title, message, loading }: a
               disabled={loading}
               className="flex-1 bg-red-600 hover:bg-red-700 text-white font-black uppercase tracking-widest text-xs py-4 rounded-2xl transition-all shadow-lg shadow-red-600/20 disabled:opacity-50"
             >
-              {loading ? 'Видалення...' : 'Так, видалити'}
+              {loading ? 'Видалення...' : yes}
             </button>
             <button 
               onClick={onClose}
               className="flex-1 bg-zinc-800 hover:bg-zinc-700 text-white font-black uppercase tracking-widest text-xs py-4 rounded-2xl transition-all"
             >
-              Скасувати
+              {no}
             </button>
           </div>
         </motion.div>
@@ -425,7 +459,7 @@ export const AdminPage = () => {
         setAuthChecked(true);
         
         // If coach and activeTab is restricted, switch to first allowed tab
-        if (data.role === 'coach' && ['leads', 'registrations', 'content', 'coaches', 'settings', 'admin_users'].includes(activeTab)) {
+        if (data.role === 'coach' && ['leads', 'registrations', 'content', 'coaches', 'locations', 'settings', 'admin_users', 'notifications', 'audit_logs'].includes(activeTab)) {
           setActiveTab('today');
         }
       } catch (e) {
@@ -439,7 +473,7 @@ export const AdminPage = () => {
   useTabHistory(activeTab, setActiveTab, ADMIN_LAUNCH_TABS, 'dashboard', () => setIsMobileMenuOpen(false));
 
   const handleQuickAction = (tab: string, action?: string) => {
-    if (role === 'coach' && ['leads', 'registrations', 'content', 'coaches', 'settings', 'admin_users', 'notifications', 'audit_logs'].includes(tab)) {
+    if (role === 'coach' && ['leads', 'registrations', 'content', 'coaches', 'locations', 'settings', 'admin_users', 'notifications', 'audit_logs'].includes(tab)) {
       setInitialAction(null);
       setActiveTab('today');
       setIsMobileMenuOpen(false);
@@ -540,7 +574,7 @@ export const AdminPage = () => {
       items: [
         { id: 'content', label: 'Тексти сайту', icon: Edit2, roles: ['admin'] },
         { id: 'coaches', label: 'Тренери', icon: Users, roles: ['admin'] },
-        { id: 'locations', label: 'Локації', icon: MapPin, roles: ['admin', 'coach'] },
+        { id: 'locations', label: 'Локації', icon: MapPin, roles: ['admin'] },
         { id: 'admin_users', label: 'Акаунти', icon: ShieldCheck, roles: ['admin'] },
         { id: 'notifications', label: 'Сповіщення', icon: Bell, roles: ['admin'] },
         { id: 'audit_logs', label: 'Журнал подій', icon: FileText, roles: ['admin'] },
@@ -903,35 +937,14 @@ const RankManagement = ({ initialAction, onActionComplete }: { initialAction?: s
     notes: ''
   });
 
-  const handleAddPayment = async () => {
-    if (!newPayment.participant_id || !newPayment.amount) {
-      toast.error('Заповніть обов\'язкові поля');
-      return;
-    }
-    const token = localStorage.getItem('admin_token');
-    try {
-      const res = await fetch('/api/payments', {
-        method: 'POST',
-        headers: { 
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${token}`
-        },
-        body: JSON.stringify({
-          ...newPayment,
-          date: toDateInputValue()
-        })
-      });
-      if (res.ok) {
-        toast.success('Оплату успішно додано');
-        setIsAddingPayment(false);
-        fetchParticipants();
-      } else {
-        const err = await res.json();
-        toast.error(`Проблема: ${err.error}`);
-      }
-    } catch (e) {
-      toast.error('Помилка додавання оплати');
-    }
+  const handleAddPayment = () => savePayment(newPayment, () => { setIsAddingPayment(false); fetchParticipants(); });
+
+  const openPayment = async (p: any) => {
+    const now = new Date();
+    setNewPayment({ participant_id: String(p.id), amount: '', type: 'subscription', method: 'cash', month: now.getMonth() + 1, year: now.getFullYear(), notes: '' });
+    setIsAddingPayment(true);
+    const amount = await fetchDueAmount(p.id);
+    if (amount) setNewPayment((current) => (current.participant_id === String(p.id) && !current.amount ? { ...current, amount } : current));
   };
 
   const fetchParticipants = async () => {
@@ -978,7 +991,7 @@ const RankManagement = ({ initialAction, onActionComplete }: { initialAction?: s
         setQuickActivityMode(true);
         setCompType('seminar');
         setCompResult('participation');
-        toast.info('Оберіть учня і натисніть синю кнопку активності в рядку');
+        toast.info('Оберіть учня і натисніть «Захід»');
       }
       onActionComplete?.();
     }
@@ -1007,9 +1020,9 @@ const RankManagement = ({ initialAction, onActionComplete }: { initialAction?: s
         body: JSON.stringify({ exam_readiness: readiness, skill_checklist: skills })
       });
       if (res.ok) {
-        toast.success('Прогрес оновлено');
-        fetchParticipants();
-      }
+        toast.success('Прогрес оновлено', { id: 'progress' });
+        setParticipants((list) => list.map((p) => (p.id === id ? { ...p, exam_readiness: readiness, skill_checklist: skills } : p)));
+      } else toast.error('Прогрес не збережено');
     } catch (e) {
       toast.error('Помилка оновлення прогресу');
     }
@@ -1027,10 +1040,10 @@ const RankManagement = ({ initialAction, onActionComplete }: { initialAction?: s
         body: JSON.stringify({ belt: normalizeBeltName(belt), rank_points: points })
       });
       if (res.ok) {
-        toast.success('Рейтинг оновлено');
+        toast.success('Збережено');
         setEditingRank(null);
         fetchParticipants();
-      }
+      } else toast.error('Не збережено. Спробуйте ще раз');
     } catch (e) {
       toast.error('Помилка оновлення');
     }
@@ -1148,9 +1161,9 @@ const RankManagement = ({ initialAction, onActionComplete }: { initialAction?: s
 
   return (
     <div className="space-y-8">
-      <div className="flex justify-between items-center gap-4">
-        <h2 className="text-4xl font-black uppercase tracking-tight">Рейтинг та досягнення</h2>
-        <div className="flex items-center gap-4 flex-1 max-w-md">
+      <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
+        <h2 className="text-4xl font-black uppercase tracking-tight">Пояси й досягнення</h2>
+        <div className="flex w-full items-center gap-3 lg:max-w-md lg:flex-1">
           <div className="relative w-full">
             <Search size={18} className="absolute left-4 top-1/2 -translate-y-1/2 text-zinc-500" />
             <input 
@@ -1163,6 +1176,7 @@ const RankManagement = ({ initialAction, onActionComplete }: { initialAction?: s
           </div>
           <button 
             onClick={fetchParticipants}
+            aria-label="Оновити"
             className="bg-zinc-900 hover:bg-zinc-800 text-white p-4 rounded-2xl transition-all border border-white/5"
           >
             <RefreshCw size={20} className={loading ? 'animate-spin' : ''} />
@@ -1174,7 +1188,7 @@ const RankManagement = ({ initialAction, onActionComplete }: { initialAction?: s
         <div className="bg-blue-600/10 border border-blue-500/30 rounded-3xl p-5 flex flex-col md:flex-row md:items-center justify-between gap-4">
           <div>
             <p className="text-blue-400 text-[10px] font-black uppercase tracking-widest mb-1">Швидке додавання заходу</p>
-            <p className="text-sm text-zinc-300 font-medium">Оберіть учня у списку та натисніть синю кнопку активності. Тип за замовчуванням: семінар.</p>
+            <p className="text-sm text-zinc-300 font-medium">Оберіть учня у списку і натисніть «Захід». Спочатку стоїть семінар, тип можна змінити.</p>
           </div>
           <button
             onClick={() => setQuickActivityMode(false)}
@@ -1194,7 +1208,40 @@ const RankManagement = ({ initialAction, onActionComplete }: { initialAction?: s
           <p className="text-zinc-500 font-bold uppercase tracking-widest">Список учасників порожній</p>
         </div>
       ) : (
-        <div className="bg-zinc-900 border border-white/5 rounded-[2.5rem] overflow-x-auto">
+        <>
+        <ul className="space-y-3 lg:hidden">
+          {filteredParticipants.map(p => (
+            <li key={p.id} className="rounded-3xl border border-white/10 bg-zinc-900/50 p-4">
+              <button type="button" onClick={() => setShowDetails(p)} className="flex min-h-12 w-full items-center gap-3 text-left">
+                <span className={`relative h-10 w-2.5 shrink-0 overflow-hidden rounded-full ${getBeltColorClass(p.belt)}`}>
+                  {hasSilverStripe(p.belt) && <span className="absolute inset-x-0 top-1/2 h-1 -translate-y-1/2 bg-zinc-200" />}
+                </span>
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate font-bold">{p.name}</span>
+                  <span className="block text-sm text-zinc-400">{[normalizeBeltName(p.belt), p.group_name || 'Без групи'].join(', ')}</span>
+                </span>
+                <span className="shrink-0 text-right">
+                  <span className="block font-bold tabular-nums">{p.rank_points || 0} <span className="text-sm font-normal text-zinc-400">балів</span></span>
+                  <span className="block text-sm text-zinc-400">готовність {clampProgress(p.exam_readiness)}%</span>
+                </span>
+              </button>
+              <div className="mt-3 grid grid-cols-4 gap-2">
+                {([
+                  ['Пояс', Award, () => setEditingRank(p)],
+                  ['Нагорода', Plus, () => setShowBadgeModal(p)],
+                  ['Захід', TrendingUp, () => { setShowCompModal(p); setQuickActivityMode(false); }],
+                  ['Оплата', CreditCard, () => openPayment(p)],
+                ] as [string, any, () => void][]).map(([label, Icon, run]) => (
+                  <button key={label} type="button" onClick={run} className={`flex min-h-14 flex-col items-center justify-center gap-1 rounded-2xl border text-xs font-semibold transition-colors active:bg-white/10 ${quickActivityMode && label === 'Захід' ? 'border-[#C8102E] bg-[#C8102E] text-white' : 'border-white/10 text-zinc-300'}`}>
+                    <Icon size={18} />{label}
+                  </button>
+                ))}
+              </div>
+            </li>
+          ))}
+          {filteredParticipants.length === 0 && <li className="rounded-3xl border border-white/10 px-5 py-8 text-center text-zinc-400">Нікого не знайдено</li>}
+        </ul>
+        <div className="hidden bg-zinc-900 border border-white/5 rounded-[2.5rem] overflow-x-auto lg:block">
           <table className="w-full text-left">
             <thead className="bg-black/50 border-b border-white/5">
               <tr>
@@ -1268,21 +1315,7 @@ const RankManagement = ({ initialAction, onActionComplete }: { initialAction?: s
                       <TrendingUp size={18} />
                     </button>
                     <button 
-                      onClick={() => {
-                        setNewPayment({
-                          participant_id: p.id.toString(),
-                          amount: '1500',
-                          type: 'subscription',
-                          method: 'cash',
-                          month: new Date().getMonth() + 1,
-                          year: new Date().getFullYear(),
-                          notes: ''
-                        });
-                        setIsAddingPayment(true);
-                        // We need to switch to CRM tab or just show the modal
-                        // Since CRMFinance is a sub-component, we might need to lift state
-                        // But wait, CRMFinance is rendered when activeTab === 'crm'
-                      }}
+                      onClick={() => openPayment(p)}
                       className="p-2 text-zinc-500 hover:text-green-500 hover:bg-green-500/10 rounded-lg transition-colors"
                       title="Прийняти оплату (готівка)"
                     >
@@ -1295,6 +1328,7 @@ const RankManagement = ({ initialAction, onActionComplete }: { initialAction?: s
           </tbody>
         </table>
       </div>
+      </>
       )}
 
       {/* Details Modal */}
@@ -1334,8 +1368,9 @@ const RankManagement = ({ initialAction, onActionComplete }: { initialAction?: s
                       onChange={(e) => {
                         const val = parseInt(e.target.value);
                         setShowDetails({...showDetails, exam_readiness: val});
-                        handleUpdateProgress(showDetails.id, val, showDetails.skill_checklist || []);
                       }}
+                      onPointerUp={() => handleUpdateProgress(showDetails.id, clampProgress(showDetails.exam_readiness), showDetails.skill_checklist || [])}
+                      onKeyUp={() => handleUpdateProgress(showDetails.id, clampProgress(showDetails.exam_readiness), showDetails.skill_checklist || [])}
                       className="w-full h-2 bg-white/10 rounded-lg appearance-none cursor-pointer accent-red-600"
                     />
                   </div>
@@ -1433,7 +1468,7 @@ const RankManagement = ({ initialAction, onActionComplete }: { initialAction?: s
               animate={{ opacity: 1, scale: 1 }}
               className="bg-zinc-900 w-full max-w-md rounded-[2.5rem] border border-white/10 p-8 space-y-6"
             >
-              <h3 className="text-2xl font-black uppercase tracking-tight">Ранг: {editingRank.name}</h3>
+              <h3 className="text-2xl font-black uppercase tracking-tight">Пояс: {editingRank.name}</h3>
               <div className="space-y-4">
                 <div>
                   <label className="block text-xs font-black uppercase tracking-widest text-zinc-500 mb-2">Пояс</label>
@@ -2455,9 +2490,19 @@ const ParticipantsEditor = ({ initialAction, onActionComplete, role, coachId }: 
         body: JSON.stringify(payload)
       });
       if (res.ok) {
+        const saved = await res.json().catch(() => ({}));
         setEditingParticipant(null);
         fetchData();
-        toast.success(data.id ? 'Дані оновлено' : 'Учасника збережено');
+        // Пароль видно один раз: далі він зашифрований.
+        if (!data.id && saved.parent_login && saved.parent_password) {
+          const text = `Кабінет Black Bear Dojo: ${window.location.origin}/parent\nЛогін: ${saved.parent_login}\nПароль: ${saved.parent_password}`;
+          toast.success('Учня додано. Вхід для батьків', {
+            description: `Логін ${saved.parent_login}, пароль ${saved.parent_password}. Збережіть зараз, потім пароль не видно.`,
+            duration: 60000,
+            closeButton: true,
+            action: { label: 'Скопіювати', onClick: () => { navigator.clipboard?.writeText(text).then(() => toast.success('Скопійовано')).catch(() => window.prompt('Скопіюйте вхід', text)); } }
+          });
+        } else toast.success('Дані оновлено');
       } else {
         const err = await res.json().catch(() => ({}));
         toast.error(err.error || 'Не вдалося зберегти дані');
@@ -2472,12 +2517,14 @@ const ParticipantsEditor = ({ initialAction, onActionComplete, role, coachId }: 
     setIsDeleting(true);
     const token = localStorage.getItem('admin_token');
     try {
-      await fetch(`/api/participants/${confirmDelete.id}`, {
+      const res = await fetch(`/api/participants/${confirmDelete.id}`, {
         method: 'DELETE',
         headers: { 'Authorization': `Bearer ${token}` }
       });
-      toast.success('Учасника видалено');
-      fetchData();
+      if (res.ok) {
+        toast.success('Учасника видалено');
+        fetchData();
+      } else toast.error((await res.json().catch(() => ({}))).error || 'Не вдалося видалити', { duration: 8000 });
     } catch (e) {
       toast.error('Помилка видалення');
     }
@@ -5117,7 +5164,7 @@ const GroupsEditor = ({ role, coachId }: { role: string, coachId: number | null 
         toast.success('Групу видалено');
         fetchData();
       } else {
-        toast.error('Помилка видалення');
+        toast.error((await res.json().catch(() => ({}))).error || 'Помилка видалення', { duration: 8000 });
       }
     } catch (e) {
       toast.error('Помилка видалення');
@@ -5292,6 +5339,7 @@ const ScheduleEditor = ({ initialAction, onActionComplete, role, coachId }: { in
   const [schedule, setSchedule] = useState<any[]>([]);
   const [locations, setLocations] = useState<any[]>([]);
   const [coaches, setCoaches] = useState<any[]>([]);
+  const [groups, setGroups] = useState<any[]>([]);
   const [editingEntry, setEditingEntry] = useState<any | null>(null);
   const [confirmDelete, setConfirmDelete] = useState<{ id: number, group_name: string } | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
@@ -5300,6 +5348,7 @@ const ScheduleEditor = ({ initialAction, onActionComplete, role, coachId }: { in
   const fetchData = async () => {
     try {
       const token = localStorage.getItem('admin_token');
+      fetch('/api/groups', { headers: { 'Authorization': `Bearer ${token}` } }).then(r => r.json()).then(g => setGroups(Array.isArray(g) ? g : [])).catch(() => {});
       const [sRes, lRes, cRes] = await Promise.all([
         fetch('/api/admin/schedule', { headers: { 'Authorization': `Bearer ${token}` } }),
         fetch('/api/locations', { headers: { 'Authorization': `Bearer ${token}` } }),
@@ -5348,6 +5397,10 @@ const ScheduleEditor = ({ initialAction, onActionComplete, role, coachId }: { in
   }, [initialAction, locations, coaches, loading]);
 
   const handleSaveEntry = async (entry: any) => {
+    if (!entry.group_name || !entry.day_of_week || !/^\d{1,2}:\d{2}$/.test(entry.start_time || '') || !/^\d{1,2}:\d{2}$/.test(entry.end_time || '')) {
+      toast.error('Оберіть групу, день і час');
+      return;
+    }
     try {
       const token = localStorage.getItem('admin_token');
       const method = entry.id ? 'PUT' : 'POST';
@@ -5367,7 +5420,7 @@ const ScheduleEditor = ({ initialAction, onActionComplete, role, coachId }: { in
         fetchData();
         toast.success('Запис розкладу збережено');
       } else {
-        toast.error('Помилка збереження');
+        toast.error((await res.json().catch(() => ({}))).error || 'Помилка збереження');
       }
     } catch (e) {
       toast.error('Помилка збереження');
@@ -5457,8 +5510,8 @@ const ScheduleEditor = ({ initialAction, onActionComplete, role, coachId }: { in
                 {coaches.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
               </select>
             </div>
-            <div>
-              <label className="block text-sm font-bold text-zinc-300 mb-2">День тижня (вільний формат)</label>
+            <div className="col-span-2 md:col-span-1">
+              <label className="block text-sm font-bold text-zinc-300 mb-2">Дні</label>
               <div className="space-y-2">
                 <input 
                   type="text" 
@@ -5484,7 +5537,7 @@ const ScheduleEditor = ({ initialAction, onActionComplete, role, coachId }: { in
                           }
                           setEditingEntry({...editingEntry, day_of_week: newValue});
                         }}
-                        className={`px-3 py-1.5 rounded-lg text-[10px] font-black uppercase tracking-widest transition-all border ${
+                        className={`min-h-11 min-w-11 px-3 rounded-lg text-[10px] font-black uppercase tracking-widest transition-all border ${
                           isSelected 
                             ? 'bg-red-600 border-red-600 text-white shadow-lg shadow-red-600/20' 
                             : 'bg-white/5 border-white/5 text-zinc-500 hover:border-white/10 hover:text-white'
@@ -5497,21 +5550,21 @@ const ScheduleEditor = ({ initialAction, onActionComplete, role, coachId }: { in
                   <button
                     type="button"
                     onClick={() => setEditingEntry({...editingEntry, day_of_week: 'Пн, Вт, Ср, Чт, Пт'})}
-                    className="px-3 py-1.5 bg-white/5 border border-white/5 rounded-lg text-[10px] font-black uppercase tracking-widest text-zinc-500 hover:border-white/10 hover:text-white transition-all"
+                    className="min-h-11 px-3 bg-white/5 border border-white/5 rounded-lg text-[10px] font-black uppercase tracking-widest text-zinc-500 hover:border-white/10 hover:text-white transition-all"
                   >
                     Пн-Пт
                   </button>
                   <button
                     type="button"
                     onClick={() => setEditingEntry({...editingEntry, day_of_week: 'Щодня'})}
-                    className="px-3 py-1.5 bg-white/5 border border-white/5 rounded-lg text-[10px] font-black uppercase tracking-widest text-zinc-500 hover:border-white/10 hover:text-white transition-all"
+                    className="min-h-11 px-3 bg-white/5 border border-white/5 rounded-lg text-[10px] font-black uppercase tracking-widest text-zinc-500 hover:border-white/10 hover:text-white transition-all"
                   >
                     Щодня
                   </button>
                   <button
                     type="button"
                     onClick={() => setEditingEntry({...editingEntry, day_of_week: ''})}
-                    className="px-3 py-1.5 bg-white/5 border border-white/5 rounded-lg text-[10px] font-black uppercase tracking-widest text-red-500/50 hover:text-red-500 transition-all"
+                    className="min-h-11 px-3 bg-white/5 border border-white/5 rounded-lg text-[10px] font-black uppercase tracking-widest text-red-500/50 hover:text-red-500 transition-all"
                   >
                     Очистити
                   </button>
@@ -5520,13 +5573,15 @@ const ScheduleEditor = ({ initialAction, onActionComplete, role, coachId }: { in
             </div>
             <div>
               <label className="block text-sm font-bold text-zinc-300 mb-2">Група</label>
-              <input 
-                type="text" 
-                value={editingEntry.group_name} 
+              <select
+                value={editingEntry.group_name || ''}
                 onChange={e => setEditingEntry({...editingEntry, group_name: e.target.value})}
                 className="w-full bg-black border border-white/10 rounded-xl p-4 text-white outline-none"
-                placeholder="Молодша група"
-              />
+              >
+                <option value="">Оберіть групу</option>
+                {editingEntry.group_name && !groups.some(g => g.name === editingEntry.group_name) && <option value={editingEntry.group_name}>{editingEntry.group_name}</option>}
+                {groups.map(g => <option key={g.id} value={g.name}>{g.name}</option>)}
+              </select>
             </div>
             <div>
               <label className="block text-sm font-bold text-zinc-300 mb-2">Ціна (тільки число)</label>
@@ -5546,8 +5601,8 @@ const ScheduleEditor = ({ initialAction, onActionComplete, role, coachId }: { in
             <div>
               <label className="block text-sm font-bold text-zinc-300 mb-2">Час початку</label>
               <input 
-                type="text" 
-                value={editingEntry.start_time} 
+                type="time" 
+                value={String(editingEntry.start_time || '').padStart(5, '0')} 
                 onChange={e => setEditingEntry({...editingEntry, start_time: e.target.value})}
                 className="w-full bg-black border border-white/10 rounded-xl p-4 text-white outline-none"
                 placeholder="16:00"
@@ -5556,8 +5611,8 @@ const ScheduleEditor = ({ initialAction, onActionComplete, role, coachId }: { in
             <div>
               <label className="block text-sm font-bold text-zinc-300 mb-2">Час завершення</label>
               <input 
-                type="text" 
-                value={editingEntry.end_time} 
+                type="time" 
+                value={String(editingEntry.end_time || '').padStart(5, '0')} 
                 onChange={e => setEditingEntry({...editingEntry, end_time: e.target.value})}
                 className="w-full bg-black border border-white/10 rounded-xl p-4 text-white outline-none"
                 placeholder="17:30"
@@ -5727,45 +5782,10 @@ const CRMFinance = ({ role, coachId, initialAction, onActionComplete }: { role: 
     }
   }, [loading, initialAction, onActionComplete]);
 
-  const handleAddPayment = async () => {
-    if (!newPayment.participant_id || !newPayment.amount) {
-      toast.error('Заповніть обов\'язкові поля: учня та суму');
-      return;
-    }
-    const token = localStorage.getItem('admin_token');
-    try {
-      const res = await fetch('/api/payments', {
-        method: 'POST',
-        headers: { 
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${token}`
-        },
-        body: JSON.stringify({
-          ...newPayment,
-          date: toDateInputValue()
-        })
-      });
-      if (res.ok) {
-        toast.success('Оплату успішно додано');
-        setIsAddingPayment(false);
-        setNewPayment({
-          participant_id: '',
-          amount: '',
-          type: 'subscription',
-          method: 'cash',
-          month: new Date().getMonth() + 1,
-          year: new Date().getFullYear(),
-          notes: ''
-        });
-        fetchData();
-      } else {
-        const err = await res.json();
-        toast.error(`Проблема з оплатою: ${err.error || 'Спробуйте пізніше'}`);
-      }
-    } catch (e) {
-      toast.error('Помилка мережі при спробі додати оплату');
-    }
-  };
+  const handleAddPayment = () => savePayment(newPayment, () => { setIsAddingPayment(false); fetchData(); });
+  const [confirmPayment, setConfirmPayment] = useState<any>(null);
+  // Тренер скасовує лише свіжу готівку, далі це робить адміністратор.
+  const canCancelPayment = (pay: any) => pay.method === 'cash' && (role !== 'coach' || Date.now() - new Date(pay.created_at).getTime() < 24 * 3600 * 1000);
 
   const handleAddAnnouncement = async () => {
     if (!newAnnouncement.title || !newAnnouncement.content) {
@@ -5787,7 +5807,7 @@ const CRMFinance = ({ role, coachId, initialAction, onActionComplete }: { role: 
         setIsAddingAnnouncement(false);
         setNewAnnouncement({ title: '', content: '' });
         fetchData();
-      }
+      } else toast.error((await res.json().catch(() => ({}))).error || 'Оголошення не додано');
     } catch (e) {
       toast.error('Помилка надсилання оголошення');
     }
@@ -5818,11 +5838,8 @@ const CRMFinance = ({ role, coachId, initialAction, onActionComplete }: { role: 
     const now = new Date();
     setNewPayment({ participant_id: String(p.id), amount: '', type: 'subscription', method: 'cash', month: now.getMonth() + 1, year: now.getFullYear(), notes: '' });
     setIsAddingPayment(true);
-    try {
-      const res = await fetch(`/api/admin/due/${p.id}`, { headers: { 'Authorization': `Bearer ${localStorage.getItem('admin_token')}` } });
-      const due = res.ok ? await res.json() : null;
-      if (due?.dueUah > 0) setNewPayment((current: any) => current.participant_id === String(p.id) && !current.amount ? { ...current, amount: String(due.dueUah) } : current);
-    } catch { /* суму введуть вручну */ }
+    const amount = await fetchDueAmount(p.id);
+    if (amount) setNewPayment((current: any) => current.participant_id === String(p.id) && !current.amount ? { ...current, amount } : current);
   };
 
   const handleSendPaymentReminders = async () => {
@@ -5883,8 +5900,8 @@ const CRMFinance = ({ role, coachId, initialAction, onActionComplete }: { role: 
     <div className="space-y-12 pb-20">
       <div className="flex flex-col md:flex-row justify-between items-start md:items-end gap-6">
         <div>
-          <h1 className="text-5xl font-black uppercase tracking-tighter mb-4">Фінанси</h1>
-          <p className="text-zinc-500 font-medium max-w-2xl">Оплати, заявки і звіт за місяць.</p>
+          <h1 className="text-5xl font-black uppercase tracking-tighter mb-4">{role === 'coach' ? 'Мої фінанси' : 'Фінанси'}</h1>
+          <p className="text-zinc-500 font-medium max-w-2xl">{role === 'coach' ? 'Оплати ваших груп: хто заплатив, хто ні.' : 'Оплати, заявки і звіт за місяць.'}</p>
         </div>
         <div className="flex w-full flex-col-reverse gap-2 md:w-auto md:flex-row md:gap-4 [&>button]:justify-center">
           <button
@@ -5895,13 +5912,13 @@ const CRMFinance = ({ role, coachId, initialAction, onActionComplete }: { role: 
             <Bell size={18} />
             {sendingPaymentReminders ? 'Створюю...' : 'Нагадати оплату'}
           </button>
-          <button
+          {role !== 'coach' && <button
             onClick={() => setIsAddingAnnouncement(true)}
             className="bg-zinc-800 hover:bg-zinc-700 text-white px-8 py-4 rounded-2xl font-black uppercase tracking-widest text-xs transition-all flex items-center gap-3"
           >
             <MessageSquare size={18} />
             Оголошення всім
-          </button>
+          </button>}
           <button 
             onClick={() => {
               setNewPayment({
@@ -5936,6 +5953,20 @@ const CRMFinance = ({ role, coachId, initialAction, onActionComplete }: { role: 
             return <p className={`mt-1 text-xs font-medium ${change >= 0 ? 'text-green-500' : 'text-red-500'}`}>{change > 0 ? '+' : ''}{change}% до попереднього місяця</p>;
           })()}
         </div>
+        {role === 'coach' ? (
+          <>
+            <div className="px-5 py-4 lg:border-l lg:border-white/10 lg:p-8">
+              <p className="mb-1 text-sm text-zinc-400">Оплатили</p>
+              <h3 className="whitespace-nowrap text-2xl font-black tabular-nums lg:text-4xl">{new Set(payments.filter((p) => p.type === 'subscription').map((p) => p.participant_id)).size}</h3>
+              <p className="mt-1 text-xs font-medium text-zinc-500">учнів за обраний місяць</p>
+            </div>
+            <div className="border-l border-white/10 px-5 py-4 lg:p-8">
+              <p className="mb-1 text-sm text-zinc-400">Не оплатили</p>
+              <h3 className="whitespace-nowrap text-2xl font-black tabular-nums lg:text-4xl">{debtors.length}</h3>
+              <p className="mt-1 text-xs font-medium text-zinc-500">учнів зараз</p>
+            </div>
+          </>
+        ) : (<>
         <div className="px-5 py-4 lg:border-l lg:border-white/10 lg:p-8">
           <p className="mb-1 text-sm text-zinc-400">Заявки стали учнями</p>
           <h3 className="whitespace-nowrap text-2xl font-black tabular-nums lg:text-4xl">
@@ -5950,6 +5981,7 @@ const CRMFinance = ({ role, coachId, initialAction, onActionComplete }: { role: 
           </h3>
           <p className="mt-1 text-zinc-500 text-xs font-medium">Потенціал нових заявок</p>
         </div>
+        </>)}
       </div>
 
       {/* Charts */}
@@ -6034,12 +6066,13 @@ const CRMFinance = ({ role, coachId, initialAction, onActionComplete }: { role: 
           <div className="p-8 space-y-4 overflow-y-auto max-h-[500px] flex-1">
             {announcements.map(ann => (
               <div key={ann.id} className="bg-white/5 p-6 rounded-3xl border border-white/5 group relative">
-                <button 
+                {role !== 'coach' && <button 
                   onClick={() => setConfirmDeleteAnnouncement({ id: ann.id })}
-                  className="absolute top-4 right-4 opacity-0 group-hover:opacity-100 p-2 text-zinc-500 hover:text-red-500 transition-all"
+                  aria-label="Видалити оголошення"
+                  className="absolute top-4 right-4 p-2 lg:opacity-0 lg:group-hover:opacity-100 text-zinc-500 hover:text-red-500 transition-all"
                 >
                   <Trash2 size={16} />
-                </button>
+                </button>}
                 <div className="flex justify-between items-start mb-2">
                   <h4 className="font-bold text-white text-sm">{ann.title}</h4>
                   <span className="text-[10px] text-zinc-500">{new Date(ann.created_at).toLocaleDateString()}</span>
@@ -6062,6 +6095,16 @@ const CRMFinance = ({ role, coachId, initialAction, onActionComplete }: { role: 
         onConfirm={handleDeleteAnnouncement}
         title="Видалити оголошення?"
         message="Ви впевнені, що хочете видалити це оголошення? Воно зникне з кабінетів батьків."
+      />
+
+      <ConfirmModal
+        isOpen={!!confirmPayment}
+        onClose={() => setConfirmPayment(null)}
+        onConfirm={() => { const pay = confirmPayment; setConfirmPayment(null); cancelPayment(pay.id, fetchData); }}
+        title="Скасувати оплату?"
+        yes="Так, скасувати"
+        no="Залишити"
+        message={`${confirmPayment?.participant_name || ''}, ${Number(confirmPayment?.amount || 0).toLocaleString('uk-UA')} грн готівкою. Запис зникне зі звіту. Якщо це абонемент, місяць знову буде неоплачений.`}
       />
 
       {/* Payments List */}
@@ -6097,6 +6140,7 @@ const CRMFinance = ({ role, coachId, initialAction, onActionComplete }: { role: 
                 <p className="truncate text-sm text-zinc-400">{[new Date(pay.date).toLocaleDateString('uk-UA', { day: 'numeric', month: 'short' }), pay.type === 'subscription' ? 'абонемент' : pay.type === 'exam' ? 'атестація' : pay.type === 'equipment' ? 'екіпірування' : 'інше', pay.method === 'cash' ? 'готівка' : pay.method === 'card' ? 'картка' : 'онлайн'].join(', ')}</p>
               </div>
               <span className="shrink-0 whitespace-nowrap font-bold tabular-nums">{Number(pay.amount).toLocaleString('uk-UA')} грн</span>
+              {canCancelPayment(pay) && <button type="button" onClick={() => setConfirmPayment(pay)} aria-label={`Скасувати оплату: ${pay.participant_name}`} className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-white/10 text-zinc-400 active:bg-white/10"><Trash2 size={17} /></button>}
             </li>
           ))}
           {payments.length === 0 && <li className="px-5 py-10 text-center text-zinc-400">Оплат за цей період немає</li>}
@@ -6147,6 +6191,7 @@ const CRMFinance = ({ role, coachId, initialAction, onActionComplete }: { role: 
                   </td>
                   <td className="px-8 py-6 text-right font-black text-white">
                     {parseFloat(pay.amount).toLocaleString()} ₴
+                    {canCancelPayment(pay) && <button type="button" onClick={() => setConfirmPayment(pay)} aria-label={`Скасувати оплату: ${pay.participant_name}`} className="ml-3 rounded-lg p-2 align-middle text-zinc-500 hover:text-red-500"><Trash2 size={16} /></button>}
                   </td>
                 </tr>
               ))}
@@ -6301,7 +6346,7 @@ const CRMFinance = ({ role, coachId, initialAction, onActionComplete }: { role: 
                   />
                 </div>
                 <p className="text-[10px] text-zinc-500 italic px-4">
-                  * Це оголошення з'явиться в особистих кабінетах усіх батьків та буде надіслано в Telegram.
+                  Оголошення зʼявиться в кабінетах усіх батьків. У Telegram воно не йде.
                 </p>
                 <button 
                   onClick={handleAddAnnouncement}

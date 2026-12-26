@@ -37,6 +37,25 @@
         color: #fff;
         overflow: hidden;
       }
+      .bb-admin-coach-telegram-panel.is-slim {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 14px;
+        padding: 12px 14px 12px 18px;
+        border-radius: 24px;
+      }
+      .bb-admin-coach-telegram-panel.is-slim .bb-admin-coach-telegram-button {
+        width: auto;
+        min-height: 44px;
+        flex-shrink: 0;
+        border: 0;
+        border-radius: 14px;
+        padding: 0 18px;
+        background: #fff;
+        color: #000;
+        font-size: 14px;
+      }
       .bb-admin-coach-telegram-head {
         display: flex;
         align-items: flex-start;
@@ -226,6 +245,18 @@
           : '<div class="bb-admin-coach-telegram-note">Тренерів ще не знайдено або немає доступу до картки тренера.</div>'}
     `;
 
+    // Тренеру вистачить одного рядка з кнопкою: головна починається з його занять.
+    if (role === 'coach' && !state.data?.needsCoachLink && coaches.length === 1) {
+      panel.classList.add('is-slim');
+      panel.innerHTML = `
+        <div>
+          <div class="bb-admin-coach-telegram-title">Сповіщення в Telegram</div>
+          <p class="bb-admin-coach-telegram-copy">Повідомлення батьків і виконані домашні прийдуть одразу.</p>
+        </div>
+        <button class="bb-admin-coach-telegram-button bb-admin-coach-telegram-primary" type="button" data-bb-open-telegram="${escapeHtml(coaches[0].connectUrl)}">Підключити</button>
+      `;
+    }
+
     panel.addEventListener('click', async (event) => {
       const target = event.target;
       if (!(target instanceof HTMLElement)) return;
@@ -308,6 +339,10 @@
 
   const observer = new MutationObserver(scheduleRender);
   observer.observe(document.documentElement, { childList: true, subtree: true });
+  // Після підключення в Telegram блок зникає сам, щойно людина повертається.
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible' && document.getElementById(PANEL_ID)) refresh(true);
+  });
   window.addEventListener('storage', scheduleRender);
   window.addEventListener('popstate', scheduleRender);
   window.addEventListener('hashchange', scheduleRender);

@@ -12,6 +12,8 @@ const pool = process.env.DATABASE_URL
       ssl: { rejectUnauthorized: false },
     })
   : null;
+// База сама закриває сплячі зʼєднання: без цього рядка така подія зупиняє функцію.
+pool?.on('error', (error: Error) => console.warn('Database idle connection closed:', error.message));
 
 type AuthTokenRole = 'admin' | 'coach' | 'parent';
 type AuthTokenPayload = {

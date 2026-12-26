@@ -191,6 +191,8 @@ const pool = new Pool({
     rejectUnauthorized: false
   }
 });
+// База сама закриває сплячі зʼєднання. Без цього рядка така подія зупиняє весь сервер.
+pool.on('error', (error) => console.warn('Database idle connection closed:', error.message));
 
 async function connectDbWithRetry(attempts = 3) {
   let lastError: unknown;
@@ -1151,10 +1153,20 @@ async function startServer() {
       const user = (req as any).user;
       // Батьки завжди мають role = 'parent'; працівники — рядок admin_users (роль може бути порожньою в старих записах).
       if (user && user.role !== 'parent') {
+        // Тренер без картки тренера не бачить чужих учнів: -1 не збігається з жодною групою.
+        if (user.role === 'coach' && !user.coach_id) user.coach_id = -1;
         next();
       } else {
         res.status(403).json({ error: 'Forbidden: staff access required' });
       }
+    });
+  };
+
+  // Спільне для всього клубу (зали, тренери, заявки, тексти сайту, налаштування): тренеру закрито.
+  const requireOffice = (req: express.Request, res: express.Response, next: express.NextFunction) => {
+    requireStaff(req, res, () => {
+      if ((req as any).user?.role === 'coach') return res.status(403).json({ error: 'Це може лише адміністратор' });
+      next();
     });
   };
 
@@ -3018,7 +3030,7 @@ async function startServer() {
       const params: any[] = [];
       let where = '';
       if (user?.role === 'coach') {
-        if (!user.coach_id) {
+        if (!(Number(user.coach_id) > 0)) {
           return res.json({
             botUsername,
             portalUrl,
@@ -3343,7 +3355,7 @@ async function startServer() {
   });
 
   // Delete all leads
-  app.delete('/api/leads/delete-all', requireStaff, async (req, res) => {
+  app.delete('/api/leads/delete-all', requireOffice, async (req, res) => {
     try {
       await pool.query('DELETE FROM leads');
       res.json({ message: 'All leads deleted' });
@@ -3615,7 +3627,7 @@ async function startServer() {
 
   // --- End Scheduled Tasks ---
 
-  app.delete("/api/leads/delete-all", requireStaff, async (req, res) => {
+  app.delete("/api/leads/delete-all", requireOffice, async (req, res) => {
     if (!pool) return res.status(500).json({ error: "Database not configured" });
     try {
       await pool.query("DELETE FROM leads");
@@ -3625,7 +3637,7 @@ async function startServer() {
     }
   });
 
-  app.delete("/api/leads/:id", requireStaff, async (req, res) => {
+  app.delete("/api/leads/:id", requireOffice, async (req, res) => {
     if (!pool) return res.status(500).json({ error: "Database not configured" });
     try {
       await pool.query("DELETE FROM leads WHERE id = $1", [req.params.id]);
@@ -3635,7 +3647,7 @@ async function startServer() {
     }
   });
 
-  app.put("/api/leads/:id", requireStaff, async (req, res) => {
+  app.put("/api/leads/:id", requireOffice, async (req, res) => {
     if (!pool) return res.status(500).json({ error: "Database not configured" });
     const { name, phone, age_group, location, status, value, assigned_coach_id, converted_participant_id } = req.body;
     try {
@@ -3971,7 +3983,7 @@ async function startServer() {
     }
   });
 
-  app.post("/api/content", requireStaff, async (req, res) => {
+  app.post("/api/content", requireOffice, async (req, res) => {
     if (!pool) return res.status(500).json({ error: "Database not configured" });
     const updates = req.body;
     try {
@@ -4047,6 +4059,8 @@ async function startServer() {
 
   app.get("/api/coaches/:id", requireStaff, async (req, res) => {
     if (!pool) return res.status(500).json({ error: "Database not configured" });
+    const viewer = (req as any).user;
+    if (viewer.role === 'coach' && Number(viewer.coach_id) !== Number(req.params.id)) return res.status(403).json({ error: 'Немає доступу' });
     try {
       const result = await pool.query("SELECT * FROM coaches WHERE id = $1", [req.params.id]);
       if (result.rows.length === 0) return res.status(404).json({ error: "Coach not found" });
@@ -4056,7 +4070,7 @@ async function startServer() {
     }
   });
 
-  app.post("/api/coaches", requireStaff, async (req, res) => {
+  app.post("/api/coaches", requireOffice, async (req, res) => {
     if (!pool) return res.status(500).json({ error: "Database not configured" });
     const { name, role, bio, achievements, photo, phone, telegram_username, telegram_chat_id } = req.body;
     try {
@@ -4084,7 +4098,7 @@ async function startServer() {
     }
   });
 
-  app.delete("/api/coaches/:id", requireStaff, async (req, res) => {
+  app.delete("/api/coaches/:id", requireOffice, async (req, res) => {
     if (!pool) return res.status(500).json({ error: "Database not configured" });
     try {
       await pool.query("DELETE FROM coaches WHERE id = $1", [req.params.id]);
@@ -4096,7 +4110,7 @@ async function startServer() {
     }
   });
 
-  app.post('/api/coaches/:id/photo', requireStaff, async (req, res) => {
+  app.post('/api/coaches/:id/photo', requireOffice, async (req, res) => {
     if (!pool) return res.status(500).json({ error: "Database not configured" });
     const { photo } = req.body;
     try {
@@ -4145,7 +4159,7 @@ async function startServer() {
     }
   });
 
-  app.put('/api/coaches/:id', requireStaff, async (req, res) => {
+  app.put('/api/coaches/:id', requireOffice, async (req, res) => {
     const { name, role, bio, achievements, photo, phone, telegram_username, telegram_chat_id } = req.body;
     try {
       let query = `UPDATE coaches
@@ -4200,7 +4214,7 @@ async function startServer() {
     }
   });
 
-  app.post("/api/locations", requireStaff, async (req, res) => {
+  app.post("/api/locations", requireOffice, async (req, res) => {
     if (!pool) return res.status(500).json({ error: "Database not configured" });
     const { name, address, map_link, order_index } = req.body;
     try {
@@ -4216,7 +4230,7 @@ async function startServer() {
     }
   });
 
-  app.put("/api/locations/:id", requireStaff, async (req, res) => {
+  app.put("/api/locations/:id", requireOffice, async (req, res) => {
     if (!pool) return res.status(500).json({ error: "Database not configured" });
     const { name, address, map_link, order_index } = req.body;
     try {
@@ -4232,7 +4246,7 @@ async function startServer() {
     }
   });
 
-  app.delete("/api/locations/:id", requireStaff, async (req, res) => {
+  app.delete("/api/locations/:id", requireOffice, async (req, res) => {
     if (!pool) return res.status(500).json({ error: "Database not configured" });
     try {
       await pool.query("DELETE FROM locations WHERE id = $1", [req.params.id]);
@@ -4308,8 +4322,13 @@ async function startServer() {
     }
   });
 
+  // Тренер змінює лише свої заняття.
+  const ownsScheduleEntry = async (user: any, id: any) => user?.role !== 'coach'
+    || (await pool.query('SELECT 1 FROM schedule WHERE id = $1 AND coach_id = $2', [Number(id) || 0, user.coach_id])).rows.length > 0;
+
   app.post("/api/schedule", requireStaff, async (req, res) => {
     if (!pool) return res.status(500).json({ error: "Database not configured" });
+    if ((req as any).user.role === 'coach') req.body.coach_id = (req as any).user.coach_id;
     const { location_id, coach_id, day_of_week, start_time, end_time, group_name, price, order_index } = req.body;
     try {
       const result = await pool.query(
@@ -4327,6 +4346,8 @@ async function startServer() {
 
   app.put("/api/schedule/:id", requireStaff, async (req, res) => {
     if (!pool) return res.status(500).json({ error: "Database not configured" });
+    if (!(await ownsScheduleEntry((req as any).user, req.params.id))) return res.status(403).json({ error: 'Це заняття іншого тренера' });
+    if ((req as any).user.role === 'coach') req.body.coach_id = (req as any).user.coach_id;
     const { location_id, coach_id, day_of_week, start_time, end_time, group_name, price, order_index } = req.body;
     try {
       await pool.query(
@@ -4344,6 +4365,7 @@ async function startServer() {
 
   app.delete("/api/schedule/:id", requireStaff, async (req, res) => {
     if (!pool) return res.status(500).json({ error: "Database not configured" });
+    if (!(await ownsScheduleEntry((req as any).user, req.params.id))) return res.status(403).json({ error: 'Це заняття іншого тренера' });
     try {
       await pool.query("DELETE FROM schedule WHERE id = $1", [req.params.id]);
       // Invalidate cache
@@ -4773,7 +4795,7 @@ async function startServer() {
     }
   });
 
-  app.get("/api/participants/export", requireStaff, async (req, res) => {
+  app.get("/api/participants/export", requireOffice, async (req, res) => {
     if (!pool) return res.status(500).json({ error: "Database not configured" });
     try {
       const result = await pool.query(`
@@ -5012,6 +5034,7 @@ async function startServer() {
     const { participantId } = req.body;
 
     try {
+      if (!(await canAccessParticipant((req as any).user, participantId))) return res.status(403).json({ error: 'Це учень іншого тренера' });
       const result = await pool.query(
         "SELECT name, parent_login, parent_password, telegram_chat_id, parent_name FROM participants WHERE id = $1",
         [participantId]
@@ -5346,7 +5369,7 @@ ${isHashed ? '\n<i>Примітка: Ваш пароль зашифровано.
     });
   };
 
-  app.post("/api/participants/import", requireStaff, handleImportUpload, async (req, res) => {
+  app.post("/api/participants/import", requireOffice, handleImportUpload, async (req, res) => {
     if (!pool) return res.status(500).json({ error: "Database not configured" });
 
     let data: any[] = [];
@@ -5729,7 +5752,12 @@ ${isHashed ? '\n<i>Примітка: Ваш пароль зашифровано.
 
       query += " ORDER BY p.name ASC";
       const result = await pool.query(query, params);
-      res.json(result.rows);
+      // Паролі батьків тренеру не віддаємо, навіть зашифровані.
+      res.json(result.rows.map((p: any) => ({
+        ...p,
+        skill_checklist: Array.isArray(p.skill_checklist) ? p.skill_checklist : [],
+        ...(user.role === 'coach' ? { parent_password: p.parent_password ? '********' : '' } : {}),
+      })));
     } catch (e: any) {
       if (e?.message?.includes('quota')) {
         return res.json([]);
@@ -5761,6 +5789,12 @@ ${isHashed ? '\n<i>Примітка: Ваш пароль зашифровано.
       attendance_freeze_note
     } = req.body;
 
+    if (!String(name || '').trim()) return res.status(400).json({ error: "Вкажіть імʼя учня" });
+    // Учень без групи або в чужій групі одразу зник би зі списку тренера.
+    if ((req as any).user.role === 'coach' && !(await canAccessGroup((req as any).user, group_id))) {
+      return res.status(400).json({ error: 'Оберіть свою групу для учня' });
+    }
+
     // Auto-generate credentials if missing
     const finalLogin = normalizeLogin(parent_login) || normalizeLogin(phone) || `parent_${Math.random().toString(36).substring(2, 8)}`;
     const rawPassword = parent_password || Math.random().toString(36).substring(2, 10);
@@ -5783,8 +5817,8 @@ ${isHashed ? '\n<i>Примітка: Ваш пароль зашифровано.
       await pool.query(
         "INSERT INTO participants (name, age, birthday, group_id, parent_login, parent_password, payment_status, status, parent_name, phone, parent_phone, email, member_type, belt, achievements_text, attendance_frozen, attendance_frozen_until, attendance_freeze_note) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18)",
         [
-          name,
-          age,
+          String(name).trim(),
+          Number(age) > 0 ? Math.round(Number(age)) : null,
           birthday || null,
           group_id || null,
           finalLogin,
@@ -5806,7 +5840,7 @@ ${isHashed ? '\n<i>Примітка: Ваш пароль зашифровано.
       res.json({ success: true, parent_login: finalLogin, parent_password: rawPassword });
     } catch (e) {
       console.error(e);
-      res.status(500).json({ error: "Failed to create participant" });
+      res.status(500).json({ error: "Не вдалося зберегти учня. Спробуйте ще раз" });
     }
   });
 
@@ -5833,6 +5867,10 @@ ${isHashed ? '\n<i>Примітка: Ваш пароль зашифровано.
         }
       }
 
+      if (user.role === 'coach' && updateData.group_id !== undefined && !(await canAccessGroup(user, updateData.group_id))) {
+        return res.status(400).json({ error: 'Оберіть свою групу. В іншу групу учня переводить адміністратор' });
+      }
+
       if (typeof updateData.parent_login === 'string') {
         updateData.parent_login = normalizeLogin(updateData.parent_login);
         if (!updateData.parent_login) {
@@ -5856,6 +5894,11 @@ ${isHashed ? '\n<i>Примітка: Ваш пароль зашифровано.
           updateData.attendance_frozen_until = null;
           updateData.attendance_freeze_note = '';
         }
+      }
+
+      // Порожні поля форми: база чекає число або дату, а не порожній рядок.
+      for (const key of ['age', 'birthday', 'group_id', 'exam_readiness', 'streak', 'last_attendance_date']) {
+        if (updateData[key] === '') updateData[key] = key === 'exam_readiness' || key === 'streak' ? 0 : null;
       }
 
       if (updateData.discount_ubd !== undefined) {
@@ -5904,12 +5947,12 @@ ${isHashed ? '\n<i>Примітка: Ваш пароль зашифровано.
       if (updateData.birthday === '') updateData.birthday = null;
 
       // Handle skill_checklist JSON conversion
-      if (updateData.skill_checklist !== undefined && typeof updateData.skill_checklist === 'string') {
-        try {
-          JSON.parse(updateData.skill_checklist);
-        } catch (e) {
-          updateData.skill_checklist = JSON.stringify(updateData.skill_checklist.split(',').map((s: string) => s.trim()).filter(Boolean));
+      if (updateData.skill_checklist !== undefined) {
+        let skills: any = updateData.skill_checklist;
+        if (typeof skills === 'string') {
+          try { skills = JSON.parse(skills); } catch { skills = skills.split(','); }
         }
+        updateData.skill_checklist = JSON.stringify((Array.isArray(skills) ? skills : [skills]).filter((x: any) => typeof x === 'string' || typeof x === 'number').map((x: any) => String(x).trim()).filter(Boolean));
       }
 
       const keys = Object.keys(updateData);
@@ -6174,7 +6217,14 @@ ${isHashed ? '\n<i>Примітка: Ваш пароль зашифровано.
       if (!(await canAccessParticipant(user, req.params.id))) {
         return res.status(403).json({ error: "Forbidden" });
       }
-      await pool.query("DELETE FROM participants WHERE id = $1", [req.params.id]);
+      // Разом з учнем стираються його оплати й відвідування, тому з історією тренер переводить в архів.
+      if (user.role === 'coach') {
+        const history = await pool.query(
+          'SELECT EXISTS (SELECT 1 FROM payments WHERE participant_id = $1) OR EXISTS (SELECT 1 FROM attendance WHERE participant_id = $1) AS has', [req.params.id]);
+        if (history.rows[0]?.has) return res.status(409).json({ error: 'В учня є оплати або відвідування. Поставте статус «Архів», щоб історія лишилась' });
+      }
+      const gone = await pool.query("DELETE FROM participants WHERE id = $1 RETURNING name", [req.params.id]);
+      if (gone.rows[0]) logAuditAction(user.id || null, user.role || 'admin', `Видалено учня: ${gone.rows[0].name}`, 'participant', Number(req.params.id), {});
       res.json({ success: true });
     } catch (e) {
       res.status(500).json({ error: "Failed to delete participant" });
@@ -6565,8 +6615,9 @@ ${isHashed ? '\n<i>Примітка: Ваш пароль зашифровано.
 
   app.put("/api/groups/:id", requireStaff, async (req, res) => {
     if (!pool) return res.status(500).json({ error: "Database not configured" });
-    const { name, location_id, coach_id, order_index } = req.body;
     const user = (req as any).user;
+    if (user.role === 'coach') req.body.coach_id = user.coach_id;
+    const { name, location_id, coach_id, order_index } = req.body;
 
     try {
       if (user.role === 'coach') {
@@ -6576,10 +6627,17 @@ ${isHashed ? '\n<i>Примітка: Ваш пароль зашифровано.
         }
       }
 
+      const before = await pool.query('SELECT name, coach_id, (SELECT COUNT(*) FROM groups o WHERE o.id <> g.id AND LOWER(TRIM(o.name)) = LOWER(TRIM(g.name)))::int AS same FROM groups g WHERE id = $1', [req.params.id]);
       await pool.query(
         "UPDATE groups SET name = $1, location_id = $2, coach_id = $3, order_index = $4 WHERE id = $5",
         [name, location_id || null, coach_id || null, order_index || 0, req.params.id]
       );
+      // Розклад тримається за назву групи: без цього після перейменування зникають заняття і нагадування про відмітку.
+      const oldName = before.rows[0]?.name;
+      if (name && oldName && oldName !== name && Number(before.rows[0].same) === 0) {
+        await pool.query('UPDATE schedule SET group_name = $1 WHERE LOWER(TRIM(group_name)) = LOWER(TRIM($2)) AND (coach_id IS NULL OR $3::int IS NULL OR coach_id = $3)', [name, oldName, before.rows[0].coach_id]);
+        invalidateInitCache();
+      }
       res.json({ success: true });
     } catch (e) {
       res.status(500).json({ error: "Failed to update group" });
@@ -6596,6 +6654,8 @@ ${isHashed ? '\n<i>Примітка: Ваш пароль зашифровано.
           return res.status(403).json({ error: "Forbidden" });
         }
       }
+      const inside = await pool.query('SELECT COUNT(*)::int AS n FROM participants WHERE group_id = $1', [req.params.id]);
+      if (inside.rows[0].n > 0) return res.status(409).json({ error: `У групі є учні: ${inside.rows[0].n}. Спершу переведіть їх в іншу групу` });
       await pool.query("DELETE FROM groups WHERE id = $1", [req.params.id]);
       res.json({ success: true });
     } catch (e) {
@@ -7172,7 +7232,7 @@ ${isHashed ? '\n<i>Примітка: Ваш пароль зашифровано.
     }
   };
 
-  app.post("/api/admin/run-workflows", requireStaff, async (req, res) => {
+  app.post("/api/admin/run-workflows", requireOffice, async (req, res) => {
     await runWorkflows();
     res.json({ success: true });
   });
@@ -7346,6 +7406,13 @@ ${isHashed ? '\n<i>Примітка: Ваш пароль зашифровано.
       const paymentType = type || 'subscription';
 
     try {
+      // Подвійний дотик або друга відмітка тієї ж готівки.
+      if (req.body.force !== true) {
+        const twin = await pool.query(
+          'SELECT 1 FROM payments WHERE participant_id = $1 AND amount = $2 AND month = $3 AND year = $4 AND type = $5 AND date::date = $6::date LIMIT 1',
+          [participant_id, numAmount, numMonth, numYear, paymentType, normalizedDate]);
+        if (twin.rows.length > 0) return res.status(409).json({ duplicate: true, error: 'Таку саму оплату цього учня сьогодні вже внесено' });
+      }
       const result = await pool.query(
         "INSERT INTO payments (participant_id, amount, date, month, year, type, method, notes) VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING id",
         [participant_id, numAmount, normalizedDate, numMonth, numYear, paymentType, method || 'cash', notes]
@@ -7373,11 +7440,19 @@ ${isHashed ? '\n<i>Примітка: Ваш пароль зашифровано.
     }
   });
 
+  // Скасувати помилково внесену готівку. Тренер: лише свій учень і лише протягом доби.
   app.delete("/api/payments/:id", requireStaff, async (req, res) => {
     if (!pool) return res.status(500).json({ error: "Database not configured" });
     try {
+      const user = (req as any).user;
+      const found = await pool.query("SELECT participant_id, amount, method, created_at > NOW() - INTERVAL '24 hours' AS fresh FROM payments WHERE id = $1", [Number(req.params.id) || 0]);
+      if (!found.rows[0]) return res.status(404).json({ error: 'Оплату не знайдено' });
+      if (!(await canAccessParticipant(user, found.rows[0].participant_id))) return res.status(403).json({ error: 'Це учень іншого тренера' });
+      if (found.rows[0].method !== 'cash') return res.status(409).json({ error: 'Скасувати можна лише готівку. Оплату карткою повертають через банк' });
+      if (user.role === 'coach' && !found.rows[0].fresh) return res.status(403).json({ error: 'Минула доба. Таку оплату скасовує адміністратор' });
       const removed = await pool.query("DELETE FROM payments WHERE id = $1 RETURNING participant_id, type, month, year", [req.params.id]);
       const row = removed.rows[0];
+      logAuditAction(user.id || null, user.role || 'admin', `Скасовано оплату: ${found.rows[0].amount} ₴`, 'payment', found.rows[0].participant_id, { month: row?.month, year: row?.year });
       const now = new Date();
       if (row && row.type === 'subscription' && Number(row.month) === now.getMonth() + 1 && Number(row.year) === now.getFullYear()) {
         const left = await pool.query(
@@ -7510,7 +7585,7 @@ ${isHashed ? '\n<i>Примітка: Ваш пароль зашифровано.
     }
   });
 
-  app.delete("/api/notifications/:id", requireStaff, async (req, res) => {
+  app.delete("/api/notifications/:id", requireOffice, async (req, res) => {
     if (!pool) return res.status(500).json({ error: "Database not configured" });
     try {
       await pool.query("DELETE FROM notifications WHERE id = $1", [req.params.id]);
@@ -7853,7 +7928,7 @@ ${isHashed ? '\n<i>Примітка: Ваш пароль зашифровано.
   });
 
   // Settings
-  app.get("/api/settings", requireStaff, async (req, res) => {
+  app.get("/api/settings", requireOffice, async (req, res) => {
     if (!pool) return res.json({});
     try {
       const result = await pool.query("SELECT * FROM settings");
@@ -7867,7 +7942,7 @@ ${isHashed ? '\n<i>Примітка: Ваш пароль зашифровано.
     }
   });
 
-  app.post("/api/settings", requireStaff, async (req, res) => {
+  app.post("/api/settings", requireOffice, async (req, res) => {
     if (!pool) return res.status(500).json({ error: "Database not configured" });
     const settings = req.body;
     try {
@@ -7943,7 +8018,7 @@ ${isHashed ? '\n<i>Примітка: Ваш пароль зашифровано.
     }
   });
 
-  app.get("/api/audit-logs", requireStaff, async (req, res) => {
+  app.get("/api/audit-logs", requireOffice, async (req, res) => {
     if (!pool) return res.json([]);
     try {
       const { limit = 100 } = req.query;
@@ -8108,7 +8183,7 @@ ${isHashed ? '\n<i>Примітка: Ваш пароль зашифровано.
   });
 
   // Image Upload and Serving
-  app.post("/api/upload", requireStaff, async (req, res) => {
+  app.post("/api/upload", requireOffice, async (req, res) => {
     if (!pool) return res.status(500).json({ error: "Database not configured" });
     const { image } = req.body;
     const imageData = parseSafeImageData(image);
@@ -8181,7 +8256,7 @@ ${isHashed ? '\n<i>Примітка: Ваш пароль зашифровано.
     }
   });
 
-  app.post("/api/announcements", requireStaff, async (req, res) => {
+  app.post("/api/announcements", requireOffice, async (req, res) => {
     if (!pool) return res.status(500).json({ error: "Database not configured" });
     const { title, content } = req.body;
     const adminId = (req as any).adminId;
@@ -8204,7 +8279,7 @@ ${isHashed ? '\n<i>Примітка: Ваш пароль зашифровано.
     }
   });
 
-  app.delete("/api/announcements/:id", requireStaff, async (req, res) => {
+  app.delete("/api/announcements/:id", requireOffice, async (req, res) => {
     if (!pool) return res.status(500).json({ error: "Database not configured" });
     const { id } = req.params;
     try {
