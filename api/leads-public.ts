@@ -1,6 +1,7 @@
 import crypto from 'crypto';
 import fetch from 'node-fetch';
 import pkg from 'pg';
+import { sendPushToTeam } from './_shared/web-push.js';
 
 const { Pool } = pkg;
 
@@ -357,6 +358,7 @@ export default async function handler(req: any, res: any) {
     const [telegramSent, metaSent] = await Promise.allSettled([
       sendTelegramMessage(message),
       sendMetaLeadEvent(body, req),
+      sendPushToTeam(pool, 'manager', { title: 'Нова заявка', body: `${name}, ${phone}`, url: '/admin?tab=leads', tag: 'lead' }),
     ]);
 
     return res.json({

@@ -1,5 +1,6 @@
 import fetch from 'node-fetch';
 import pkg from 'pg';
+import { sendPushToTeam } from './_shared/web-push.js';
 
 const { Pool } = pkg;
 
@@ -250,6 +251,7 @@ async function processLead(leadgenId: string, formId?: string, adId?: string) {
 ${answers}
   `.trim();
 
+  await sendPushToTeam(pool, 'manager', { title: 'Нова заявка з реклами', body: `${name}, ${phone}`, url: '/admin?tab=leads', tag: 'lead' }).catch(() => {});
   const telegramSent = await sendTelegram(message);
   return { skipped: false, lead_id: lead.id, telegramSent };
 }

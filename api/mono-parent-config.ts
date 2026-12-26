@@ -180,7 +180,7 @@ async function getRequestUser(req: any): Promise<AuthenticatedUser | null> {
 
   const result = await pool.query('SELECT id, role, name, coach_id FROM admin_users WHERE id = $1 LIMIT 1', [id]);
   const user = result.rows[0];
-  if (!user) return null;
+  if (!user || user.role === 'manager') return null;
   const changed = await pool.query('SELECT password_changed_at FROM admin_users WHERE id = $1', [id]).catch(() => null);
   if (issuedBefore(payload.iat, changed?.rows[0]?.password_changed_at)) return null;
   return {

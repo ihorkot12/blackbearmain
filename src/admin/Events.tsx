@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Pencil, Plus, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { EventEntries } from './EventEntries';
+import { EventPlan } from './EventPlan';
 import { EVENT_KINDS, eventWhen } from '../../api/_shared/club-events';
 import { EventDate, type ClubEvent } from '../club/ClubEvents';
 
@@ -12,13 +13,15 @@ const chip = (on: boolean) => `min-h-11 rounded-full px-4 text-sm font-semibold 
 const EMPTY = { id: 0, kind: 'exam', title: '', date: '', end_date: '', time: '', place: '', description: '', price_uah: '', deadline: '', group_ids: [] as number[], notified: false };
 
 /** Події клубу: що додано тут, батьки бачать у кабінеті на головній і в розкладі. */
-export const EventsManager = () => {
+export const EventsManager = ({ role, initialAction, onActionComplete }: { role: string; initialAction?: string | null; onActionComplete?: () => void }) => {
   const [data, setData] = useState<{ today: string; all: boolean; groups: any[]; events: ClubEvent[] } | null>(null);
   const [form, setForm] = useState<typeof EMPTY | null>(null);
   const [notify, setNotify] = useState(true);
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
   const [people, setPeople] = useState<number | null>(null);
+  const [plan, setPlan] = useState<number | null>(null);
+  useEffect(() => { const id = /^plan:(\d+)$/.exec(initialAction || '')?.[1]; if (id) { setPeople(null); setPlan(Number(id)); onActionComplete?.(); } }, [initialAction]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const load = useCallback(async () => {
     const res = await fetch('/api/admin/club-events', { headers: headers() }).catch(() => null);
@@ -56,6 +59,7 @@ export const EventsManager = () => {
     if (window.confirm(`Видалити «${e.title}»?${e.notified && ahead ? ' Батьки отримають повідомлення, що подію скасовано.' : ''}`)) send(`/api/admin/club-events/${e.id}`, 'DELETE');
   };
 
+  if (plan !== null && people === null) return <EventPlan id={plan} onBack={() => setPlan(null)} onPeople={() => { setPeople(plan); window.scrollTo({ top: 0 }); }} />;
   if (people !== null) return <EventEntries id={people} onBack={() => setPeople(null)} />;
   if (!data) return failed
     ? <div className="rounded-3xl border border-white/10 bg-zinc-900/50 p-6"><p className="font-semibold">Події не завантажились</p><button type="button" onClick={load} className="mt-3 min-h-11 rounded-xl border border-white/15 px-5 text-sm font-semibold">Спробувати ще раз</button></div>
@@ -73,7 +77,7 @@ export const EventsManager = () => {
         {e.place && <div className="text-sm text-zinc-400">{e.place}</div>}
         <div className="text-sm text-zinc-400">{e.url ? 'Налаштовується в розділі SHIN GI' : `${e.group_ids?.length ? e.group_ids.map((id) => names.get(id) || 'інша група').join(', ') : 'Увесь клуб'}${e.notified ? '. Батькам написано' : ''}`}</div>
       </div>
-      {!e.url && <button type="button" onClick={() => { setPeople(Number(e.id)); window.scrollTo({ top: 0 }); }} className="order-last min-h-11 w-full rounded-xl bg-white px-5 font-bold text-black sm:order-none sm:w-auto">Учасники</button>}
+      {!e.url && <div className={`order-last grid w-full gap-2 sm:order-none sm:flex sm:w-auto ${role === 'coach' ? '' : 'grid-cols-2'}`}><button type="button" onClick={() => { setPeople(Number(e.id)); window.scrollTo({ top: 0 }); }} className="min-h-11 rounded-xl bg-white px-4 font-bold text-black">Учасники</button>{role !== 'coach' && <button type="button" onClick={() => { setPlan(Number(e.id)); window.scrollTo({ top: 0 }); }} className="min-h-11 rounded-xl border border-white/25 px-4 font-bold">Підготовка</button>}</div>}
       {e.editable && (
         <div className="flex shrink-0 gap-2">
           <button type="button" aria-label={`Змінити: ${e.title}`} onClick={() => edit(e)} className="grid h-11 w-11 place-items-center rounded-xl border border-white/15"><Pencil size={17} /></button>
@@ -89,7 +93,7 @@ export const EventsManager = () => {
       <header className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <h2 className="text-3xl font-black tracking-tight lg:text-4xl">Події</h2>
-          <p className="mt-1 text-zinc-400">Атестації, турніри й семінари. Батьки бачать їх у кабінеті.</p>
+          <p className="mt-1 text-zinc-400">Атестації, турніри, табори й свята. Батьки бачать їх у кабінеті.</p>
         </div>
         {!form && <button type="button" onClick={() => { setNotify(true); setForm({ ...EMPTY, group_ids: [] }); }} className="flex min-h-12 w-full items-center justify-center gap-2 rounded-2xl bg-[#C8102E] px-6 font-bold sm:w-auto"><Plus size={19} />Додати подію</button>}
       </header>

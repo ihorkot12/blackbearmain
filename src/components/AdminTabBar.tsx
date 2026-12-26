@@ -1,6 +1,6 @@
 import React from 'react';
 import { motion } from 'motion/react';
-import { Zap, MessageSquare, Users, LayoutDashboard, Menu } from 'lucide-react';
+import { Camera, UserPlus, Zap, MessageSquare, Users, LayoutDashboard, Menu } from 'lucide-react';
 
 // Нижня панель адмінки на телефоні: тренер у залі робить головне одним дотиком,
 // а рідкісні розділи лишаються в меню «Ще».
@@ -9,13 +9,20 @@ export const AdminTabBar = ({
   waiting = 0,
   onSelect,
   onMenu,
+  manager = false,
 }: {
   active: string;
   waiting?: number;
   onSelect: (tab: string) => void;
   onMenu: () => void;
+  manager?: boolean;
 }) => {
-  const items = [
+  const items = manager ? [
+    { id: 'dashboard', label: 'Головна', icon: LayoutDashboard },
+    { id: 'leads', label: 'Заявки', icon: UserPlus },
+    { id: 'smm', label: 'Instagram', icon: Camera },
+    { id: 'kids', label: 'Діти', icon: Users },
+  ] : [
     { id: 'dashboard', label: 'Головна', icon: LayoutDashboard },
     { id: 'today', label: 'Сьогодні', icon: Zap },
     { id: 'parent_messages', label: 'Чати', icon: MessageSquare },

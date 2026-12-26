@@ -127,6 +127,15 @@ export async function sendPushToRole(pool: any, role: string, message: PushMessa
   return sendToRows(pool, rows.rows, message);
 }
 
+/** Працівники з цією роллю зараз (роль береться з акаунта, а не з часу підписки). 'owner' — головний тренер. */
+export async function sendPushToTeam(pool: any, role: 'manager' | 'owner', message: PushMessage, userId: number | null = null) {
+  if (!pool) return { sent: 0, failed: 0 };
+  await ensurePushSchema(pool);
+  const rows = await pool.query(
+    `SELECT s.* FROM push_subscriptions s JOIN admin_users u ON u.id = s.admin_user_id WHERE s.participant_id IS NULL AND (CASE WHEN $1 = 'owner' THEN u.is_owner ELSE u.role = $1 END) AND ($2::int IS NULL OR u.id = $2)`, [role, userId]);
+  return sendToRows(pool, rows.rows, message);
+}
+
 export async function savePushSubscription(
   pool: any,
   sub: { endpoint: string; p256dh: string; auth: string },

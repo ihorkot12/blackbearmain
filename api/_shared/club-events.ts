@@ -1,5 +1,5 @@
 /** Види подій клубу. Спільне для сервера, адмінки і кабінету батьків. */
-export const EVENT_KINDS = { exam: 'Атестація', tournament: 'Турнір', seminar: 'Семінар', camp: 'Збори', party: 'Свято', other: 'Подія' } as const;
+export const EVENT_KINDS = { exam: 'Атестація', tournament: 'Турнір', seminar: 'Семінар', camp: 'Табір', party: 'Свято', other: 'Подія' } as const;
 export type EventKind = keyof typeof EVENT_KINDS;
 
 const MONTHS = ['січня', 'лютого', 'березня', 'квітня', 'травня', 'червня', 'липня', 'серпня', 'вересня', 'жовтня', 'листопада', 'грудня'];

@@ -160,7 +160,7 @@ export function registerJourney({ app, pool, requireStaff, requireOwner, canAcce
               COALESCE(NULLIF(LEFT(regexp_replace(p.exam_readiness::text, '[^0-9].*$', ''), 3), '')::int, 0) AS readiness, (SELECT COUNT(*)::int FROM attendance a WHERE a.participant_id = p.id AND a.status IN ('present', 'late') AND a.date >= COALESCE(p.belt_since, p.created_at::date)) AS trainings
          FROM participants p LEFT JOIN groups g ON g.id = p.group_id LEFT JOIN event_entries x ON x.participant_id = p.id AND x.event_id = $1 LEFT JOIN payments y ON y.id = x.payment_id
         WHERE ($2::int IS NULL OR g.coach_id = $2) AND (x.id IS NOT NULL OR (COALESCE(p.status, 'active') = 'active' AND (cardinality($3::int[]) = 0 OR p.group_id = ANY($3::int[])))) ORDER BY p.name`, [e.id, scopeOf(req), e.group_ids]);
-    res.json({ event: { ...e, label: EVENT_KINDS[e.kind as EventKind] }, today: kyivToday().date, marks: EXAM_MARKS, belts: BELT_FLOW, people: people.rows.map((p: any) => ({ ...p, belt: normalizeBelt(p.belt), next_belt: nextBelt(p.belt) })) });
+    res.json({ viewer: me(req).role === 'manager' ? 'manager' : 'staff', event: { ...e, label: EVENT_KINDS[e.kind as EventKind] }, today: kyivToday().date, marks: EXAM_MARKS, belts: BELT_FLOW, people: people.rows.map((p: any) => ({ ...p, belt: normalizeBelt(p.belt), next_belt: nextBelt(p.belt) })) });
   }));
   app.put('/api/admin/club-events/:id/entries/:pid', requireStaff, route('event entry', async (req, res) => {
     const pid = Number(req.params.pid) || 0;
@@ -168,6 +168,7 @@ export function registerJourney({ app, pool, requireStaff, requireOwner, canAcce
     if (!e) return res.status(404).json({ error: 'Подію не знайдено' });
     if (!(await canAccessParticipant(me(req), pid))) return res.status(403).json({ error: 'Немає доступу до учня' });
     const b = req.body || {};
+    if (me(req).role === 'manager' && ['allowed', 'marks', 'belt_to', 'result', 'paid'].some((k) => b[k] !== undefined)) return res.status(403).json({ error: 'Допуск, оцінки й внески ставить тренер' });
     const out = await inTransaction(pool, async (db: any): Promise<{ error?: string; code?: number }> => {
       const person = (await db.query('SELECT id, name, belt FROM participants WHERE id = $1', [pid])).rows[0];
       if (!person) return { error: 'Учня не знайдено', code: 404 };

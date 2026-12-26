@@ -2,6 +2,9 @@ import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { homePath, isAppMode } from './lib/appMode';
 import AdminShop from './shop/AdminShop';
 import { PushPrompt } from './components/PushPrompt';
+import { ManagerHome } from './admin/ManagerHome';
+import { Kids } from './admin/Kids';
+import { Smm } from './admin/Smm';
 import { AdminTabBar } from './components/AdminTabBar';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { 
@@ -14,7 +17,8 @@ import {
   TrendingUp, Activity, UserPlus, Award, BarChart3, PieChart as PieChartIcon,
   ArrowUpRight, ArrowDownRight, Bell, SearchIcon, Menu, X, AlertCircle, Eye, EyeOff, Shield, ShieldCheck, Key,
   Smile, Trophy, Zap, Target, Heart, Book, FileUp, Link, CreditCard, Download, Phone, Wallet, AlertTriangle, FileText, Sparkles,
-  Star
+  Star,
+  Camera
 } from 'lucide-react';
 import { 
   BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, 
@@ -338,8 +342,12 @@ export const LoginPage = () => {
 
 const ADMIN_LAUNCH_TABS = new Set([
   'dashboard', 'today', 'attendance', 'parent_messages', 'homework', 'participants', 'groups', 'schedule', 'events', 'registrations', 'rating', 'rank_management',
-  'team', 'journey', 'join', 'crm', 'report', 'leads', 'shop', 'shingi', 'manual', 'notifications', 'content', 'coaches', 'locations', 'admin_users', 'audit_logs', 'trash', 'settings'
+  'kids', 'smm', 'team', 'journey', 'join', 'crm', 'report', 'leads', 'shop', 'shingi', 'manual', 'notifications', 'content', 'coaches', 'locations', 'admin_users', 'audit_logs', 'trash', 'settings'
 ]);
+
+const COACH_CLOSED = ['leads', 'registrations', 'content', 'coaches', 'locations', 'settings', 'admin_users', 'notifications', 'audit_logs', 'trash', 'report', 'join', 'smm', 'kids'];
+/** Розділи менеджера. Сервер перевіряє те саме в api/_club/manager.ts. */
+const MANAGER_TABS = ['dashboard', 'leads', 'smm', 'kids', 'events', 'parent_messages', 'team', 'journey', 'join'];
 
 const getAdminLaunchParams = () => {
   if (typeof window === 'undefined') {
@@ -377,7 +385,7 @@ export const AdminPage = () => {
   const [isSendingBugReport, setIsSendingBugReport] = useState(false);
 
   useEffect(() => {
-    if (!authChecked) return;
+    if (!authChecked || role === 'manager') return;
 
     fetch('/api/admin/coach-telegram', {
       headers: { 'Authorization': `Bearer ${localStorage.getItem('admin_token') || ''}` }
@@ -385,7 +393,7 @@ export const AdminPage = () => {
       .then(r => r.json())
       .then(data => setBotUsername(data.botUsername))
       .catch(e => console.log(e));
-  }, [authChecked]);
+  }, [authChecked, role]);
 
   useEffect(() => {
     if (coachId) {
@@ -437,10 +445,11 @@ export const AdminPage = () => {
       setIsSearching(true);
       const token = localStorage.getItem('admin_token');
       try {
-        const res = await fetch(`/api/participants?search=${searchQuery}`, {
+        const res = await fetch(role === 'manager' ? '/api/admin/manager/kids' : `/api/participants?search=${searchQuery}`, {
           headers: { 'Authorization': `Bearer ${token}` }
         }).then(r => r.json());
-        setSearchResults(Array.isArray(res) ? res.slice(0, 5) : []);
+        const found = role === 'manager' ? (res.kids || []).filter((k: any) => `${k.name} ${k.parent_name || ''} ${k.phone || ''}`.toLowerCase().includes(searchQuery.trim().toLowerCase())) : res;
+        setSearchResults(Array.isArray(found) ? found.slice(0, 5) : []);
       } catch (e) {
         setSearchResults([]);
       }
@@ -473,10 +482,11 @@ export const AdminPage = () => {
         setMustChange(data.must_change_password === true);
         setIsOwner(data.is_owner === true);
         if (!data.is_owner && activeTab === 'report') setActiveTab('dashboard');
+        if (data.role === 'manager' && !MANAGER_TABS.includes(activeTab)) setActiveTab(activeTab === 'participants' ? 'kids' : 'dashboard');
         setAuthChecked(true);
         
         // If coach and activeTab is restricted, switch to first allowed tab
-        if (data.role === 'coach' && ['leads', 'registrations', 'content', 'coaches', 'locations', 'settings', 'admin_users', 'notifications', 'audit_logs', 'trash', 'report', 'join'].includes(activeTab)) {
+        if (data.role === 'coach' && COACH_CLOSED.includes(activeTab)) {
           setActiveTab('today');
         }
       } catch (e) {
@@ -490,7 +500,8 @@ export const AdminPage = () => {
   useTabHistory(activeTab, setActiveTab, ADMIN_LAUNCH_TABS, 'dashboard', () => setIsMobileMenuOpen(false));
 
   const handleQuickAction = (tab: string, action?: string) => {
-    if (role === 'coach' && ['leads', 'registrations', 'content', 'coaches', 'locations', 'settings', 'admin_users', 'notifications', 'audit_logs', 'trash', 'report', 'join'].includes(tab)) {
+    if (role === 'manager') { if (tab === 'participants') tab = 'kids'; if (!MANAGER_TABS.includes(tab)) tab = 'dashboard'; }
+    if (role === 'coach' && COACH_CLOSED.includes(tab)) {
       setInitialAction(null);
       setActiveTab('today');
       setIsMobileMenuOpen(false);
@@ -557,35 +568,38 @@ export const AdminPage = () => {
     if (!authChecked) return;
     const count = () => {
       if (document.visibilityState !== 'visible') return;
-      fetch(`/api/admin/home?date=${toDateInputValue()}`, { headers: adminHeaders() }).then((x) => (x.ok ? x.json() : null)).then((d) => { if (d) setWaitingChats(Number(d.waiting_count) || 0); }).catch(() => {});
+      fetch(role === 'manager' ? '/api/admin/manager/home' : `/api/admin/home?date=${toDateInputValue()}`, { headers: adminHeaders() }).then((x) => (x.ok ? x.json() : null)).then((d) => { if (d) setWaitingChats(Number(d.waiting_count) || 0); }).catch(() => {});
     };
     count();
     document.addEventListener('visibilitychange', count);
     return () => document.removeEventListener('visibilitychange', count);
-  }, [authChecked, activeTab]);
+  }, [authChecked, activeTab, role]);
 
   const menuGroups = [
     {
       title: 'Щодня',
       items: [
-        { id: 'dashboard', label: 'Головна', icon: LayoutDashboard, roles: ['admin', 'coach'] },
+        { id: 'dashboard', label: 'Головна', icon: LayoutDashboard, roles: ['admin', 'coach', 'manager'] },
+        ...(role === 'manager' ? [{ id: 'leads', label: 'Заявки й CRM', icon: UserPlus, roles: ['manager'] }] : []),
+        { id: 'smm', label: 'Instagram', icon: Camera, roles: ['admin', 'manager'] },
         { id: 'today', label: 'Сьогодні', icon: Zap, roles: ['admin', 'coach'] },
         { id: 'attendance', label: 'Відмітка', icon: Calendar, roles: ['admin', 'coach'] },
-        { id: 'parent_messages', label: 'Чати', icon: MessageSquare, roles: ['admin', 'coach'] },
+        { id: 'parent_messages', label: 'Чати', icon: MessageSquare, roles: ['admin', 'coach', 'manager'] },
         { id: 'homework', label: 'Домашні завдання', icon: FileText, roles: ['admin', 'coach'] },
-        { id: 'team', label: 'Тренерська', icon: Users, roles: ['admin', 'coach'] },
+        { id: 'team', label: role === 'manager' ? 'Завдання й заміни' : 'Тренерська', icon: Users, roles: ['admin', 'coach', 'manager'] },
       ]
     },
     {
       title: 'Учні',
       items: [
         { id: 'participants', label: 'Учні', icon: UserCheck, roles: ['admin', 'coach'] },
-        { id: 'journey', label: 'Шлях учня', icon: TrendingUp, roles: ['admin', 'coach'] },
+        { id: 'kids', label: 'Діти', icon: UserCheck, roles: ['manager'] },
+        { id: 'journey', label: 'Шлях учня', icon: TrendingUp, roles: ['admin', 'coach', 'manager'] },
         { id: 'registrations', label: 'Реєстрації', icon: UserPlus, roles: ['admin'] },
-        { id: 'join', label: 'Реєстрація клубу', icon: UserCheck, roles: ['admin'] },
+        { id: 'join', label: 'Реєстрація клубу', icon: UserCheck, roles: ['admin', 'manager'] },
         { id: 'groups', label: 'Групи', icon: Users, roles: ['admin', 'coach'] },
         { id: 'schedule', label: 'Розклад', icon: Clock, roles: ['admin', 'coach'] },
-        { id: 'events', label: 'Події', icon: Star, roles: ['admin', 'coach'] },
+        { id: 'events', label: role === 'coach' ? 'Події' : 'Події й табори', icon: Star, roles: ['admin', 'coach', 'manager'] },
         { id: 'rating', label: 'Рейтинг', icon: Trophy, roles: ['admin', 'coach'] },
         { id: 'rank_management', label: 'Пояси й досягнення', icon: Award, roles: ['admin', 'coach'] },
         { id: 'manual', label: 'Методичка', icon: Book, roles: ['admin', 'coach'] },
@@ -596,7 +610,7 @@ export const AdminPage = () => {
       items: [
         { id: 'report', label: 'Звіт клубу', icon: TrendingUp, roles: ['admin'] },
         { id: 'crm', label: role === 'coach' ? 'Мої фінанси' : 'Фінанси', icon: BarChart3, roles: ['admin', 'coach'] },
-        { id: 'leads', label: 'Заявки', icon: UserPlus, roles: ['admin'] },
+        { id: 'leads', label: 'Заявки й CRM', icon: UserPlus, roles: ['admin'] },
         { id: 'shop', label: 'Магазин', icon: ShoppingBag, roles: ['admin'] },
         { id: 'shingi', label: 'SHIN GI', icon: Trophy, roles: ['admin'] },
       ]
@@ -718,7 +732,7 @@ export const AdminPage = () => {
               <ClubEmblem size={44} />
               <div>
                 <h1 className="bb-keep-caps text-lg lg:text-xl font-black uppercase tracking-tighter leading-none">Black Bear <span className="text-zinc-500">Dojo</span></h1>
-                <p className="text-[9px] lg:text-[10px] font-bold uppercase tracking-widest text-zinc-500 mt-1">Кабінет тренера</p>
+                <p className="text-[9px] lg:text-[10px] font-bold uppercase tracking-widest text-zinc-500 mt-1">{role === 'manager' ? 'Кабінет менеджера' : 'Кабінет тренера'}</p>
               </div>
             </div>
             <button 
@@ -883,7 +897,7 @@ export const AdminPage = () => {
             <div className="hidden items-center gap-4 lg:flex">
               <div className="text-right">
                 <p className="text-sm font-black uppercase tracking-tight">{userName}</p>
-                <p className="text-[10px] text-zinc-500 font-bold uppercase tracking-widest">{isOwner ? 'Головний тренер' : role === 'admin' ? 'Адміністратор' : 'Тренер'}</p>
+                <p className="text-[10px] text-zinc-500 font-bold uppercase tracking-widest">{isOwner ? 'Головний тренер' : role === 'admin' ? 'Адміністратор' : role === 'manager' ? 'Менеджер' : 'Тренер'}</p>
               </div>
               <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-red-600 to-red-900 flex items-center justify-center text-white font-black text-xl shadow-lg shadow-red-600/20">
                 {userName.charAt(0)}
@@ -903,23 +917,26 @@ export const AdminPage = () => {
               className="bb-motion-page"
             >
               {activeTab === 'dashboard' && <PushPrompt tokenKey="admin_token" />}
-              {activeTab === 'dashboard' && <AdminHome onOpen={handleQuickAction} role={role} owner={isOwner} />}
+              {activeTab === 'dashboard' && role === 'manager' && <ManagerHome onOpen={handleQuickAction} />}
+              {activeTab === 'smm' && role !== 'coach' && <Smm />}
+              {activeTab === 'kids' && role === 'manager' && <Kids onOpen={handleQuickAction} initialAction={initialAction} onActionComplete={() => setInitialAction(null)} />}
+              {activeTab === 'dashboard' && role !== 'manager' && <AdminHome onOpen={handleQuickAction} role={role} owner={isOwner} />}
               {activeTab === 'shingi' && role === 'admin' && <AdminShinGi />}
               {activeTab === 'shop' && role === 'admin' && <AdminShop />}
               {activeTab === 'content' && <ContentEditor initialAction={initialAction} onActionComplete={() => setInitialAction(null)} />}
               {activeTab === 'audit_logs' && <Journal />}
               {activeTab === 'team' && <Team role={role} initialAction={initialAction} onActionComplete={() => setInitialAction(null)} />}
               {activeTab === 'journey' && <Journey />}
-              {activeTab === 'join' && role === 'admin' && <Join />}
+              {activeTab === 'join' && role !== 'coach' && <Join />}
               {activeTab === 'report' && isOwner && <ClubReport onOpen={handleQuickAction} />}
               {activeTab === 'trash' && role === 'admin' && <Trash />}
-      {activeTab === 'leads' && <Leads />}
+      {activeTab === 'leads' && <Leads manager={role === 'manager'} />}
               {activeTab === 'crm' && <CRMFinance role={role} coachId={coachId} initialAction={initialAction} onActionComplete={() => setInitialAction(null)} />}
               {activeTab === 'coaches' && <CoachesEditor />}
               {activeTab === 'locations' && <LocationsEditor />}
               {activeTab === 'groups' && <GroupsEditor role={role} coachId={coachId} />}
               {activeTab === 'parent_messages' && <Chats role={role} initialAction={initialAction} onActionComplete={() => setInitialAction(null)} />}
-              {activeTab === 'events' && <EventsManager />}
+              {activeTab === 'events' && <EventsManager role={role} initialAction={initialAction} onActionComplete={() => setInitialAction(null)} />}
               {activeTab === 'schedule' && <ScheduleEditor initialAction={initialAction} onActionComplete={() => setInitialAction(null)} role={role} coachId={coachId} />}
               {activeTab === 'participants' && <ParticipantsEditor onOpen={handleQuickAction} initialAction={initialAction} onActionComplete={() => setInitialAction(null)} role={role} coachId={coachId} />}
               {activeTab === 'registrations' && <Registrations onEdit={(id) => handleQuickAction('participants', `edit:${id}`)} />}
@@ -935,7 +952,7 @@ export const AdminPage = () => {
             </motion.div>
           </AnimatePresence>
         </main>
-        <AdminTabBar active={activeTab} waiting={waitingChats} onSelect={(tab) => handleQuickAction(tab)} onMenu={() => setIsMobileMenuOpen(true)} />
+        <AdminTabBar manager={role === 'manager'} active={activeTab} waiting={waitingChats} onSelect={(tab) => handleQuickAction(tab)} onMenu={() => setIsMobileMenuOpen(true)} />
       </div>
     </div>
   );
@@ -2078,7 +2095,7 @@ const AdminUsersEditor = () => {
           <li key={user.id} className="flex items-center gap-2 py-3 pl-5 pr-3">
             <div className="min-w-0 flex-1">
               <p className="truncate font-bold">{user.name || user.login}</p>
-              <p className="truncate text-sm text-zinc-400">{[user.is_owner ? 'головний тренер' : user.role === 'admin' ? 'адміністратор' : 'тренер', user.login].join(', ')}</p>
+              <p className="truncate text-sm text-zinc-400">{[user.is_owner ? 'головний тренер' : user.role === 'admin' ? 'адміністратор' : user.role === 'manager' ? 'менеджер' : 'тренер', user.login].join(', ')}</p>
               {user.role === 'coach' && !user.coach_id && <p className="text-sm font-semibold text-amber-300">Не привʼязаний: не бачить учнів</p>}
             </div>
             <button type="button" aria-label={`Змінити: ${user.name}`} onClick={() => { setEditingUser(user); setFormData({ ...user, coach_id: user.coach_id || '', password: '' }); setShowModal(true); }} className="flex h-12 w-12 items-center justify-center rounded-2xl border border-white/10 text-zinc-300"><Edit2 size={18} /></button>
@@ -2121,7 +2138,7 @@ const AdminUsersEditor = () => {
                     'bg-blue-600/10 text-blue-500'
                   }`}>
                     {user.is_owner ? 'Головний тренер' : user.role === 'admin' ? 'Адмін' : 
-                     user.role === 'parent' ? 'Батьки' : 
+                     user.role === 'parent' ? 'Батьки' : user.role === 'manager' ? 'Менеджер' :
                      'Тренер'}
                   </span>
                 </td>
@@ -2192,6 +2209,7 @@ const AdminUsersEditor = () => {
                     className="w-full bg-white/5 border border-white/5 rounded-2xl py-4 px-6 text-sm font-medium outline-none focus:border-red-600/50 transition-all appearance-none"
                   >
                     <option value="coach">Тренер</option>
+                    <option value="manager">Менеджер</option>
                     <option value="admin">Адміністратор</option>
                     
                   </select>

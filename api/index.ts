@@ -7,6 +7,8 @@ import crypto from 'crypto';
 import pkg from 'pg';
 import compression from 'compression';
 import { OWNER_SCHEMA, registerOwner } from './_club/owner.js';
+import { CRM_SCHEMA, registerCrm } from './_club/crm.js';
+import { MANAGER_SCHEMA, managerMay, registerManager } from './_club/manager.js';
 import { TEAM_SCHEMA, LESSON_SEED, registerTeam } from './_club/team.js';
 import { JOURNEY_SCHEMA, registerJourney } from './_club/journey.js';
 import { GROWTH_SCHEMA, registerGrowth, sendMonthlyOwnerReport } from './_club/growth.js';
@@ -83,7 +85,7 @@ if (!process.env.SESSION_SECRET && !process.env.AUTH_TOKEN_SECRET && process.env
   console.warn('SESSION_SECRET/AUTH_TOKEN_SECRET is not set; using a DATABASE_URL-derived fallback.');
 }
 
-type AuthTokenRole = 'admin' | 'coach' | 'parent';
+type AuthTokenRole = 'admin' | 'coach' | 'manager' | 'parent';
 type AuthTokenPayload = {
   sub: string;
   role: AuthTokenRole;
@@ -179,7 +181,7 @@ const verifyAuthToken = (token: string): AuthTokenPayload | null => {
   try {
     const payload = JSON.parse(Buffer.from(encodedPayload, 'base64url').toString('utf8')) as AuthTokenPayload;
     if (!payload.sub || !/^\d+$/.test(payload.sub)) return null;
-    if (!['admin', 'coach', 'parent'].includes(payload.role)) return null;
+    if (!['admin', 'coach', 'manager', 'parent'].includes(payload.role)) return null;
     if (!payload.exp || payload.exp < Math.floor(Date.now() / 1000)) return null;
     return payload;
   } catch {
@@ -747,6 +749,8 @@ async function initDb() {
     await schemaStep(LESSON_SEED);
     await schemaStep(JOURNEY_SCHEMA);
     await schemaStep(GROWTH_SCHEMA);
+    await schemaStep(MANAGER_SCHEMA);
+    await schemaStep(CRM_SCHEMA);
 
     // Seed initial admin if empty
     const adminRes = await client.query("SELECT COUNT(*) as count FROM admin_users");
@@ -1104,6 +1108,11 @@ async function startServer() {
       });
     });
 
+  // Менеджеру відкрито лише перелік з manager.ts: перевірка тут, щоб новий маршрут не став доступним випадково.
+  const staffNext = (req: express.Request, res: express.Response, next: express.NextFunction) => {
+    if ((req as any).user?.role === 'manager' && !managerMay(req.method, req.path)) return res.status(403).json({ error: 'Це може лише головний тренер' });
+    next();
+  };
   const requireAuth = async (req: express.Request, res: express.Response, next: express.NextFunction) => {
     const authHeader = req.headers.authorization;
     if (authHeader === `Bearer ${ADMIN_TOKEN}`) {
@@ -1124,7 +1133,7 @@ async function startServer() {
           const result = await pool.query("SELECT * FROM admin_users WHERE id::text = $1", [tokenPayload.sub]);
           if (result.rows.length > 0 && !issuedBefore(tokenPayload.iat, result.rows[0].password_changed_at)) {
             (req as any).user = result.rows[0];
-            return next();
+            return staffNext(req, res, next);
           }
         }
       } catch (e) {
@@ -1148,7 +1157,7 @@ async function startServer() {
         const result = await pool.query("SELECT * FROM admin_users WHERE id::text = $1", [(req.session as any).userId]);
         if ((req.session as any).role !== 'parent' && result.rows.length > 0 && !issuedBefore((req.session as any).loginAt, result.rows[0].password_changed_at)) {
           (req as any).user = result.rows[0];
-          return next();
+          return staffNext(req, res, next);
         }
       } catch (e) {
         console.error('Session auth error:', e);
@@ -1324,7 +1333,7 @@ async function startServer() {
   const canAccessParticipant = async (user: any, participantId: any): Promise<boolean> => {
     const id = Number(participantId);
     if (!Number.isFinite(id)) return false;
-    if (!user || user.role === 'admin') return true;
+    if (!user || user.role === 'admin' || user.role === 'manager') return true;
     if (user.role === 'coach') {
       if (!user.coach_id) return false;
       const result = await pool.query(`
@@ -1346,7 +1355,7 @@ async function startServer() {
   const canAccessGroup = async (user: any, groupId: any): Promise<boolean> => {
     const id = Number(groupId);
     if (!Number.isFinite(id)) return false;
-    if (!user || user.role === 'admin') return true;
+    if (!user || user.role === 'admin' || user.role === 'manager') return true;
     if (user.role !== 'coach' || !user.coach_id) return false;
 
     const result = await pool.query(
@@ -4571,7 +4580,7 @@ async function startServer() {
         await loginPassed(pool, loginValue, ip).catch(() => {});
         const weak = password.length < 8;
         await pool.query('UPDATE admin_users SET password_weak = $1 WHERE id = $2', [weak, user.id]).catch(() => {});
-        const role = (user.role === 'coach' ? 'coach' : 'admin') as AuthTokenRole;
+        const role = (user.role === 'coach' || user.role === 'manager' ? user.role : 'admin') as AuthTokenRole;
         await setFreshSession(req, {
           userId: user.id,
           role,
@@ -4638,14 +4647,15 @@ async function startServer() {
     }
   });
 
+  const STAFF_ROLES: Record<string, string> = { admin: 'адміністратор', manager: 'менеджер', coach: 'тренер' };
   const staffForm = (body: any) => {
-    const role = body?.role === 'admin' ? 'admin' : 'coach';
+    const role = body?.role === 'admin' || body?.role === 'manager' ? body.role as string : 'coach';
     const coachId = Number(body?.coach_id) || null;
     const login = normalizeLogin(body?.login);
     if (!login) return { error: 'Вкажіть логін' };
     if (role === 'coach' && !coachId) return { error: 'Оберіть картку тренера: без неї він не побачить своїх учнів' };
     if (body?.password && String(body.password).length < 8) return { error: 'Пароль: щонайменше 8 символів' };
-    return { login, role, coachId, name: String(body?.name || '').trim() || login };
+    return { login, role, coachId: role === 'manager' ? null : coachId, name: String(body?.name || '').trim() || login };
   };
   const staffError = (res: express.Response, e: any) => e?.code === '23505'
     ? res.status(409).json({ error: 'Такий логін уже є' })
@@ -4660,8 +4670,8 @@ async function startServer() {
         "INSERT INTO admin_users (login, password, role, name, coach_id, password_changed_at) VALUES ($1, $2, $3, $4, $5, NOW()) RETURNING id",
         [form.login, await bcrypt.hash(String(req.body.password), 10), form.role, form.name, form.coachId]
       );
-      logAuditAction((req as any).user?.id || null, 'admin', `Новий акаунт: ${form.name} (${form.role === 'admin' ? 'адміністратор' : 'тренер'})`, 'admin_user', made.rows[0].id, {});
-      sendTelegramMessage(`<b>Новий акаунт у системі</b>\n${escapeTelegramHtml(form.name)}, ${form.role === 'admin' ? 'адміністратор' : 'тренер'}`).catch(() => {});
+      logAuditAction((req as any).user?.id || null, 'admin', `Новий акаунт: ${form.name} (${STAFF_ROLES[form.role]})`, 'admin_user', made.rows[0].id, {});
+      sendTelegramMessage(`<b>Новий акаунт у системі</b>\n${escapeTelegramHtml(form.name)}, ${STAFF_ROLES[form.role]}`).catch(() => {});
       res.json({ success: true });
     } catch (e) { staffError(res, e); }
   });
@@ -4766,6 +4776,8 @@ async function startServer() {
   };
   registerTeam(clubDeps);
   registerJourney(clubDeps);
+  registerManager(clubDeps);
+  registerCrm(clubDeps);
   registerGrowth({ ...clubDeps, report: clubReport });
   registerStaffHome({ app, pool, requireStaff, canAccessParticipant, logAuditAction, notifyParent: (id, type, message) => notifyParent(id, type, message, undefined, true) });
   registerClubEvents({ app, pool, requireStaff, getParentParticipantId, getParentFamilyParticipantIds, logAuditAction, notifyParent: (id, type, message) => notifyParent(id, type, message, undefined, true) });
@@ -4838,7 +4850,7 @@ async function startServer() {
       else await pool.query('UPDATE participants SET parent_password = $1, password_changed_at = NOW() WHERE id = $2 OR (parent_login IS NOT NULL AND LOWER(TRIM(parent_login)) = LOWER(TRIM($3)))', [hash, user.id, stored.rows[0].parent_login]);
       (req.session as any).loginAt = Math.floor(Date.now() / 1000);
       // Інші пристрої вийдуть з кабінету, цей лишається.
-      res.json({ success: true, token: createAuthToken({ id: user.id, role: parent ? 'parent' : user.role === 'coach' ? 'coach' : 'admin', accessId }) });
+      res.json({ success: true, token: createAuthToken({ id: user.id, role: parent ? 'parent' : user.role === 'coach' || user.role === 'manager' ? user.role : 'admin', accessId }) });
     } catch (e) {
       console.error('Password change failed:', e);
       res.status(500).json({ error: 'Не вдалося змінити пароль' });
@@ -7796,7 +7808,7 @@ async function startServer() {
 
       const actualSenderType = user?.role === 'parent'
         ? 'parent'
-        : user?.role === 'admin'
+        : user?.role === 'manager' ? 'admin' : user?.role === 'admin'
           ? (sender_type === 'admin' ? 'admin' : 'coach')
           : 'coach';
 

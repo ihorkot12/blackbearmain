@@ -142,6 +142,7 @@ export function registerOwner({ app, pool, requireOwner, requireOffice, requireS
     if (b.age_group !== undefined) put('age_group', b.age_group || null);
     if (b.location !== undefined) put('location', b.location || null);
     if (b.status !== undefined) { if (!LEAD_STATUSES.includes(b.status)) return res.status(400).json({ error: 'Невідомий стан заявки' }); put('status', b.status); }
+    if (b.refuse_reason !== undefined) put('refuse_reason', String(b.refuse_reason || '').trim().slice(0, 100) || null);
     if (b.value !== undefined) put('value', Number(b.value) || 0);
     if (b.assigned_coach_id !== undefined) put('assigned_coach_id', Number(b.assigned_coach_id) || null);
     if (b.converted_participant_id !== undefined) put('converted_participant_id', Number(b.converted_participant_id) || null);

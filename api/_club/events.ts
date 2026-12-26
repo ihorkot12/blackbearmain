@@ -183,6 +183,7 @@ export function registerClubEvents({ app, pool, requireStaff, getParentParticipa
   app.delete('/api/admin/club-events/:id', requireStaff, route('delete event', async (req, res) => {
     const e = await find(req.params.id);
     if (!e || !mayEdit(await ownGroups(req), e.group_ids)) return res.status(404).json({ error: 'Подію не знайдено' });
+    if ((req as any).user?.role === 'manager' && (await pool.query(`SELECT 1 FROM event_entries WHERE event_id = $1 AND status = 'going' LIMIT 1`, [e.id]).catch(() => ({ rows: [] }))).rows.length) return res.status(409).json({ error: 'На подію вже записані учні. Видалити її може головний тренер' });
     const gone = await pool.query('DELETE FROM club_events WHERE id = $1', [e.id]);
     // Кого запрошували, той має дізнатися, що події не буде.
     const told = gone.rowCount && e.notified && ahead(e) ? await tell(e.group_ids, `${EVENT_KINDS[e.kind as EventKind]}: ${e.title}, ${eventWhen(e)}. Подію скасовано.`) : 0;

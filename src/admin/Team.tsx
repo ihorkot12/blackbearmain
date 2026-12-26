@@ -8,11 +8,11 @@ const TABS = [['subs', 'Заміни'], ['tasks', 'Завдання'], ['plans',
 
 /** «Тренерська»: хто кого замінює, що треба зробити і за яким планом вести заняття. */
 export const Team = ({ role, initialAction, onActionComplete }: { role: string; initialAction?: string | null; onActionComplete?: () => void }) => {
-  const [tab, setTab] = useState<string>('subs');
+  const [tab, setTab] = useState<string>(role === 'manager' ? 'tasks' : 'subs');
   useEffect(() => { if (initialAction && TABS.some(([k]) => k === initialAction)) { setTab(initialAction); onActionComplete?.(); } }, [initialAction]); // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <div className="max-w-4xl space-y-5 pb-10">
-      <Title>Тренерська</Title>
+      <Title>{role === 'manager' ? 'Завдання й заміни' : 'Тренерська'}</Title>
       <div className="flex gap-2 overflow-x-auto scrollbar-hide">{TABS.map(([k, name]) => <button key={k} type="button" aria-pressed={tab === k} onClick={() => setTab(k)} className={chip(tab === k)}>{name}</button>)}</div>
       {tab === 'plans' ? <Plans /> : tab === 'handbook' ? <Handbook /> : <Board tab={tab} admin={role !== 'coach'} />}
     </div>
@@ -54,7 +54,7 @@ const Board = ({ tab, admin }: { tab: string; admin: boolean }) => {
       return (
         <li key={s.id} className="flex flex-wrap items-center gap-3 px-5 py-4">
           <div className="min-w-0 basis-full sm:flex-1 sm:basis-0"><p className="font-bold">{s.group_name}</p><p className="text-sm text-zinc-300">{[dayText(s.date, true), s.location].filter(Boolean).join(', ')}</p><p className="text-sm text-zinc-400">{iLead ? `Ви замість: ${s.owner || 'тренера групи'}` : `${s.coach} замість: ${s.owner || 'тренера немає'}`}</p>{s.note && <p className="mt-1 text-sm text-zinc-300">{s.note}</p>}</div>
-          {(s.date === data.today || s.date < data.today) && <button type="button" onClick={() => setSheet(s.id)} className="min-h-12 flex-1 rounded-2xl bg-white px-5 font-bold text-black sm:flex-none">Відмітити</button>}
+          {(s.date === data.today || s.date < data.today) && !data.manager && <button type="button" onClick={() => setSheet(s.id)} className="min-h-12 flex-1 rounded-2xl bg-white px-5 font-bold text-black sm:flex-none">Відмітити</button>}
           {!iLead && s.date >= data.today && <button type="button" aria-label="Скасувати заміну" onClick={() => dropSub(s)} className="flex h-12 w-12 items-center justify-center rounded-2xl border border-white/15 text-zinc-300"><Trash2 size={18} /></button>}
         </li>
       );
@@ -96,14 +96,14 @@ const Board = ({ tab, admin }: { tab: string; admin: boolean }) => {
   };
   return (
     <>
-      {admin && !task && <button type="button" onClick={() => setTask({ title: '', details: '', due_date: '', coach_ids: data.coaches.length === 1 ? [data.coaches[0].id] : [] })} className={`${red} w-full sm:w-auto`}><Plus size={19} />Дати завдання</button>}
+      {admin && !task && <button type="button" onClick={() => setTask({ title: '', details: '', due_date: '', coach_ids: data.coaches.length === 1 && !data.managers.length ? [data.coaches[0].id] : [], user_ids: [] })} className={`${red} w-full sm:w-auto`}><Plus size={19} />Дати завдання</button>}
       {task && (
         <form onSubmit={saveTask} className={`${box} space-y-4 p-5`}>
-          <div><p className={label}>Кому</p><div className="mt-2 flex flex-wrap gap-2">{data.coaches.map((c: any) => { const on = task.coach_ids.includes(c.id); return <button key={c.id} type="button" aria-pressed={on} onClick={() => setTask({ ...task, coach_ids: on ? task.coach_ids.filter((x: number) => x !== c.id) : [...task.coach_ids, c.id] })} className={chip(on)}>{c.name}</button>; })}</div></div>
+          <div><p className={label}>Кому</p><div className="mt-2 flex flex-wrap gap-2">{data.coaches.map((c: any) => { const on = task.coach_ids.includes(c.id); return <button key={c.id} type="button" aria-pressed={on} onClick={() => setTask({ ...task, coach_ids: on ? task.coach_ids.filter((x: number) => x !== c.id) : [...task.coach_ids, c.id] })} className={chip(on)}>{c.name}</button>; })}{data.managers.map((m: any) => { const on = task.user_ids.includes(m.id); return <button key={`m${m.id}`} type="button" aria-pressed={on} onClick={() => setTask({ ...task, user_ids: on ? task.user_ids.filter((x: number) => x !== m.id) : [...task.user_ids, m.id] })} className={chip(on)}>{m.name}, менеджер</button>; })}</div></div>
           <label className={label}>Що зробити<input required maxLength={200} className={field} value={task.title} onChange={(e) => setTask({ ...task, title: e.target.value })} placeholder="Подзвонити батькам, хто не був два тижні" /></label>
           <label className={label}>Подробиці, якщо треба<textarea rows={3} maxLength={2000} className={`${field} h-auto py-3`} value={task.details} onChange={(e) => setTask({ ...task, details: e.target.value })} /></label>
           <label className={label}>Зробити до<input type="date" min={data.today} className={field} value={task.due_date} onChange={(e) => setTask({ ...task, due_date: e.target.value })} /></label>
-          <div className="grid grid-cols-2 gap-2"><button type="button" onClick={() => setTask(null)} className={ghost}>Скасувати</button><button disabled={busy || !task.coach_ids.length} className={red}>Надіслати</button></div>
+          <div className="grid grid-cols-2 gap-2"><button type="button" onClick={() => setTask(null)} className={ghost}>Скасувати</button><button disabled={busy || !(task.coach_ids.length + task.user_ids.length)} className={red}>Надіслати</button></div>
         </form>
       )}
       {open.length ? <ul className={`${box} divide-y divide-white/10`}>{open.map(taskRow)}</ul> : !task && <Empty>{admin ? 'Відкритих завдань немає.' : 'Завдань від головного тренера немає.'}</Empty>}

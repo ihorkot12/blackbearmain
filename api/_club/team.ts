@@ -2,6 +2,7 @@ import type express from 'express';
 import { kyivToday } from '../_shared/billing.js';
 import { inTransaction, saveAttendance } from '../_shared/points.js';
 import { groupDays, shiftDate } from '../_shared/trainings.js';
+import { sendPushToTeam } from '../_shared/web-push.js';
 import { HANDBOOK } from './handbook.js';
 import { LESSON_AGES, LESSON_DAYS, LESSON_ROWS, LESSON_WEEKS, dayOf } from './lesson-plans.js';
 
@@ -114,20 +115,21 @@ export function registerTeam({ app, pool, requireStaff, requireOffice, requireOw
   app.get('/api/admin/team', requireStaff, route('team', async (req, res) => {
     const mine = scopeOf(req);
     const today = kyivToday().date;
-    const [subs, tasks, coaches, groups] = await Promise.all([
+    const [subs, tasks, coaches, groups, managers] = await Promise.all([
       pool.query(
         `SELECT s.id, s.group_id, to_char(s.date, 'YYYY-MM-DD') AS date, s.coach_id, s.note, g.name AS group_name, g.coach_id AS owner_id, c.name AS coach, o.name AS owner, l.name AS location
            FROM training_substitutes s JOIN groups g ON g.id = s.group_id JOIN coaches c ON c.id = s.coach_id LEFT JOIN coaches o ON o.id = g.coach_id LEFT JOIN locations l ON l.id = g.location_id
           WHERE s.date >= $1::date - 14 AND ($2::int IS NULL OR s.coach_id = $2 OR g.coach_id = $2) ORDER BY s.date, g.order_index, g.id`, [today, mine]),
       pool.query(
-        `SELECT t.id, t.coach_id, t.title, t.details, to_char(t.due_date, 'YYYY-MM-DD') AS due_date, t.done_at, t.done_note, t.created_by, c.name AS coach
-           FROM coach_tasks t JOIN coaches c ON c.id = t.coach_id
+        `SELECT t.id, t.coach_id, t.title, t.details, to_char(t.due_date, 'YYYY-MM-DD') AS due_date, t.done_at, t.done_note, t.created_by, t.user_id, COALESCE(c.name, u.name) AS coach
+           FROM coach_tasks t LEFT JOIN coaches c ON c.id = t.coach_id LEFT JOIN admin_users u ON u.id = t.user_id
           WHERE ($1::int IS NULL OR t.coach_id = $1) AND (t.done_at IS NULL OR t.done_at > NOW() - INTERVAL '60 days')
           ORDER BY t.done_at IS NOT NULL, t.due_date NULLS LAST, t.id`, [mine]),
       pool.query(`SELECT id, name, telegram_chat_id IS NOT NULL AND telegram_chat_id <> '' AS telegram FROM coaches ORDER BY order_index NULLS LAST, id`),
       pool.query('SELECT g.id, g.name, g.coach_id, c.name AS coach FROM groups g LEFT JOIN coaches c ON c.id = g.coach_id WHERE ($1::int IS NULL OR g.coach_id = $1) ORDER BY g.order_index, g.id', [mine]),
+      mine === null ? pool.query(`SELECT id, COALESCE(NULLIF(name, ''), login) AS name FROM admin_users WHERE role = 'manager' ORDER BY id`) : { rows: [] },
     ]);
-    res.json({ today, coach_id: mine, substitutes: subs.rows, tasks: tasks.rows, coaches: coaches.rows, groups: groups.rows });
+    res.json({ today, coach_id: mine, manager: me(req).role === 'manager', managers: managers.rows, substitutes: subs.rows, tasks: tasks.rows, coaches: coaches.rows, groups: groups.rows });
   }));
 
   // ---------- Заміни ----------
@@ -209,15 +211,21 @@ export function registerTeam({ app, pool, requireStaff, requireOffice, requireOw
     if (due && !isDate(due)) return res.status(400).json({ error: 'Перевірте дату' });
     const ids = [...new Set<number>((Array.isArray(req.body?.coach_ids) ? req.body.coach_ids : []).map(Number))].filter(Number.isInteger);
     const coaches = (await pool.query('SELECT id, name FROM coaches WHERE id = ANY($1::int[])', [ids])).rows;
-    if (!coaches.length) return res.status(400).json({ error: 'Оберіть тренера' });
+    const userIds = [...new Set<number>((Array.isArray(req.body?.user_ids) ? req.body.user_ids : []).map(Number))].filter(Number.isInteger);
+    const managers = (await pool.query(`SELECT id, name FROM admin_users WHERE id = ANY($1::int[]) AND role = 'manager'`, [userIds])).rows;
+    if (!coaches.length && !managers.length) return res.status(400).json({ error: 'Оберіть, кому завдання' });
     const details = cut(req.body?.details, 2000);
     let told = 0;
     for (const c of coaches) {
       await pool.query('INSERT INTO coach_tasks (coach_id, title, details, due_date, created_by) VALUES ($1, $2, $3, $4, $5)', [c.id, title, details, due, author(req)]);
       if (await tellCoach(c.id, `<b>Завдання</b>\n${escapeHtml(title)}${details ? `\n${escapeHtml(details)}` : ''}${due ? `\nЗробити до ${uaDay(due)}` : ''}`)) told += 1;
     }
-    log(req, `Завдання тренеру: ${title}`, 'coach_task', null, { coaches: coaches.map((c: any) => c.name) });
-    res.json({ success: true, added: coaches.length, told });
+    for (const m of managers) {
+      await pool.query('INSERT INTO coach_tasks (user_id, title, details, due_date, created_by) VALUES ($1, $2, $3, $4, $5)', [m.id, title, details, due, author(req)]);
+      if (m.id !== me(req).id && (await sendPushToTeam(pool, 'manager', { title: 'Нове завдання', body: title, url: '/admin?tab=team&action=tasks' }, m.id).catch(() => ({ sent: 0 }))).sent) told += 1;
+    }
+    log(req, `Завдання: ${title}`, 'coach_task', null, { coaches: [...coaches, ...managers].map((c: any) => c.name) });
+    res.json({ success: true, added: coaches.length + managers.length, told });
   }));
   app.post('/api/admin/coach-tasks/:id/done', requireStaff, route('task done', async (req, res) => {
     const done = req.body?.done !== false;
