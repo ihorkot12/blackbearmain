@@ -13,7 +13,6 @@ import { Send,
   ShieldCheck,
   Activity,
   MapPin,
-  Menu,
   X,
   LayoutDashboard,
   Flame,
@@ -32,7 +31,7 @@ import { motion, AnimatePresence } from 'motion/react';
 import { ClubEmblem } from './components/ClubEmblem';
 import { ParentDocumentsCard, ParentHealthCard } from './club/ClubDocs';
 import { toast, Toaster } from 'sonner';
-import { normalizeBeltName } from './belts';
+import { BELT_OPTIONS, normalizeBeltName } from './belts';
 import KarateManual from './KarateManual';
 import { HomeworkParentDiary } from './HomeworkModules';
 import { homePath } from './lib/appMode';
@@ -40,6 +39,8 @@ import { plural, scoreParts } from './admin/RatingScreen';
 import { AttendanceHistory, PaymentsList, ScheduleList, nextTrainingEntry, wasAtTraining } from './club/ParentLists';
 import { AbsenceCard, CashPendingNote, IllnessCard, useClubRequests } from './club/ParentRequests';
 import { ParentTabBar } from './components/ParentTabBar';
+import { BeltIcon } from './components/BeltIcon';
+import { useTabHistory } from './lib/useTabHistory';
 import { PushPrompt } from './components/PushPrompt';
 
 const clampProgress = (value: unknown) => {
@@ -114,20 +115,7 @@ const normalizeSkillChecklist = (value: unknown): string[] => {
   return label ? [label] : [];
 };
 
-const BELT_FLOW = [
-  'Білий',
-  'Оранжевий',
-  'Оранжевий зі смужкою',
-  'Синій',
-  'Синій зі сріблястою смужкою',
-  'Жовтий',
-  'Жовтий зі смужкою',
-  'Зелений',
-  'Зелений зі смужкою',
-  'Коричневий',
-  'Коричневий зі смужкою',
-  'Чорний'
-];
+const BELT_FLOW = BELT_OPTIONS;
 
 const getNextBeltName = (belt?: string) => {
   const current = normalizeBeltName(belt);
@@ -139,7 +127,7 @@ const getNextBeltName = (belt?: string) => {
 
 const formatTrainingTime = (entry?: any) => {
   if (!entry) return 'Розклад ще не призначено';
-  const time = [entry.start_time, entry.end_time].filter(Boolean).join(' - ');
+  const time = [entry.start_time, entry.end_time].filter(Boolean).join('–');
   return [entry.day_of_week, time].filter(Boolean).join(', ');
 };
 
@@ -185,6 +173,21 @@ const pointReasonLabel = (reason?: string) => {
   return reason;
 };
 
+const PARENT_TABS = new Set(['overview', 'family', 'schedule', 'attendance', 'progress', 'homework', 'manual', 'payments', 'messages']);
+const PARENT_NAV = [
+  { id: 'overview', label: 'Головна', icon: LayoutDashboard },
+  { id: 'messages', label: 'Повідомлення', icon: MessageSquare },
+  { id: 'schedule', label: 'Розклад', icon: Clock },
+  { id: 'payments', label: 'Оплата', icon: CreditCard },
+  { id: 'attendance', label: 'Відвідуваність', icon: Calendar },
+  { id: 'progress', label: 'Прогрес', icon: Trophy },
+  { id: 'homework', label: 'Домашні завдання', icon: ClipboardCheck },
+  { id: 'manual', label: 'Методичка', icon: BookOpen },
+  { id: 'family', label: "Сім'я і доступи", icon: Users },
+  { id: 'shop', label: 'Магазин', icon: ShoppingBag },
+];
+const KUMA_URL = '/encyclopedia/kuma';
+
 const ParentPanel = () => {
   const [participant, setParticipant] = useState<any>(null);
   const [children, setChildren] = useState<any[]>([]);
@@ -217,6 +220,8 @@ const ParentPanel = () => {
   const [isChildMode, setIsChildMode] = useState(false);
 
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
+  const [isAddingAccess, setIsAddingAccess] = useState(false);
+  useTabHistory(activeTab, setActiveTab, PARENT_TABS, 'overview', () => { setIsMobileMenuOpen(false); setIsChildMode(false); });
 
   // ===== NEW STATE: Belt Progress, Attendance Streak =====
   const [beltProgress, setBeltProgress] = useState<any[] | null>(null);
@@ -295,6 +300,7 @@ const ParentPanel = () => {
       }
       setFamilyAccessDraft({ access_type: 'mother', name: '', phone: '', email: '', password: '' });
       setFamilyAccesses(current => [...current, data]);
+      setIsAddingAccess(false);
       toast.success('Додатковий вхід додано');
     } catch (e) {
       toast.error('Помилка мережі');
@@ -583,6 +589,7 @@ const ParentPanel = () => {
   const switchParentTab = (tab: string) => {
     setActiveTab(tab === 'notifications' ? 'messages' : tab);
     setIsMobileMenuOpen(false);
+    window.scrollTo({ top: 0 });
   };
   const openPortalTabFromAthlete = (tab: string) => {
     setIsChildMode(false);
@@ -638,7 +645,7 @@ const ParentPanel = () => {
   const athleteBadges = badges.length > 0
     ? badges.slice(0, 4).map((badge: any) => badge.name || badge.title || badge.type || 'Відзнака')
     : currentSkillChecklist.slice(0, 4);
-  const currentPaymentMonth = new Intl.DateTimeFormat('uk-UA', { month: 'long', year: 'numeric' }).format(new Date());
+  const currentPaymentMonth = new Intl.DateTimeFormat('uk-UA', { month: 'long' }).format(new Date());
   const isAttendanceFrozen = isAttendanceFreezeActive(participant);
   const isPaymentDue = participant?.payment_status !== 'paid' && !isAttendanceFrozen;
   const coachContactText = participant?.coach_name ? `тренера: ${participant.coach_name}` : 'тренера';
@@ -854,85 +861,61 @@ const ParentPanel = () => {
     <div className="bb-calm min-h-screen bg-black text-white font-sans selection:bg-red-600/30">
       <Toaster position="top-right" theme="dark" richColors />
       {/* Mobile Header */}
-      <div className="lg:hidden fixed top-0 left-0 right-0 h-20 bg-zinc-950 border-b border-white/5 z-[60] flex items-center justify-between px-6">
-        <div className="flex items-center gap-3">
+      <div className="lg:hidden fixed top-0 left-0 right-0 h-16 bg-zinc-950 border-b border-white/5 z-[60] flex items-center justify-between px-4">
+        <button type="button" onClick={() => switchParentTab('overview')} aria-label="Головна" className="flex min-h-11 items-center gap-3">
           <ClubEmblem size={36} />
-          <span className="bb-keep-caps text-sm font-black uppercase tracking-tighter">Black Bear <span className="text-zinc-600">Dojo</span></span>
-        </div>
-        <div className="flex items-center gap-2">
-          <button 
-            onClick={handleLogout}
-            className="w-10 h-10 bg-white/5 rounded-xl flex items-center justify-center text-zinc-500 hover:text-red-500 transition-colors"
-            title="Вийти"
-          >
-            <LogOut size={18} />
+          <span className="bb-keep-caps text-sm font-black uppercase tracking-tighter">Black Bear <span className="text-zinc-500">Dojo</span></span>
+        </button>
+        {isMobileMenuOpen ? (
+          <button type="button" onClick={() => setIsMobileMenuOpen(false)} aria-label="Закрити меню" className="flex h-11 w-11 items-center justify-center rounded-xl text-zinc-300"><X size={22} /></button>
+        ) : (
+          <button type="button" onClick={() => switchParentTab('messages')} aria-label={unreadNotificationsCount > 0 ? `Повідомлення, нових: ${unreadNotificationsCount}` : 'Повідомлення'} className="relative flex h-11 w-11 items-center justify-center rounded-xl text-zinc-300">
+            <Bell size={22} />
+            {unreadNotificationsCount > 0 && <span className="absolute right-0.5 top-0.5 flex h-5 min-w-5 items-center justify-center rounded-full bg-[#C8102E] px-1 text-[11px] font-bold text-white">{unreadNotificationsCount > 9 ? '9+' : unreadNotificationsCount}</span>}
           </button>
-          <button 
-            onClick={() => setIsMobileMenuOpen(!isMobileMenuOpen)}
-            className="w-10 h-10 bg-white/5 rounded-xl flex items-center justify-center text-zinc-400"
-          >
-            {isMobileMenuOpen ? <X size={20} /> : <Menu size={20} />}
-          </button>
-        </div>
+        )}
       </div>
 
       {/* Mobile Menu Overlay */}
       <AnimatePresence>
         {isMobileMenuOpen && (
-          <motion.div 
-            initial={{ opacity: 0, x: -100 }}
-            animate={{ opacity: 1, x: 0 }}
-            exit={{ opacity: 0, x: -100 }}
-            className="fixed inset-0 z-[55] bg-zinc-950 lg:hidden p-8 pt-24 overflow-y-auto"
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.15 }}
+            className="fixed inset-0 z-[55] bg-zinc-950 lg:hidden px-4 pb-28 pt-20 overflow-y-auto"
           >
-            <div className="space-y-2">
-              <button
-                onClick={handleLogout}
-                className="mb-4 w-full flex items-center justify-between gap-4 px-6 py-4 rounded-2xl border border-white/5 bg-white/[0.03] text-zinc-400 hover:border-red-600/30 hover:bg-red-600/10 hover:text-red-500 transition-all font-bold focus:outline-none focus-visible:ring-2 focus-visible:ring-red-500/50"
-              >
-                <span className="flex items-center gap-4">
-                  <LogOut size={20} />
-                  Вийти
-                </span>
-                <ChevronRight size={16} className="opacity-40" />
-              </button>
-              {[
-                { id: 'overview', label: 'Огляд', icon: LayoutDashboard },
-                { id: 'family', label: 'Сім\'я', icon: Users },
-                { id: 'schedule', label: 'Розклад', icon: Clock },
-                { id: 'attendance', label: 'Відвідуваність', icon: Calendar },
-                { id: 'progress', label: 'Прогрес', icon: Trophy },
-                { id: 'homework', label: 'Домашні', icon: ClipboardCheck },
-                { id: 'manual', label: 'Методичка', icon: BookOpen },
-                { id: 'payments', label: 'Оплата', icon: CreditCard },
-                { id: 'messages', label: 'Повідомлення', icon: MessageSquare },
-                { id: 'shop', label: 'Магазин', icon: ShoppingBag },
-              ].map(item => (
+            {children.length > 1 && (
+              <div className="mb-3 flex gap-2 overflow-x-auto pb-1">
+                {children.map(child => (
+                  <button key={child.id} type="button" aria-pressed={child.id === participant?.id} onClick={() => { if (child.id !== participant?.id) handleSwitchChild(child.id); }} className={`h-11 shrink-0 rounded-full px-4 text-sm font-semibold ${child.id === participant?.id ? 'bg-white text-black' : 'border border-white/15 text-zinc-300'}`}>
+                    {String(child.name || '').split(' ')[0]}
+                  </button>
+                ))}
+              </div>
+            )}
+            <div className="divide-y divide-white/10 overflow-hidden rounded-3xl border border-white/10 bg-zinc-900/50">
+              {PARENT_NAV.map(item => (
                 <button
                   key={item.id}
-                  onClick={() => {
-                    if (item.id === 'shop') { window.location.href = '/shop'; return; }
-                    setActiveTab(item.id);
-                    setIsMobileMenuOpen(false);
-                  }}
-                  className={`w-full flex items-center gap-4 px-6 py-4 rounded-2xl font-bold transition-all focus:outline-none focus-visible:ring-2 focus-visible:ring-red-500/50 ${
-                    activeTab === item.id 
-                    ? 'bg-red-600 text-white shadow-[0_10px_20px_rgba(220,38,38,0.2)]' 
-                    : 'text-zinc-500 hover:text-white hover:bg-white/5'
-                  }`}
+                  type="button"
+                  aria-current={activeTab === item.id ? 'page' : undefined}
+                  onClick={() => { if (item.id === 'shop') { window.location.href = '/shop'; return; } switchParentTab(item.id); }}
+                  className={`flex min-h-14 w-full items-center gap-4 px-5 text-left font-semibold ${activeTab === item.id ? 'bg-white/10 text-white' : 'text-zinc-200'}`}
                 >
-                  <item.icon size={20} />
-                  {item.label}
+                  <item.icon size={20} strokeWidth={1.8} className={activeTab === item.id ? 'text-[#ff4d63]' : 'text-zinc-400'} />
+                  <span className="flex-1">{item.label}</span>
+                  <ChevronRight size={18} className="text-zinc-600" />
                 </button>
               ))}
-              <button 
-                onClick={handleLogout}
-                className="w-full flex items-center gap-4 px-6 py-4 text-zinc-500 hover:text-red-500 transition-colors font-bold mt-8 focus:outline-none focus-visible:ring-2 focus-visible:ring-red-500/50 rounded-2xl"
-              >
-                <LogOut size={20} />
-                Вийти
-              </button>
             </div>
+            <div className="mt-4 divide-y divide-white/10 overflow-hidden rounded-3xl border border-white/10 bg-zinc-900/50">
+              <a href={KUMA_URL} className="flex min-h-14 items-center gap-4 px-5 font-semibold text-zinc-200"><Zap size={20} strokeWidth={1.8} className="text-zinc-400" /><span className="flex-1">Кіокушин з Кумою</span><ChevronRight size={18} className="text-zinc-600" /></a>
+              <button type="button" onClick={() => { setIsMobileMenuOpen(false); setIsChildMode(true); window.scrollTo({ top: 0 }); }} className="flex min-h-14 w-full items-center gap-4 px-5 text-left font-semibold text-zinc-200"><Trophy size={20} strokeWidth={1.8} className="text-zinc-400" /><span className="flex-1">Режим спортсмена</span><ChevronRight size={18} className="text-zinc-600" /></button>
+              <button type="button" onClick={handleLogout} className="flex min-h-14 w-full items-center gap-4 px-5 text-left font-semibold text-zinc-200"><LogOut size={20} strokeWidth={1.8} className="text-zinc-400" />Вийти</button>
+            </div>
+            <a href="/account/delete" className="mt-4 flex min-h-11 items-center px-5 text-sm text-zinc-500">Видалити акаунт</a>
           </motion.div>
         )}
       </AnimatePresence>
@@ -945,8 +928,8 @@ const ParentPanel = () => {
             <span className="bb-keep-caps text-xl font-black uppercase tracking-tighter">Black Bear <span className="text-zinc-600">Dojo</span></span>
           </div>
           
-          <div className="p-5 bg-white/[0.03] rounded-[2rem] border border-white/5">
-            <div className="flex items-center gap-4 mb-4">
+          <div className="p-4 bg-white/[0.03] rounded-3xl border border-white/5">
+            <div className="flex items-center gap-3">
               <div className="w-12 h-12 bg-red-600/20 text-red-600 rounded-2xl flex items-center justify-center font-black text-xl">
                 {participant?.name?.[0]}
               </div>
@@ -955,20 +938,8 @@ const ParentPanel = () => {
                 <div className="text-[10px] text-zinc-500 font-black uppercase tracking-widest">{participant?.group_name}</div>
               </div>
             </div>
-            <div className="grid grid-cols-2 gap-2">
-              <div className="bg-black/40 p-3 rounded-xl border border-white/5">
-                <div className="text-[8px] text-zinc-500 uppercase font-black mb-1">Рейтинг</div>
-                <div className="text-sm font-bold text-red-500">{participant?.rank_points || 0}</div>
-              </div>
-              <div className="bg-black/40 p-3 rounded-xl border border-white/5">
-                <div className="text-[8px] text-zinc-500 uppercase font-black mb-1">Пояс</div>
-                <div className="text-sm font-bold text-zinc-300">{normalizeBeltName(participant?.belt)}</div>
-              </div>
-            </div>
-
             {children.length > 1 && (
-              <div className="mt-4 pt-4 border-t border-white/5">
-                <div className="text-[8px] text-zinc-500 uppercase font-black mb-2 px-1">Ваші діти:</div>
+              <div className="mt-3 pt-3 border-t border-white/10">
                 <div className="flex flex-col gap-1">
                   {children.map(child => (
                     <button
@@ -988,41 +959,18 @@ const ParentPanel = () => {
             )}
           </div>
 
-          <button
-            type="button"
-            id="parent-sidebar-logout-top"
-            onClick={handleLogout}
-            className="mt-3 w-full flex items-center justify-between gap-4 px-5 py-3.5 rounded-2xl border border-white/5 bg-white/[0.03] text-zinc-400 hover:border-red-600/30 hover:bg-red-600/10 hover:text-red-500 transition-all font-bold focus:outline-none focus-visible:ring-2 focus-visible:ring-red-500/50"
-          >
-            <span className="flex items-center gap-4">
-              <LogOut size={20} />
-              Вийти
-            </span>
-            <ChevronRight size={16} className="opacity-40" />
-          </button>
         </div>
 
         <nav className="bb-parent-sidebar-nav space-y-1.5 flex-1 min-h-0 overflow-y-auto pr-1 -mr-1">
-          {[
-            { id: 'overview', label: 'Огляд', icon: LayoutDashboard },
-            { id: 'family', label: 'Сім\'я', icon: Users },
-            { id: 'schedule', label: 'Розклад', icon: Clock },
-            { id: 'attendance', label: 'Відвідуваність', icon: Calendar },
-            { id: 'progress', label: 'Прогрес', icon: Trophy },
-            { id: 'homework', label: 'Домашні', icon: ClipboardCheck },
-            { id: 'manual', label: 'Методичка', icon: BookOpen },
-            { id: 'payments', label: 'Оплата', icon: CreditCard },
-            { id: 'messages', label: 'Повідомлення', icon: MessageSquare },
-            { id: 'shop', label: 'Магазин', icon: ShoppingBag },
-          ].map(item => (
+          {PARENT_NAV.map(item => (
             <button
               key={item.id}
               id={`parent-nav-${item.id}`}
-              onClick={() => (item.id === 'shop' ? (window.location.href = '/shop') : setActiveTab(item.id))}
-              className={`w-full flex items-center gap-4 px-5 py-3.5 rounded-2xl font-bold transition-all focus:outline-none focus-visible:ring-2 focus-visible:ring-red-500/50 ${
+              onClick={() => (item.id === 'shop' ? (window.location.href = '/shop') : switchParentTab(item.id))}
+              className={`w-full min-h-11 flex items-center gap-4 px-4 rounded-xl text-[15px] font-semibold transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-red-500/50 ${
                 activeTab === item.id 
-                ? 'bg-red-600 text-white shadow-[0_10px_20px_rgba(220,38,38,0.2)]' 
-                : 'text-zinc-500 hover:text-white hover:bg-white/5'
+                ? 'bg-red-600 text-white' 
+                : 'text-zinc-300 hover:text-white hover:bg-white/5'
               }`}
             >
               <item.icon size={20} />
@@ -1031,22 +979,15 @@ const ParentPanel = () => {
           ))}
         </nav>
 
-        <div className="mt-5 pt-5 border-t border-white/5 space-y-3 shrink-0">
+        <div className="mt-4 pt-4 border-t border-white/5 space-y-1 shrink-0">
+          <a href={KUMA_URL} className="flex min-h-11 w-full items-center gap-4 rounded-xl px-4 text-[15px] font-semibold text-zinc-300 hover:bg-white/5 hover:text-white"><Zap size={20} />Кіокушин з Кумою</a>
           <button 
             id="child-mode-button"
             onClick={() => setIsChildMode(true)}
-            className="w-full flex items-center gap-4 px-5 py-3.5 bg-red-600/10 text-red-500 rounded-2xl font-bold hover:bg-red-600/20 transition-all border border-red-600/20 focus:outline-none focus-visible:ring-2 focus-visible:ring-red-500/50"
+            className="w-full min-h-11 flex items-center gap-4 px-4 rounded-xl text-[15px] font-semibold text-zinc-300 hover:bg-white/5 hover:text-white transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-red-500/50"
           >
             <Trophy size={20} />
             Режим спортсмена
-          </button>
-          <button 
-            id="parent-logout-button"
-            onClick={handleLogout}
-            className="w-full flex items-center gap-4 px-5 py-3.5 text-zinc-500 hover:text-red-500 transition-colors font-bold focus:outline-none focus-visible:ring-2 focus-visible:ring-red-500/50 rounded-2xl"
-          >
-            <LogOut size={20} />
-            Вийти
           </button>
           <a
             id="parent-delete-account-link"
@@ -1059,20 +1000,12 @@ const ParentPanel = () => {
       </div>
 
       {/* Main Content */}
-      <main className="bb-motion-surface lg:pl-80 min-h-screen pt-20 lg:pt-0 pb-28 lg:pb-0">
+      <main className="bb-motion-surface lg:pl-80 min-h-screen pt-16 lg:pt-0 pb-28 lg:pb-0">
         {/* Desktop Header */}
         <div className="hidden lg:flex fixed top-0 left-80 right-0 h-20 bg-black/50 backdrop-blur-md border-b border-white/5 z-40 items-center justify-between px-12">
           <div className="flex items-center gap-4">
             <div className="text-sm font-bold text-zinc-400">
-              {activeTab === 'overview' ? 'Дашборд' : 
-               activeTab === 'family' ? 'Сім\'я' :
-               activeTab === 'schedule' ? 'Розклад' :
-               activeTab === 'attendance' ? 'Відвідуваність' :
-               activeTab === 'progress' ? 'Прогрес' :
-               activeTab === 'homework' ? 'Домашні завдання' :
-               activeTab === 'manual' ? 'Методичка' :
-               activeTab === 'payments' ? 'Оплата' :
-               activeTab === 'notifications' ? 'Сповіщення' : 'Повідомлення'}
+              {PARENT_NAV.find(item => item.id === activeTab)?.label || 'Головна'}
             </div>
           </div>
           <div className="flex items-center gap-6">
@@ -1140,16 +1073,13 @@ const ParentPanel = () => {
                 )})}
               </div>
 
-              <section className="bg-zinc-900/50 p-6 md:p-8 rounded-[3rem] border border-white/5 space-y-8">
+              <section className="bg-zinc-900/50 p-5 md:p-8 rounded-3xl border border-white/10 space-y-5">
                 <div className="flex flex-col md:flex-row md:items-start md:justify-between gap-4">
                   <div>
                     <h2 className="text-2xl font-black uppercase tracking-tight mb-2">Доступи до кабінету</h2>
                     <p className="text-sm text-zinc-500 max-w-2xl">
                       Додайте другий номер для мами, тата або самої дитини. Всі входять у той самий кабінет і бачать однакові дані по дитині.
                     </p>
-                  </div>
-                  <div className="px-4 py-2 rounded-2xl bg-black/40 border border-white/5 text-[10px] font-black uppercase tracking-widest text-zinc-400">
-                    {familyAccesses.length} додатково
                   </div>
                 </div>
 
@@ -1185,58 +1115,39 @@ const ParentPanel = () => {
                   )}
                 </div>
 
-                <div className="bg-black/30 border border-white/5 rounded-3xl p-5 md:p-6 space-y-5">
-                  <div className="grid grid-cols-1 md:grid-cols-5 gap-4">
-                    <select
-                      value={familyAccessDraft.access_type}
-                      onChange={e => setFamilyAccessDraft({ ...familyAccessDraft, access_type: e.target.value })}
-                      className="h-12 bg-black border border-white/10 rounded-2xl px-4 text-sm outline-none focus:border-red-600"
-                      aria-label="Тип доступу"
-                    >
-                      <option value="mother">Мама</option>
-                      <option value="father">Тато</option>
-                      <option value="child">Дитина</option>
-                      <option value="guardian">Інший член сімʼї</option>
-                    </select>
-                    <input
-                      type="text"
-                      value={familyAccessDraft.name}
-                      onChange={e => setFamilyAccessDraft({ ...familyAccessDraft, name: e.target.value })}
-                      placeholder="Імʼя"
-                      className="h-12 bg-black border border-white/10 rounded-2xl px-4 text-sm outline-none focus:border-red-600"
-                    />
-                    <input
-                      type="tel"
-                      value={familyAccessDraft.phone}
-                      onChange={e => setFamilyAccessDraft({ ...familyAccessDraft, phone: e.target.value })}
-                      placeholder="+380..."
-                      className="h-12 bg-black border border-white/10 rounded-2xl px-4 text-sm outline-none focus:border-red-600"
-                    />
-                    <input
-                      type="email"
-                      value={familyAccessDraft.email}
-                      onChange={e => setFamilyAccessDraft({ ...familyAccessDraft, email: e.target.value })}
-                      placeholder="email, якщо є"
-                      className="h-12 bg-black border border-white/10 rounded-2xl px-4 text-sm outline-none focus:border-red-600"
-                    />
-                    <input
-                      type="password"
-                      value={familyAccessDraft.password}
-                      onChange={e => setFamilyAccessDraft({ ...familyAccessDraft, password: e.target.value })}
-                      placeholder="Пароль"
-                      className="h-12 bg-black border border-white/10 rounded-2xl px-4 text-sm outline-none focus:border-red-600"
-                    />
-                  </div>
-                  <button
-                    type="button"
-                    onClick={handleAddFamilyAccess}
-                    disabled={isSavingFamilyAccess}
-                    className="w-full md:w-auto px-6 py-4 bg-red-600 hover:bg-red-700 disabled:bg-zinc-700 disabled:text-zinc-400 text-white rounded-2xl text-[10px] font-black uppercase tracking-widest transition-all flex items-center justify-center gap-3"
+                {!isAddingAccess ? (
+                  <button type="button" onClick={() => setIsAddingAccess(true)} className="flex h-12 w-full items-center justify-center gap-2 rounded-2xl bg-white px-6 font-bold text-black md:w-auto"><Plus size={18} />Додати вхід</button>
+                ) : (
+                  <form
+                    onSubmit={e => { e.preventDefault(); handleAddFamilyAccess(); }}
+                    className="grid gap-4 rounded-3xl border border-white/10 bg-black/30 p-5 md:grid-cols-2 [&_label]:block [&_label]:text-sm [&_label]:font-semibold [&_label]:text-zinc-300 [&_input]:mt-1.5 [&_select]:mt-1.5 [&_input]:h-12 [&_select]:h-12 [&_input]:w-full [&_select]:w-full [&_input]:rounded-xl [&_select]:rounded-xl [&_input]:border [&_select]:border [&_input]:border-white/15 [&_select]:border-white/15 [&_input]:bg-black [&_select]:bg-black [&_input]:px-4 [&_select]:px-4 [&_input]:text-base [&_select]:text-base [&_input]:text-white [&_select]:text-white"
                   >
-                    <Plus size={18} />
-                    {isSavingFamilyAccess ? 'Додаємо...' : 'Додати вхід'}
-                  </button>
-                </div>
+                    <label>Хто входить
+                      <select value={familyAccessDraft.access_type} onChange={e => setFamilyAccessDraft({ ...familyAccessDraft, access_type: e.target.value })}>
+                        <option value="mother">Мама</option>
+                        <option value="father">Тато</option>
+                        <option value="child">Дитина</option>
+                        <option value="guardian">Інший член сімʼї</option>
+                      </select>
+                    </label>
+                    <label>Імʼя
+                      <input type="text" autoComplete="off" value={familyAccessDraft.name} onChange={e => setFamilyAccessDraft({ ...familyAccessDraft, name: e.target.value })} />
+                    </label>
+                    <label>Телефон, він же логін
+                      <input type="tel" autoComplete="off" value={familyAccessDraft.phone} onChange={e => setFamilyAccessDraft({ ...familyAccessDraft, phone: e.target.value })} placeholder="+380" />
+                    </label>
+                    <label>Пароль, від 4 символів
+                      <input type="password" autoComplete="new-password" value={familyAccessDraft.password} onChange={e => setFamilyAccessDraft({ ...familyAccessDraft, password: e.target.value })} />
+                    </label>
+                    <label className="md:col-span-2">Пошта, якщо є
+                      <input type="email" autoComplete="off" value={familyAccessDraft.email} onChange={e => setFamilyAccessDraft({ ...familyAccessDraft, email: e.target.value })} />
+                    </label>
+                    <div className="flex gap-2 md:col-span-2">
+                      <button type="submit" disabled={isSavingFamilyAccess} className="h-12 flex-1 rounded-2xl bg-white font-bold text-black disabled:opacity-50 md:flex-none md:px-8">{isSavingFamilyAccess ? 'Додаємо' : 'Додати вхід'}</button>
+                      <button type="button" onClick={() => setIsAddingAccess(false)} className="h-12 rounded-2xl border border-white/15 px-5 font-semibold">Скасувати</button>
+                    </div>
+                  </form>
+                )}
               </section>
             </div>
           )}
@@ -1270,8 +1181,9 @@ const ParentPanel = () => {
                   <h1 className="text-[32px] font-black leading-[1.05] tracking-[-0.03em] sm:text-5xl">
                     {isAdultMember ? 'Ваші тренування' : participant?.name || 'Кабінет учня'}
                   </h1>
-                  <p className="mt-2 text-[15px] text-zinc-400">
-                    {participant?.belt ? `${normalizeBeltName(participant.belt)} пояс` : dashboardSubtitle}
+                  <p className="mt-2 flex items-center gap-3 text-[15px] text-zinc-300">
+                    {participant?.belt && <BeltIcon belt={participant.belt} className="h-7 w-14 shrink-0" />}
+                    <span>{participant?.belt ? [`${normalizeBeltName(participant.belt)} пояс`, participant?.group_name].filter(Boolean).join(', ') : dashboardSubtitle}</span>
                   </p>
                   {currentBeltScale?.required && currentBeltScale?.nextBelt && (
                     <div className="mt-4">
@@ -1305,6 +1217,16 @@ const ParentPanel = () => {
                   </div>
                   <ChevronRight className="ml-auto shrink-0 text-zinc-400" size={20} />
                 </button>
+                {isPaymentDue && (
+                  <button type="button" onClick={() => switchParentTab('payments')} className={`flex min-h-16 w-full items-center gap-4 rounded-3xl border px-5 py-4 text-left ${cashPending ? 'border-amber-500/40 bg-amber-500/[0.07]' : 'border-[#C8102E]/60 bg-[#C8102E]/15'}`}>
+                    <CreditCard size={22} className={`shrink-0 ${cashPending ? 'text-amber-300' : 'text-[#ff4d63]'}`} />
+                    <span className="min-w-0 flex-1">
+                      <span className="block font-bold">{cashPending ? 'Готівка чекає підтвердження' : `Оплата за ${new Date().toLocaleDateString('uk-UA', { month: 'long' })}`}</span>
+                      <span className="block text-sm text-zinc-300">{cashPending ? 'Тренер отримав повідомлення' : clubRequests ? `До сплати ${Number(clubRequests.due.dueUah).toLocaleString('uk-UA')} грн` : 'Абонемент ще не оплачено'}</span>
+                    </span>
+                    {cashPending ? <ChevronRight size={18} className="shrink-0 text-zinc-500" /> : <span className="shrink-0 rounded-xl bg-white px-4 py-2.5 text-sm font-bold text-black">Оплатити</span>}
+                  </button>
+                )}
                 <AbsenceCard key={participant?.id} schedule={schedule} requests={clubRequests} reload={reloadClubRequests} />
               </header>
 
@@ -1318,6 +1240,7 @@ const ParentPanel = () => {
                   { title: 'Домашні завдання', text: urgentHomework?.title || homeworkStatusText, icon: ClipboardCheck, onClick: () => switchParentTab('homework'), count: homeworkNeedsAction.length },
                   { title: 'Повідомлення', text: firstImportantNotification?.message || 'Від тренера і клубу', icon: Bell, onClick: openImportantNotification, count: unreadNotificationsCount },
                   { title: 'Методичка', text: manualCardText, icon: BookOpen, onClick: () => switchParentTab('manual'), count: 0 },
+                  { title: 'Кіокушин з Кумою', text: 'Рухи, ката і бункай: вчити вдома', icon: Zap, onClick: () => { window.location.href = KUMA_URL; }, count: 0 },
                 ].map(row => (
                   <button key={row.title} type="button" onClick={row.onClick} className="flex min-h-[72px] w-full items-center gap-4 px-5 py-4 text-left transition-colors hover:bg-white/[0.04] active:bg-white/[0.06]">
                     <row.icon size={22} strokeWidth={1.8} className="shrink-0" />
@@ -1336,7 +1259,7 @@ const ParentPanel = () => {
                   { label: 'Відвідуваність', value: attendance.filter(wasAtTraining).length, hint: 'тренувань відвідано', icon: Activity, tab: 'attendance', tone: 'text-white' },
                   { label: 'Досягнення', value: totalAchievements, hint: 'відзнаки, семінари та події', icon: Award, tab: 'progress', tone: 'text-white' },
                   { label: 'Оплата', value: isAttendanceFrozen ? 'Канікули' : participant?.payment_status === 'paid' ? 'ОК' : cashPending ? 'Чекає' : 'Борг', hint: isAttendanceFrozen ? formatAttendanceFreezeLabel(participant) : participant?.payment_status === 'paid' ? 'все оплачено' : cashPending ? 'тренер підтвердить готівку' : clubRequests ? `до сплати ${clubRequests.due.dueUah} грн` : 'потрібна увага', icon: CreditCard, tab: 'payments', tone: isAttendanceFrozen ? 'text-zinc-300' : participant?.payment_status === 'paid' ? 'text-white' : 'text-[#ff4d63]' },
-                  { label: 'Telegram', value: participant?.telegram_chat_id ? 'ОК' : isConnectingTelegram ? 'Відкриваю' : 'Підключити', hint: participant?.telegram_chat_id ? 'сповіщення активні' : lastTelegramConnectUrl ? 'натисніть ще раз, якщо Telegram не відкрився' : 'для важливих повідомлень', icon: MessageSquare, action: handleConnectTelegram, tone: participant?.telegram_chat_id ? 'text-white' : 'text-zinc-400' },
+                  { label: 'Telegram', value: participant?.telegram_chat_id ? 'ОК' : isConnectingTelegram ? 'Відкриваю' : 'Немає', hint: participant?.telegram_chat_id ? 'сповіщення активні' : lastTelegramConnectUrl ? 'натисніть ще раз, якщо Telegram не відкрився' : 'натисніть, щоб підключити', icon: MessageSquare, action: handleConnectTelegram, tone: participant?.telegram_chat_id ? 'text-white' : 'text-zinc-400' },
                 ].map((card, index) => (
                   <motion.button
                     type="button"
@@ -1349,7 +1272,7 @@ const ParentPanel = () => {
                   >
                     <card.icon className={`mb-5 ${card.tone}`} size={22} strokeWidth={1.8} />
                     <div className="text-[13px] font-semibold text-zinc-400">{card.label}</div>
-                    <div className={`mt-1 text-[28px] font-black leading-tight ${card.tone === 'text-[#ff4d63]' ? 'text-[#ff4d63]' : 'text-white'}`}>{card.value}</div>
+                    <div className={`mt-1 whitespace-nowrap text-2xl font-black leading-tight sm:text-[28px] ${card.tone === 'text-[#ff4d63]' ? 'text-[#ff4d63]' : 'text-white'}`}>{card.value}</div>
                     <div className="mt-1 text-xs leading-snug text-zinc-500">{card.hint}</div>
                     <ChevronRight className="absolute right-5 top-5 text-zinc-800 transition-colors group-hover:text-red-500" size={18} />
                   </motion.button>
@@ -1412,9 +1335,7 @@ const ParentPanel = () => {
                 <div className="lg:col-span-1 space-y-6">
                   <h3 className="text-xl font-black uppercase tracking-tight">Поточний рівень</h3>
                   <div className="bg-zinc-900/50 p-10 rounded-[3rem] border border-white/5 text-center">
-                    <div className="w-32 h-32 mx-auto bg-red-600/10 rounded-full flex items-center justify-center mb-6 relative">
-                      <Trophy size={64} className="text-red-600" />
-                    </div>
+                    <BeltIcon belt={participant?.belt} className="mx-auto mb-5 h-20 w-44" />
                     <div className="text-3xl font-black mb-2">{normalizeBeltName(participant?.belt)} пояс</div>
                     <div className="text-zinc-500 font-bold uppercase tracking-widest text-xs">{participant?.rank_points || 0} балів рейтингу</div>
                   </div>
@@ -1471,7 +1392,7 @@ const ParentPanel = () => {
                   </div>
                   <div className="divide-y divide-white/10">
                     {[...(ratingsSummary?.groupTop || []), ...(currentRank && !(ratingsSummary?.groupTop || []).some((row: any) => row.id === monthRow.id) ? [monthRow] : [])].map((row: any) => (
-                      <div key={row.id} className={`flex items-center gap-4 py-3 ${row.id === participant?.id ? '-mx-3 rounded-2xl bg-red-600/10 px-3' : ''}`}>
+                      <div key={row.id} className={`flex items-center gap-4 px-3 py-3 ${row.id === participant?.id ? 'rounded-xl bg-white/[0.08]' : ''}`}>
                         <span className={`w-7 shrink-0 text-center text-lg font-bold tabular-nums ${row.place <= 3 ? 'text-amber-400' : 'text-zinc-500'}`}>{row.place}</span>
                         <span className="min-w-0 flex-1">
                           <span className="block truncate font-semibold">{row.name}</span>
@@ -1549,7 +1470,7 @@ const ParentPanel = () => {
                         <Award size={24} />
                       </div>
                       <div className="font-bold text-xs">{badge.type}</div>
-                      <div className="text-[9px] text-zinc-500 mt-1 uppercase font-black">{new Date(badge.date).toLocaleDateString()}</div>
+                      <div className="text-[9px] text-zinc-500 mt-1 uppercase font-black">{new Date(badge.date).toLocaleDateString('uk-UA')}</div>
                     </div>
                   ))}
                   {badges.length === 0 && (
@@ -1749,10 +1670,10 @@ const ParentPanel = () => {
                               : 'bg-white/5 text-zinc-300 rounded-tl-none border border-white/5'
                             }`}>
                               <p>{msg.content}</p>
-                              <div className={`text-[8px] mt-1 font-bold uppercase tracking-widest ${
-                                msg.sender_type === 'parent' ? 'text-white/50' : 'text-zinc-500'
+                              <div className={`text-xs mt-1 ${
+                                msg.sender_type === 'parent' ? 'text-white/70' : 'text-zinc-500'
                               }`}>
-                                {new Date(msg.created_at).toLocaleTimeString('uk-UA', { hour: '2-digit', minute: '2-digit' })}
+                                {new Date(msg.created_at).toLocaleString('uk-UA', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}
                               </div>
                             </div>
                           </div>
@@ -1784,12 +1705,12 @@ const ParentPanel = () => {
                   <h3 className="text-xl font-black uppercase tracking-tight">Оголошення</h3>
                   <div className="space-y-4 max-h-[500px] overflow-y-auto pr-2">
                     {announcements.map(ann => (
-                      <div key={ann.id} className="bg-zinc-900/30 p-6 rounded-3xl border border-white/5 border-l-4 border-l-red-600">
+                      <div key={ann.id} className="bg-zinc-900/50 p-5 rounded-3xl border border-white/10">
                         <div className="flex items-center justify-between mb-2">
                           <div className="font-bold text-sm truncate">{ann.title}</div>
-                          <div className="text-[8px] text-zinc-500">{new Date(ann.created_at).toLocaleDateString()}</div>
+                          <div className="shrink-0 text-xs text-zinc-500">{new Date(ann.created_at).toLocaleDateString('uk-UA', { day: 'numeric', month: 'long' })}</div>
                         </div>
-                        <p className="text-[11px] text-zinc-400 line-clamp-3">
+                        <p className="whitespace-pre-line text-[15px] leading-relaxed text-zinc-300">
                           {ann.content}
                         </p>
                       </div>

@@ -25,93 +25,17 @@ import { BeltRequirementsCard, DuplicateMergePanel, HealthDocsPanel, DocumentsEd
 import { ParticipantCards } from './admin/ParticipantCards';
 import { RatingScreen } from './admin/RatingScreen';
 import { CoachRequestsPanel, useAbsences } from './admin/CoachRequests';
+import { AdminHome } from './admin/Home';
+import { Chats } from './admin/Chats';
+import { useTabHistory } from './lib/useTabHistory';
+import { toDateInputValue, toDateOnlyValue, isAttendanceFreezeActive, formatAttendanceFreezeLabel, shiftDateInputValue, getWeekdayLabelFromInput, scheduleMatchesDay, scheduleMatchesGroup } from './admin/scheduleMatch';
 import { toast, Toaster } from 'sonner';
 import { BELT_OPTIONS, getBeltColorClass, hasSilverStripe, normalizeBeltName } from './belts';
 import KarateManual from './KarateManual';
 import { HomeworkCoachModule } from './HomeworkModules';
 import { AdminShinGi } from './shingi/AdminShinGi';
 
-const toDateInputValue = (date = new Date()) => {
-  const localDate = new Date(date.getTime() - date.getTimezoneOffset() * 60000);
-  return localDate.toISOString().split('T')[0];
-};
-
-const toDateOnlyValue = (value?: string | null) => {
-  if (!value) return '';
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return String(value).slice(0, 10);
-  return date.toISOString().slice(0, 10);
-};
-
-const isAttendanceFreezeActive = (participant?: any) => {
-  if (!participant?.attendance_frozen) return false;
-  const until = toDateOnlyValue(participant.attendance_frozen_until);
-  return !until || until >= toDateInputValue();
-};
-
-const formatAttendanceFreezeLabel = (participant?: any) => {
-  const until = toDateOnlyValue(participant?.attendance_frozen_until);
-  if (!until) return 'Канікули';
-  return `Канікули до ${new Date(`${until}T12:00:00`).toLocaleDateString('uk-UA', { day: 'numeric', month: 'short' })}`;
-};
-
-const shiftDateInputValue = (value: string, days: number) => {
-  const [year, month, day] = value.split('-').map(Number);
-  const date = new Date(year, month - 1, day);
-  date.setDate(date.getDate() + days);
-  return toDateInputValue(date);
-};
-
-const weekdayLabels = ['Нд', 'Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб'];
-
-const getWeekdayLabelFromInput = (value: string) => {
-  const [year, month, day] = value.split('-').map(Number);
-  const date = new Date(year, month - 1, day);
-  return weekdayLabels[date.getDay()] || '';
-};
-
-const normalizeScheduleText = (value?: string | null) =>
-  String(value || '')
-    .toLowerCase()
-    .replace(/[().,;:|/\\-]+/g, ' ')
-    .replace(/\s+/g, ' ')
-    .trim();
-
-const scheduleMatchesDay = (dayText: string | null | undefined, dateValue: string) => {
-  const normalized = normalizeScheduleText(dayText);
-  if (!normalized) return false;
-  if (normalized.includes('щодня') || normalized.includes('daily')) return true;
-
-  const label = getWeekdayLabelFromInput(dateValue).toLowerCase();
-  const variants: Record<string, string[]> = {
-    'пн': ['пн', 'понед'],
-    'вт': ['вт', 'вівт', 'втор'],
-    'ср': ['ср', 'серед'],
-    'чт': ['чт', 'четв'],
-    'пт': ['пт', 'пʼят', "п'ят", 'пят', 'пятн'],
-    'сб': ['сб', 'суб'],
-    'нд': ['нд', 'нед', 'неді']
-  };
-
-  return (variants[label] || [label]).some(token => normalized.includes(token));
-};
-
-const scheduleMatchesGroup = (entry: any, group: any) => {
-  const entryGroup = normalizeScheduleText(entry?.group_name);
-  const groupName = normalizeScheduleText(group?.name);
-  if (entryGroup && groupName) {
-    return entryGroup.includes(groupName) || groupName.includes(entryGroup);
-  }
-  return Boolean(
-    !entryGroup &&
-    group?.location_id &&
-    entry?.location_id &&
-    Number(group.location_id) === Number(entry.location_id) &&
-    group?.coach_id &&
-    entry?.coach_id &&
-    Number(group.coach_id) === Number(entry.coach_id)
-  );
-};
+const PAYMENT_YEARS = Array.from({ length: new Date().getFullYear() - 2022 }, (_, i) => 2024 + i);
 
 const attendanceStatusLabel = (status?: string) => {
   if (status === 'present') return 'Присутній';
@@ -365,476 +289,9 @@ export const LoginPage = () => {
   );
 };
 
-const Dashboard = ({ onQuickAction, role, coachId }: { onQuickAction: (tab: string, action?: string) => void, role: string, coachId: number | null }) => {
-  const [stats, setStats] = useState<any>(null);
-  const [chartData, setChartData] = useState<any>(null);
-  const [recentMessages, setRecentMessages] = useState<any[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [birthdays, setBirthdays] = useState<any[]>([]);
-
-  useEffect(() => {
-    const fetchData = async () => {
-      const token = localStorage.getItem('admin_token');
-      try {
-        const [statsRes, birthdaysRes, messagesRes] = await Promise.all([
-          fetch('/api/dashboard/stats', { headers: { 'Authorization': `Bearer ${token}` } }).then(r => r.json()),
-          fetch('/api/birthdays?days=30', { headers: { 'Authorization': `Bearer ${token}` } }).then(r => r.json()),
-          fetch('/api/admin/recent-messages', { headers: { 'Authorization': `Bearer ${token}` } }).then(r => r.json())
-        ]);
-        
-        if (statsRes.error) throw new Error(statsRes.error);
-        
-        setStats(statsRes.totals || {});
-        setChartData({
-          leadsOverTime: statsRes.leadsOverTime || [],
-          groupDistribution: statsRes.groupDistribution || [],
-          recentLeads: statsRes.recentLeads || [],
-          debtors: statsRes.debtors || [],
-          churnRisk: statsRes.churnRisk || []
-        });
-        setBirthdays(Array.isArray(birthdaysRes) ? birthdaysRes : []);
-        setRecentMessages(Array.isArray(messagesRes) ? messagesRes : []);
-        
-        const todaysBirthdays = Array.isArray(birthdaysRes) ? birthdaysRes.filter((b: any) => Number(b.days_until || 0) === 0) : [];
-        if (todaysBirthdays.length > 0) {
-          toast.info(`Сьогодні день народження у ${todaysBirthdays.length} учнів!`, {
-            description: todaysBirthdays.map((b: any) => b.name).join(', '),
-            duration: 10000
-          });
-        }
-      } catch (e) {
-        console.error('Dashboard fetch failed', e);
-        setStats({});
-        setChartData({
-          leadsOverTime: [],
-          groupDistribution: [],
-          recentLeads: []
-        });
-      }
-      setLoading(false);
-    };
-    fetchData();
-  }, []);
-
-  if (loading) return (
-    <div className="flex items-center justify-center h-96">
-      <RefreshCw className="animate-spin text-red-600" size={48} />
-    </div>
-  );
-
-  const statCards = [
-    { title: 'Всього учнів', value: stats?.total_participants || 0, icon: Users, color: 'text-blue-500', bg: 'bg-blue-500/10', tab: 'participants' },
-    { title: 'Боржники', value: stats?.unpaid_participants || 0, icon: CreditCard, color: 'text-orange-500', bg: 'bg-orange-500/10', tab: 'participants' },
-    { title: 'Наповненість', value: `${stats?.avg_occupancy || 0}%`, icon: TrendingUp, color: 'text-green-500', bg: 'bg-green-500/10', tab: 'groups' },
-    { title: 'Дохід (міс)', value: `${Math.round(stats?.monthly_revenue || 0)} ₴`, icon: Wallet, color: 'text-emerald-500', bg: 'bg-emerald-500/10', tab: 'crm', hidden: role === 'coach' },
-    { title: 'Нові заявки', value: stats?.new_leads || 0, icon: Activity, color: 'text-red-500', bg: 'bg-red-500/10', hidden: role === 'coach', tab: 'leads' },
-    { title: 'Локацій', value: stats?.total_locations || 0, icon: MapPin, color: 'text-green-500', bg: 'bg-green-500/10', tab: 'groups' },
-    { title: 'Тренерів', value: stats?.total_coaches || 0, icon: Award, color: 'text-purple-500', bg: 'bg-purple-500/10', hidden: role === 'coach', tab: 'coaches' },
-  ].filter(card => !card.hidden);
-
-  return (
-    <div className="space-y-12 pb-20">
-      <div className="flex flex-col md:flex-row justify-between items-start md:items-end gap-6">
-        <div>
-          <h2 className="text-3xl lg:text-5xl font-black uppercase tracking-tighter mb-3">Головна</h2>
-          <p className="text-zinc-500 font-medium text-sm lg:text-lg">
-            {role === 'coach'
-              ? new Date().toLocaleDateString('uk-UA', { weekday: 'long', day: 'numeric', month: 'long' })
-              : 'Огляд активності, заявок, фінансів і ключових дій клубу'}
-          </p>
-        </div>
-        <div className="hidden gap-4 md:flex">
-          <div className="bg-zinc-900/50 backdrop-blur-md px-6 py-3 rounded-2xl border border-white/5 text-right flex-1 md:flex-none">
-            <p className="text-[10px] font-black uppercase tracking-widest text-zinc-500 mb-1">Сьогодні</p>
-            <p className="text-white font-black uppercase tracking-tight text-xs lg:text-base">{new Date().toLocaleDateString('uk-UA', { day: 'numeric', month: 'long', year: 'numeric' })}</p>
-          </div>
-        </div>
-      </div>
-
-      <CoachRequestsPanel />
-
-      <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
-        {[
-          { title: 'Сьогодні', description: 'Хто прийшов на заняття', icon: Zap, tab: 'today' },
-          { title: 'Домашні', description: 'Видати і перевірити', icon: FileText, tab: 'homework' },
-          { title: 'Чати', description: recentMessages.length > 0 ? `Останніх: ${recentMessages.length}` : 'Нових немає', icon: MessageSquare, tab: 'parent_messages' },
-          { title: 'Методичка', description: 'Нормативи й техніка', icon: Book, tab: 'manual' },
-        ].map((card) => (
-          <button
-            type="button"
-            key={card.title}
-            onClick={() => onQuickAction(card.tab)}
-            className="rounded-3xl border border-white/10 bg-zinc-900/50 p-5 text-left transition-colors hover:border-white/25 active:bg-white/[0.06]"
-          >
-            <card.icon size={22} strokeWidth={1.8} className="mb-4" />
-            <div className="text-lg font-bold">{card.title}</div>
-            <p className="mt-0.5 text-sm text-zinc-400">{card.description}</p>
-          </button>
-        ))}
-      </div>
-
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 lg:gap-6">
-        {statCards.map((card, i) => (
-          <motion.div 
-            key={i}
-            initial={{ opacity: 0, y: 20 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ delay: i * 0.1 }}
-            onClick={() => card.tab && onQuickAction(card.tab)}
-            className={`bg-zinc-900/30 backdrop-blur-md p-6 lg:p-8 rounded-[2rem] lg:rounded-[2.5rem] border border-white/5 relative group hover:border-white/10 transition-all ${card.tab ? 'cursor-pointer hover:bg-zinc-900/50' : ''}`}
-          >
-            <div className={`w-10 h-10 lg:w-14 lg:h-14 ${card.bg} ${card.color} rounded-2xl flex items-center justify-center mb-4 lg:mb-6 group-hover:scale-110 transition-transform duration-500`}>
-              <card.icon size={20} className="lg:size-6" />
-            </div>
-            <p className="text-[9px] lg:text-[10px] font-black uppercase tracking-widest text-zinc-500 mb-2">{card.title}</p>
-            <div className="flex items-center justify-between">
-              <p className="text-2xl lg:text-4xl font-black uppercase tracking-tighter">{card.value}</p>
-              {card.tab && (
-                <div className="w-8 h-8 rounded-full bg-white/5 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity">
-                  <ArrowUpRight size={16} className="text-zinc-500" />
-                </div>
-              )}
-            </div>
-            <div className="absolute top-8 right-8 opacity-5 group-hover:opacity-10 transition-opacity hidden lg:block">
-              <card.icon size={64} />
-            </div>
-          </motion.div>
-        ))}
-      </div>
-
-      <div className="grid lg:grid-cols-3 gap-8">
-        {role !== 'coach' && (
-        <div 
-          onClick={() => onQuickAction('leads')}
-          className="lg:col-span-2 bg-zinc-900/30 backdrop-blur-md p-6 lg:p-10 rounded-[2rem] lg:rounded-[3rem] border border-white/5 cursor-pointer hover:bg-zinc-900/50 transition-all group"
-        >
-          <h3 className="text-lg lg:text-xl font-black uppercase tracking-tight mb-6 lg:mb-8 flex items-center justify-between">
-            <div className="flex items-center gap-3">
-              <Activity size={20} className="text-red-600" />
-              Динаміка заявок
-            </div>
-            <ArrowUpRight size={18} className="text-zinc-700 group-hover:text-red-600 transition-colors" />
-          </h3>
-          <ChartFrame className="h-60 lg:h-80 w-full">
-            <AreaChart data={chartData?.leadsOverTime || []}>
-              <defs>
-                <linearGradient id="colorLeads" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="5%" stopColor="#dc2626" stopOpacity={0.3}/>
-                  <stop offset="95%" stopColor="#dc2626" stopOpacity={0}/>
-                </linearGradient>
-              </defs>
-              <CartesianGrid strokeDasharray="3 3" stroke="#ffffff05" vertical={false} />
-              <XAxis 
-                dataKey="date" 
-                stroke="#ffffff20" 
-                fontSize={10} 
-                tickFormatter={(val) => val ? new Date(val).toLocaleDateString('uk-UA', { day: 'numeric', month: 'short' }) : ''}
-              />
-              <YAxis stroke="#ffffff20" fontSize={10} />
-              <Tooltip 
-                contentStyle={{ backgroundColor: '#18181b', border: '1px solid #ffffff10', borderRadius: '16px', fontSize: '12px' }}
-                itemStyle={{ color: '#fff', fontWeight: 'bold' }}
-              />
-              <Area type="monotone" dataKey="count" stroke="#dc2626" strokeWidth={4} fillOpacity={1} fill="url(#colorLeads)" />
-            </AreaChart>
-          </ChartFrame>
-        </div>
-        )}
-
-        <div 
-          onClick={() => onQuickAction('groups')}
-          className={`${role === 'coach' ? 'lg:col-span-3' : ''} bg-zinc-900/30 backdrop-blur-md p-6 lg:p-10 rounded-[2rem] lg:rounded-[3rem] border border-white/5 cursor-pointer hover:bg-zinc-900/50 transition-all group`}
-        >
-          <h3 className="text-lg lg:text-xl font-black uppercase tracking-tight mb-6 lg:mb-8 flex items-center justify-between">
-            <div className="flex items-center gap-3">
-              <MapPin size={20} className="text-red-600" />
-              Розподіл по групах
-            </div>
-            <ArrowUpRight size={18} className="text-zinc-700 group-hover:text-red-600 transition-colors" />
-          </h3>
-          <ChartFrame className="h-60 lg:h-80 w-full">
-            <PieChart>
-              <Pie
-                data={chartData?.groupDistribution || []}
-                cx="50%"
-                cy="50%"
-                innerRadius={60}
-                outerRadius={100}
-                paddingAngle={8}
-                dataKey="count"
-                nameKey="group_name"
-              >
-                {(chartData?.groupDistribution || []).map((entry: any, index: number) => (
-                  <Cell key={`cell-${index}`} fill={['#dc2626', '#ef4444', '#f87171', '#fca5a5', '#fee2e2'][index % 5]} stroke="none" />
-                ))}
-              </Pie>
-              <Tooltip 
-                contentStyle={{ backgroundColor: '#18181b', border: '1px solid #ffffff10', borderRadius: '16px', fontSize: '12px' }}
-              />
-            </PieChart>
-          </ChartFrame>
-        </div>
-      </div>
-
-      <div className="grid lg:grid-cols-2 gap-8">
-        <div className="bg-zinc-900/30 backdrop-blur-md p-6 lg:p-10 rounded-[2rem] lg:rounded-[3rem] border border-white/5">
-          <h3 className="text-lg lg:text-xl font-black uppercase tracking-tight mb-6 lg:mb-8 flex items-center gap-3">
-            <AlertTriangle size={20} className="text-orange-500" />
-            Давно не були
-          </h3>
-          <div className="space-y-4">
-            {(chartData?.churnRisk || []).map((p: any, i: number) => (
-              <div key={i} className="flex items-center justify-between p-4 bg-white/5 rounded-2xl border border-white/5 hover:bg-white/10 transition-all group">
-                <div onClick={() => onQuickAction('participants')} className="cursor-pointer">
-                  <p className="text-sm font-bold text-white group-hover:text-orange-500 transition-colors">{p.name}</p>
-                  <p className="text-[10px] text-zinc-500 uppercase font-black">{p.group_name}</p>
-                </div>
-                <div className="flex items-center gap-3">
-                  <div className="text-right mr-2">
-                    <p className="text-xs font-black text-orange-500">{p.days_since_last || '∞'} днів</p>
-                    <p className="text-[8px] text-zinc-600 uppercase font-black">без занять</p>
-                  </div>
-                  <button 
-                    onClick={() => {
-                      onQuickAction('parent_messages', `remind_churn:${p.id}:${p.name}`);
-                    }}
-                    className="p-2 bg-orange-600/10 text-orange-500 rounded-xl hover:bg-orange-600 text-white transition-all shadow-lg shadow-orange-600/20"
-                    title="Нагадати про себе"
-                  >
-                    <Bell size={14} />
-                  </button>
-                </div>
-              </div>
-            ))}
-            {(!chartData?.churnRisk || chartData.churnRisk.length === 0) && (
-              <div className="text-center py-8 text-zinc-600 font-bold text-sm italic">Ризиків не виявлено</div>
-            )}
-          </div>
-        </div>
-
-        <div className="bg-zinc-900/30 backdrop-blur-md p-6 lg:p-10 rounded-[2rem] lg:rounded-[3rem] border border-white/5">
-          <h3 className="text-lg lg:text-xl font-black uppercase tracking-tight mb-6 lg:mb-8 flex items-center gap-3">
-            <CreditCard size={20} className="text-red-500" />
-            Не оплатили
-          </h3>
-          <div className="space-y-4">
-            {(chartData?.debtors || []).map((p: any, i: number) => (
-              <div key={i} className="flex items-center justify-between p-4 bg-white/5 rounded-2xl border border-white/5 hover:bg-white/10 transition-all group">
-                <div onClick={() => onQuickAction('crm')} className="cursor-pointer">
-                  <p className="text-sm font-bold text-white group-hover:text-red-500 transition-colors">{p.name}</p>
-                  <p className="text-[10px] text-zinc-500 uppercase font-black">{p.parent_name || 'Не вказано'}</p>
-                </div>
-                <div className="flex gap-2">
-                  <button 
-                    onClick={() => {
-                      onQuickAction('parent_messages', `remind_debt:${p.id}:${p.name}`);
-                    }}
-                    className="p-2 bg-red-600/10 text-red-500 rounded-xl hover:bg-red-600 text-white transition-all shadow-lg shadow-red-600/20"
-                    title="Нагадати про борг"
-                  >
-                    <Bell size={14} />
-                  </button>
-                  <button 
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      window.open(`tel:${p.phone}`);
-                    }}
-                    className="p-2 bg-zinc-800 text-zinc-400 rounded-xl hover:bg-zinc-700 hover:text-white transition-all"
-                  >
-                    <Phone size={14} />
-                  </button>
-                </div>
-              </div>
-            ))}
-            {(!chartData?.debtors || chartData.debtors.length === 0) && (
-              <div className="text-center py-8 text-zinc-600 font-bold text-sm italic">Боржників немає</div>
-            )}
-          </div>
-        </div>
-      </div>
-
-      <div className="grid lg:grid-cols-2 gap-8">
-        {birthdays.length > 0 && (
-          <div 
-            onClick={() => onQuickAction('participants')}
-            className="lg:col-span-2 bg-red-600/10 backdrop-blur-md p-6 lg:p-10 rounded-[2rem] lg:rounded-[3rem] border border-red-600/20 relative overflow-hidden cursor-pointer hover:bg-red-600/20 transition-all group"
-          >
-            <div className="absolute top-0 right-0 p-6 lg:p-10 opacity-10 group-hover:scale-110 transition-transform">
-              <Smile size={80} className="lg:size-[120px]" />
-            </div>
-            <h3 className="text-lg lg:text-xl font-black uppercase tracking-tight flex items-center justify-between mb-6 lg:mb-8 text-red-500">
-              <div className="flex items-center gap-3">
-                <Smile size={20} />
-                Найближчі дні народження
-              </div>
-              <ArrowUpRight size={18} className="text-red-600/50 group-hover:text-red-500 transition-colors" />
-            </h3>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              {birthdays.map((b, i) => (
-                <div key={i} className="flex items-center gap-4 p-5 bg-white/5 rounded-2xl border border-white/5">
-                  <div className="w-12 h-12 bg-red-600 text-white rounded-xl flex items-center justify-center font-black text-lg">
-                    {b.name[0]}
-                  </div>
-                  <div>
-                    <p className="text-sm font-black uppercase tracking-tight">{b.name}</p>
-                    <p className="text-[10px] text-zinc-500 font-bold uppercase tracking-widest">
-                      {b.group_name} • {Number(b.days_until || 0) === 0 ? 'сьогодні' : `через ${b.days_until} дн.`}
-                    </p>
-                  </div>
-                </div>
-              ))}
-            </div>
-          </div>
-        )}
-
-        {role !== 'coach' && (
-        <div className="bg-zinc-900/30 backdrop-blur-md p-6 lg:p-10 rounded-[2rem] lg:rounded-[3rem] border border-white/5">
-          <div className="flex items-center justify-between mb-6 lg:mb-10">
-            <h3 className="text-lg lg:text-xl font-black uppercase tracking-tight flex items-center gap-3">
-              <Activity size={20} className="text-red-600" />
-              Останні заявки
-            </h3>
-            <button 
-              onClick={() => onQuickAction('leads')}
-              className="text-[10px] font-black uppercase tracking-widest text-red-600 hover:text-red-500 transition-colors"
-            >
-              Всі заявки →
-            </button>
-          </div>
-          <div className="space-y-4">
-            {(chartData?.recentLeads || []).map((lead: any, i: number) => (
-              <div 
-                key={i} 
-                onClick={() => onQuickAction('leads')}
-                className="flex items-center justify-between p-5 bg-white/[0.03] hover:bg-white/[0.06] rounded-2xl border border-white/5 transition-all group cursor-pointer"
-              >
-                <div className="flex items-center gap-4">
-                  <div className="w-12 h-12 bg-red-600/10 text-red-600 rounded-xl flex items-center justify-center font-black text-lg">
-                    {lead.name ? lead.name[0] : '?'}
-                  </div>
-                  <div>
-                    <p className="text-sm font-black uppercase tracking-tight">{lead.name}</p>
-                    <p className="text-[10px] text-zinc-500 font-bold">{lead.phone}</p>
-                  </div>
-                </div>
-                <div className="text-right">
-                  <span className={`px-3 py-1 rounded-lg text-[9px] font-black uppercase tracking-widest ${
-                    lead.status === 'new' ? 'bg-red-600/20 text-red-500' : 'bg-zinc-800 text-zinc-500'
-                  }`}>
-                    {lead.status === 'new' ? 'Нова' : lead.status}
-                  </span>
-                  <p className="text-[8px] text-zinc-600 font-bold uppercase mt-2">
-                    {lead.created_at ? new Date(lead.created_at).toLocaleDateString() : ''}
-                  </p>
-                </div>
-              </div>
-            ))}
-            {(!chartData?.recentLeads || chartData.recentLeads.length === 0) && (
-              <div className="text-center py-10 text-zinc-500 font-bold italic">Заявок поки немає</div>
-            )}
-          </div>
-        </div>
-        )}
-
-        <div className="bg-zinc-900/30 backdrop-blur-md p-6 lg:p-10 rounded-[2rem] lg:rounded-[3rem] border border-white/5">
-          <div className="flex items-center justify-between mb-6 lg:mb-10">
-            <h3 className="text-lg lg:text-xl font-black uppercase tracking-tight flex items-center gap-3">
-              <MessageSquare size={20} className="text-blue-500" />
-              Повідомлення від батьків
-            </h3>
-            <button 
-              onClick={() => onQuickAction('parent_messages')}
-              className="text-[10px] font-black uppercase tracking-widest text-blue-500 hover:text-blue-400 transition-colors"
-            >
-              Всі чати →
-            </button>
-          </div>
-          <div className="space-y-4">
-            {recentMessages.map((msg, i) => (
-              <div 
-                key={i} 
-                onClick={() => onQuickAction('parent_messages')}
-                className="flex items-center justify-between p-5 bg-white/[0.03] hover:bg-white/[0.06] rounded-2xl border border-white/5 transition-all group cursor-pointer"
-              >
-                <div className="flex items-center gap-4">
-                  <div className="w-12 h-12 bg-blue-500/10 text-blue-500 rounded-xl flex items-center justify-center font-black text-lg">
-                    {msg.participant_name[0]}
-                  </div>
-                  <div className="flex-1 min-w-0">
-                    <p className="text-sm font-black uppercase tracking-tight truncate">{msg.participant_name}</p>
-                    <p className="text-[10px] text-zinc-400 line-clamp-1">{msg.content}</p>
-                  </div>
-                </div>
-                <div className="text-right shrink-0">
-                  <p className="text-[8px] text-zinc-600 font-bold uppercase">
-                    {new Date(msg.created_at).toLocaleTimeString('uk-UA', { hour: '2-digit', minute: '2-digit' })}
-                  </p>
-                </div>
-              </div>
-            ))}
-            {recentMessages.length === 0 && (
-              <div className="text-center py-10 text-zinc-500 font-bold italic">Повідомлень немає</div>
-            )}
-          </div>
-        </div>
-
-        <div className="bg-zinc-900/30 backdrop-blur-md p-6 lg:p-10 rounded-[2rem] lg:rounded-[3rem] border border-white/5 flex flex-col items-center justify-center text-center relative overflow-hidden group">
-          <div className="absolute inset-0 bg-[radial-gradient(circle_at_50%_50%,_rgba(220,38,38,0.1)_0%,_transparent_70%)] opacity-0 group-hover:opacity-100 transition-opacity duration-700 pointer-events-none" />
-          <div className="w-16 h-16 lg:w-24 lg:h-24 bg-red-600/10 text-red-600 rounded-2xl lg:rounded-3xl flex items-center justify-center mb-6 lg:mb-8 rotate-3 group-hover:rotate-6 transition-transform duration-500">
-            <LayoutDashboard size={32} className="lg:size-[48px]" />
-          </div>
-          <h3 className="text-xl lg:text-2xl font-black uppercase tracking-tighter mb-3 lg:mb-4">Швидкі дії</h3>
-          <p className="text-zinc-500 text-[10px] lg:text-sm font-medium mb-6 lg:mb-10 max-w-xs leading-relaxed">Керуйте розкладом, контентом та учасниками в один клік.</p>
-          <div className="grid grid-cols-2 gap-2 lg:gap-4 w-full">
-            <button
-              type="button"
-              onClick={() => onQuickAction('participants', 'add')}
-              className="px-4 lg:px-6 py-3 lg:py-4 bg-red-600 text-white rounded-xl lg:rounded-2xl font-black uppercase tracking-widest text-[8px] lg:text-[10px] hover:bg-red-700 transition-all shadow-[0_10px_30px_rgba(220,38,38,0.3)]"
-            >
-              Новий учень
-            </button>
-            <button
-              type="button"
-              onClick={() => onQuickAction('today')}
-              className="px-4 lg:px-6 py-3 lg:py-4 bg-white/5 text-white rounded-xl lg:rounded-2xl font-black uppercase tracking-widest text-[8px] lg:text-[10px] hover:bg-white/10 transition-all border border-white/5"
-            >
-              Відмітити
-            </button>
-            <button
-              type="button"
-              onClick={() => onQuickAction('crm', 'add_payment')}
-              className="px-4 lg:px-6 py-3 lg:py-4 bg-white/5 text-white rounded-xl lg:rounded-2xl font-black uppercase tracking-widest text-[8px] lg:text-[10px] hover:bg-white/10 transition-all border border-white/5"
-            >
-              Оплата
-            </button>
-            <button
-              type="button"
-              onClick={() => onQuickAction('rank_management', 'add_activity')}
-              className="px-4 lg:px-6 py-3 lg:py-4 bg-white/5 text-white rounded-xl lg:rounded-2xl font-black uppercase tracking-widest text-[8px] lg:text-[10px] hover:bg-white/10 transition-all border border-white/5"
-            >
-              Захід
-            </button>
-          </div>
-        </div>
-      </div>
-    </div>
-  );
-};
-
 const ADMIN_LAUNCH_TABS = new Set([
-  'dashboard',
-  'today',
-  'attendance',
-  'participants',
-  'crm',
-  'groups',
-  'parent_messages',
-  'schedule',
-  'rating',
-  'rank_management',
-  'homework',
-  'manual',
-  'locations'
+  'dashboard', 'today', 'attendance', 'parent_messages', 'homework', 'participants', 'groups', 'schedule', 'registrations', 'rating', 'rank_management',
+  'crm', 'leads', 'shop', 'shingi', 'manual', 'notifications', 'content', 'coaches', 'locations', 'admin_users', 'audit_logs', 'settings'
 ]);
 
 const getAdminLaunchParams = () => {
@@ -976,6 +433,8 @@ export const AdminPage = () => {
     checkAuth();
   }, [navigate]);
 
+  useTabHistory(activeTab, setActiveTab, ADMIN_LAUNCH_TABS, 'dashboard', () => setIsMobileMenuOpen(false));
+
   const handleQuickAction = (tab: string, action?: string) => {
     if (role === 'coach' && ['leads', 'registrations', 'content', 'coaches', 'settings', 'admin_users', 'notifications', 'audit_logs'].includes(tab)) {
       setInitialAction(null);
@@ -1042,36 +501,46 @@ export const AdminPage = () => {
 
   const menuGroups = [
     {
-      title: 'Операційка',
+      title: 'Щодня',
       items: [
-        { id: 'dashboard', label: 'Дашборд', icon: LayoutDashboard, roles: ['admin', 'coach'] },
+        { id: 'dashboard', label: 'Головна', icon: LayoutDashboard, roles: ['admin', 'coach'] },
         { id: 'today', label: 'Сьогодні', icon: Zap, roles: ['admin', 'coach'] },
-        { id: 'attendance', label: 'Відвідуваність', icon: Calendar, roles: ['admin', 'coach'] },
-        { id: 'notifications', label: 'Сповіщення', icon: Bell, roles: ['admin'] },
-        { id: 'rating', label: 'Рейтинг', icon: Trophy, roles: ['admin', 'coach'] },
-        { id: 'rank_management', label: 'Пояси та Досягнення', icon: Award, roles: ['admin', 'coach'] },
+        { id: 'attendance', label: 'Відмітка', icon: Calendar, roles: ['admin', 'coach'] },
+        { id: 'parent_messages', label: 'Чати', icon: MessageSquare, roles: ['admin', 'coach'] },
         { id: 'homework', label: 'Домашні завдання', icon: FileText, roles: ['admin', 'coach'] },
-        { id: 'manual', label: 'Методичка', icon: Book, roles: ['admin', 'coach'] },
-        { id: 'participants', label: 'Учасники', icon: UserCheck, roles: ['admin', 'coach'] },
-        { id: 'registrations', label: 'Реєстрації', icon: UserPlus, roles: ['admin'] },
-        { id: 'groups', label: 'Групи', icon: Users, roles: ['admin', 'coach'] },
-        { id: 'parent_messages', label: 'Повідомлення батьків', icon: MessageSquare, roles: ['admin', 'coach'] },
-        { id: 'audit_logs', label: 'Журнал подій', icon: FileText, roles: ['admin'] },
-        { id: 'schedule', label: 'Розклад', icon: Clock, roles: ['admin', 'coach'] },
       ]
     },
     {
-      title: 'Управління',
+      title: 'Учні',
       items: [
-        { id: 'leads', label: 'Заявки', icon: MessageSquare, roles: ['admin'] },
-        { id: 'crm', label: 'CRM & Фінанси', icon: BarChart3, roles: ['admin', 'coach'] },
-        { id: 'shingi', label: 'SHIN GI', icon: Trophy, roles: ['admin'] },
+        { id: 'participants', label: 'Учні', icon: UserCheck, roles: ['admin', 'coach'] },
+        { id: 'registrations', label: 'Реєстрації', icon: UserPlus, roles: ['admin'] },
+        { id: 'groups', label: 'Групи', icon: Users, roles: ['admin', 'coach'] },
+        { id: 'schedule', label: 'Розклад', icon: Clock, roles: ['admin', 'coach'] },
+        { id: 'rating', label: 'Рейтинг', icon: Trophy, roles: ['admin', 'coach'] },
+        { id: 'rank_management', label: 'Пояси й досягнення', icon: Award, roles: ['admin', 'coach'] },
+        { id: 'manual', label: 'Методичка', icon: Book, roles: ['admin', 'coach'] },
+      ]
+    },
+    {
+      title: 'Гроші й заявки',
+      items: [
+        { id: 'crm', label: role === 'coach' ? 'Мої фінанси' : 'Фінанси', icon: BarChart3, roles: ['admin', 'coach'] },
+        { id: 'leads', label: 'Заявки', icon: UserPlus, roles: ['admin'] },
         { id: 'shop', label: 'Магазин', icon: ShoppingBag, roles: ['admin'] },
-        { id: 'content', label: 'Конструктор', icon: Settings, roles: ['admin'] },
+        { id: 'shingi', label: 'SHIN GI', icon: Trophy, roles: ['admin'] },
+      ]
+    },
+    {
+      title: 'Клуб і сайт',
+      items: [
+        { id: 'content', label: 'Тексти сайту', icon: Edit2, roles: ['admin'] },
         { id: 'coaches', label: 'Тренери', icon: Users, roles: ['admin'] },
         { id: 'locations', label: 'Локації', icon: MapPin, roles: ['admin', 'coach'] },
         { id: 'admin_users', label: 'Акаунти', icon: ShieldCheck, roles: ['admin'] },
-        { id: 'settings', label: 'Налаштування', icon: Activity, roles: ['admin'] },
+        { id: 'notifications', label: 'Сповіщення', icon: Bell, roles: ['admin'] },
+        { id: 'audit_logs', label: 'Журнал подій', icon: FileText, roles: ['admin'] },
+        { id: 'settings', label: 'Налаштування', icon: Settings, roles: ['admin'] },
       ]
     }
   ];
@@ -1090,16 +559,6 @@ export const AdminPage = () => {
   return (
     <div className="bb-admin-shell bb-calm bb-motion-surface min-h-screen bg-[#050505] text-zinc-100 flex flex-col lg:flex-row font-sans selection:bg-red-600/30">
       <Toaster position="top-right" theme="dark" richColors />
-
-      <button
-        type="button"
-        onClick={() => setIsBugReportOpen(true)}
-        className="bb-safe-floating-action fixed z-[80] hidden lg:flex items-center gap-2 rounded-2xl border border-yellow-400/30 bg-yellow-400 px-4 py-3 text-xs font-black uppercase tracking-widest text-black shadow-2xl shadow-yellow-500/20 transition-transform hover:scale-105 active:scale-95"
-        aria-label="Повідомити про баг"
-      >
-        <AlertTriangle size={16} />
-        <span>Повідомити про баг</span>
-      </button>
 
       <AnimatePresence>
         {isBugReportOpen && (
@@ -1162,20 +621,6 @@ export const AdminPage = () => {
         )}
       </AnimatePresence>
       
-      {/* Mobile Header */}
-      <div className="lg:hidden h-20 bg-zinc-950 border-b border-white/5 flex items-center justify-between px-6 sticky top-0 z-50 backdrop-blur-xl bg-black/80">
-        <div className="flex items-center gap-3">
-          <ClubEmblem size={40} />
-          <span className="bb-keep-caps text-sm font-black uppercase tracking-tighter">Black Bear <span className="text-zinc-500">Dojo</span></span>
-        </div>
-        <button 
-          onClick={() => setIsMobileMenuOpen(!isMobileMenuOpen)}
-          className="w-10 h-10 bg-white/5 rounded-xl flex items-center justify-center text-zinc-400 border border-white/5"
-        >
-          {isMobileMenuOpen ? <X size={20} /> : <Menu size={20} />}
-        </button>
-      </div>
-
       {/* Sidebar */}
       <AnimatePresence>
         {isMobileMenuOpen && (
@@ -1195,10 +640,10 @@ export const AdminPage = () => {
         ${isMobileMenuOpen ? 'translate-x-0' : '-translate-x-full'}
         overflow-y-auto custom-scrollbar
       `}>
-        <div className="h-full min-h-0 flex flex-col p-6 lg:p-8">
-          <div className="flex items-center justify-between mb-10 lg:mb-12">
+        <div className="h-full min-h-0 flex flex-col p-5 lg:sticky lg:top-0 lg:h-screen lg:p-6">
+          <div className="flex items-center justify-between mb-6">
             <div className="flex items-center gap-3">
-              <ClubEmblem size={48} />
+              <ClubEmblem size={44} />
               <div>
                 <h1 className="bb-keep-caps text-lg lg:text-xl font-black uppercase tracking-tighter leading-none">Black Bear <span className="text-zinc-500">Dojo</span></h1>
                 <p className="text-[9px] lg:text-[10px] font-bold uppercase tracking-widest text-zinc-500 mt-1">Кабінет тренера</p>
@@ -1212,41 +657,27 @@ export const AdminPage = () => {
             </button>
           </div>
 
-          <button
-            type="button"
-            id="admin-sidebar-logout-top"
-            onClick={handleLogout}
-            className="mb-6 w-full flex items-center justify-between gap-4 px-5 py-4 rounded-2xl border border-white/5 bg-white/[0.03] text-zinc-400 hover:border-red-600/30 hover:bg-red-600/10 hover:text-red-500 transition-all duration-300 group"
-          >
-            <span className="flex items-center gap-4">
-              <LogOut size={18} />
-              <span className="font-black uppercase tracking-widest text-[9px] lg:text-[10px]">Вийти</span>
-            </span>
-            <ChevronRight size={14} className="opacity-40 transition-colors group-hover:text-red-500" />
-          </button>
-
-          <nav className="flex-1 min-h-0 space-y-8 overflow-y-auto custom-scrollbar pr-2">
+          <nav className="flex-1 min-h-0 space-y-5 overflow-y-auto custom-scrollbar pr-2">
             {visibleGroups.map((group, gIdx) => (
-              <div key={gIdx} className="space-y-3">
-                <h3 className="px-5 text-[9px] lg:text-[10px] font-black uppercase tracking-[0.2em] text-zinc-600">{group.title}</h3>
+              <div key={gIdx} className="space-y-1">
+                <h3 className="px-3 text-[13px] font-semibold text-zinc-500">{group.title}</h3>
                 <div className="space-y-1">
                   {group.items.map((item) => (
                     <button 
                       key={item.id}
                       id={`nav-${item.id}`}
                       onClick={() => {
-                        setActiveTab(item.id);
-                        setIsMobileMenuOpen(false);
+                        handleQuickAction(item.id);
                       }}
-                      className={`w-full flex items-center gap-4 px-5 py-4 rounded-2xl transition-all duration-300 group relative ${
+                      aria-current={activeTab === item.id ? 'page' : undefined}
+                      className={`w-full min-h-11 flex items-center gap-3 px-3 rounded-xl text-left transition-colors group relative ${
                         activeTab === item.id 
-                          ? 'bg-red-600 text-white shadow-[0_10px_30px_rgba(220,38,38,0.2)]' 
-                          : 'text-zinc-500 hover:bg-white/5 hover:text-white'
+                          ? 'bg-red-600 text-white' 
+                          : 'text-zinc-300 hover:bg-white/5 hover:text-white'
                       }`}
                     >
-                      <item.icon size={18} className={activeTab === item.id ? 'text-white' : 'group-hover:text-red-600 transition-colors'} />
-                      <span className="font-black uppercase tracking-widest text-[9px] lg:text-[10px]">{item.label}</span>
-                      {activeTab === item.id && <ChevronRight size={14} className="ml-auto opacity-50" />}
+                      <item.icon size={18} className={activeTab === item.id ? 'text-white' : 'text-zinc-500'} />
+                      <span className="text-[15px] font-semibold">{item.label}</span>
                     </button>
                   ))}
                 </div>
@@ -1254,11 +685,11 @@ export const AdminPage = () => {
             ))}
           </nav>
 
-          <div className="pt-8 border-t border-white/5 mt-auto shrink-0">
+          <div className="pt-3 border-t border-white/5 mt-auto shrink-0">
             <button
               type="button"
               onClick={() => { setIsMobileMenuOpen(false); setIsBugReportOpen(true); }}
-              className="flex min-h-12 w-full items-center gap-4 rounded-2xl px-5 text-sm font-semibold text-zinc-400 lg:hidden"
+              className="flex min-h-11 w-full items-center gap-3 rounded-xl px-3 text-[15px] font-semibold text-zinc-400 transition-colors hover:bg-white/5 hover:text-white"
             >
               <AlertTriangle size={18} />
               Повідомити про баг
@@ -1266,15 +697,15 @@ export const AdminPage = () => {
             <button 
               id="logout-button"
               onClick={handleLogout}
-              className="w-full flex items-center gap-4 px-5 py-4 rounded-2xl text-zinc-500 hover:bg-red-600/10 hover:text-red-600 transition-all duration-300 group"
+              className="w-full min-h-11 flex items-center gap-3 px-3 rounded-xl text-zinc-400 hover:bg-red-600/10 hover:text-red-500 transition-colors"
             >
               <LogOut size={18} />
-              <span className="font-black uppercase tracking-widest text-[9px] lg:text-[10px]">Вийти</span>
+              <span className="text-[15px] font-semibold">Вийти</span>
             </button>
             <a
               id="admin-delete-account-link"
               href="/account/delete"
-              className="block px-5 pt-1 text-[11px] font-semibold text-zinc-600 hover:text-red-500 transition-colors"
+              className="block px-3 pt-1 text-xs font-semibold text-zinc-600 hover:text-red-500 transition-colors"
             >
               Видалити акаунт
             </a>
@@ -1285,7 +716,8 @@ export const AdminPage = () => {
       {/* Main Content */}
       <div className="min-w-0 flex-1 min-h-screen flex flex-col bg-[radial-gradient(circle_at_50%_0%,_rgba(220,38,38,0.03)_0%,_transparent_50%)]">
         {/* Top Bar */}
-        <header className="h-16 lg:h-24 border-b border-white/5 flex items-center justify-between gap-3 px-4 lg:px-12 sticky top-20 lg:top-0 bg-black/50 backdrop-blur-xl z-30">
+        <header className="h-16 lg:h-20 border-b border-white/5 flex items-center justify-between gap-3 px-4 lg:px-12 sticky top-0 bg-black/80 backdrop-blur-xl z-30">
+          <button type="button" onClick={() => handleQuickAction('dashboard')} aria-label="Головна" className="shrink-0 lg:hidden"><ClubEmblem size={36} /></button>
           <div className="flex items-center gap-6 flex-1 max-w-xl">
             <div className="relative w-full group">
               <SearchIcon className="absolute left-4 top-1/2 -translate-y-1/2 text-zinc-500 group-focus-within:text-red-600 transition-colors" size={18} />
@@ -1391,7 +823,7 @@ export const AdminPage = () => {
               className="bb-motion-page"
             >
               {activeTab === 'dashboard' && <PushPrompt tokenKey="admin_token" />}
-              {activeTab === 'dashboard' && <Dashboard onQuickAction={handleQuickAction} role={role} coachId={coachId} />}
+              {activeTab === 'dashboard' && <AdminHome onOpen={handleQuickAction} role={role} />}
               {activeTab === 'shingi' && role === 'admin' && <AdminShinGi />}
               {activeTab === 'shop' && role === 'admin' && <AdminShop />}
               {activeTab === 'content' && <ContentEditor initialAction={initialAction} onActionComplete={() => setInitialAction(null)} />}
@@ -1401,11 +833,11 @@ export const AdminPage = () => {
               {activeTab === 'coaches' && <CoachesEditor />}
               {activeTab === 'locations' && <LocationsEditor />}
               {activeTab === 'groups' && <GroupsEditor role={role} coachId={coachId} />}
-              {activeTab === 'parent_messages' && <ParentMessages role={role} coachId={coachId} initialAction={initialAction} onActionComplete={() => setInitialAction(null)} />}
+              {activeTab === 'parent_messages' && <Chats role={role} initialAction={initialAction} onActionComplete={() => setInitialAction(null)} />}
               {activeTab === 'schedule' && <ScheduleEditor initialAction={initialAction} onActionComplete={() => setInitialAction(null)} role={role} coachId={coachId} />}
               {activeTab === 'participants' && <ParticipantsEditor initialAction={initialAction} onActionComplete={() => setInitialAction(null)} role={role} coachId={coachId} />}
               {activeTab === 'registrations' && <RegistrationManager onEdit={(id) => handleQuickAction('participants', `edit:${id}`)} />}
-              {activeTab === 'today' && <TodayTraining role={role} coachId={coachId} />}
+              {activeTab === 'today' && <TodayTraining initialAction={initialAction} onActionComplete={() => setInitialAction(null)} />}
               {activeTab === 'attendance' && <AttendanceEditor role={role} coachId={coachId} initialAction={initialAction} onActionComplete={() => setInitialAction(null)} />}
               {activeTab === 'notifications' && <NotificationsViewer />}
               {activeTab === 'rating' && <RatingScreen />}
@@ -1419,6 +851,22 @@ export const AdminPage = () => {
         </main>
         <AdminTabBar active={activeTab} onSelect={(tab) => handleQuickAction(tab)} onMenu={() => setIsMobileMenuOpen(true)} />
       </div>
+    </div>
+  );
+};
+
+const DayPicker = ({ date, onChange }: { date: string, onChange: (date: string) => void }) => {
+  const today = toDateInputValue();
+  const label = date === today ? 'Сьогодні' : date === shiftDateInputValue(today, -1) ? 'Вчора' : date === shiftDateInputValue(today, 1) ? 'Завтра' : '';
+  const text = new Date(`${date}T12:00:00`).toLocaleDateString('uk-UA', { day: 'numeric', month: 'short', weekday: 'short' });
+  return (
+    <div className="flex items-center rounded-2xl border border-white/10 bg-zinc-900/50">
+      <button type="button" onClick={() => onChange(shiftDateInputValue(date, -1))} aria-label="Попередній день" className="flex h-12 w-11 items-center justify-center rounded-2xl hover:bg-white/5"><ChevronLeft size={18} /></button>
+      <label className="relative flex h-12 min-w-[132px] cursor-pointer whitespace-nowrap items-center justify-center text-[15px] font-semibold">
+        {label ? `${label}, ${new Date(`${date}T12:00:00`).toLocaleDateString('uk-UA', { day: 'numeric', month: 'short' })}` : text}
+        <input type="date" aria-label="Обрати дату" value={date} onChange={e => { if (e.target.value) onChange(e.target.value); }} onClick={e => { try { (e.target as HTMLInputElement).showPicker(); } catch { /* старий браузер відкриє сам */ } }} className="absolute inset-0 h-full w-full cursor-pointer opacity-0" />
+      </label>
+      <button type="button" onClick={() => onChange(shiftDateInputValue(date, 1))} aria-label="Наступний день" className="flex h-12 w-11 items-center justify-center rounded-2xl hover:bg-white/5"><ChevronRight size={18} /></button>
     </div>
   );
 };
@@ -2229,7 +1677,7 @@ const RankManagement = ({ initialAction, onActionComplete }: { initialAction?: s
                   onChange={e => setNewPayment({...newPayment, year: parseInt(e.target.value)})}
                   className="w-full bg-black border border-white/10 rounded-2xl p-4 text-white focus:border-red-600 outline-none"
                 >
-                  {[2024, 2025, 2026].map(y => (
+                  {PAYMENT_YEARS.map(y => (
                     <option key={y} value={y}>{y}</option>
                   ))}
                 </select>
@@ -2868,6 +2316,8 @@ const ParticipantsEditor = ({ initialAction, onActionComplete, role, coachId }: 
   const [familyAccesses, setFamilyAccesses] = useState<any[]>([]);
   const [accessDraft, setAccessDraft] = useState<any | null>(null);
   const [accessLoading, setAccessLoading] = useState(false);
+  const [filterGroupId, setFilterGroupId] = useState('all');
+  const [filterState, setFilterState] = useState('all');
 
   const fetchData = async () => {
     const token = localStorage.getItem('admin_token');
@@ -2935,6 +2385,9 @@ const ParticipantsEditor = ({ initialAction, onActionComplete, role, coachId }: 
         attendance_frozen_until: '',
         attendance_freeze_note: ''
       });
+      onActionComplete?.();
+    } else if (initialAction?.startsWith('filter:')) {
+      setFilterState(initialAction.slice(7));
       onActionComplete?.();
     } else if (initialAction?.startsWith('edit:') && participants.length > 0) {
       const id = parseInt(initialAction.split(':')[1]);
@@ -3185,8 +2638,6 @@ const ParticipantsEditor = ({ initialAction, onActionComplete, role, coachId }: 
     setIsSendingNotify(false);
   };
 
-  const [filterGroupId, setFilterGroupId] = useState('all');
-  const [filterState, setFilterState] = useState('all');
   const filtered = participants.filter(p => {
     if (!String(p.name || '').toLowerCase().includes(search.trim().toLowerCase())) return false;
     if (filterGroupId === 'none' ? p.group_id : filterGroupId !== 'all' && String(p.group_id) !== filterGroupId) return false;
@@ -4110,7 +3561,7 @@ const ParticipantsEditor = ({ initialAction, onActionComplete, role, coachId }: 
   );
 };
 
-const TodayTraining = ({ role, coachId }: { role: string, coachId: number | null }) => {
+const TodayTraining = ({ initialAction, onActionComplete }: { initialAction?: string | null, onActionComplete?: () => void }) => {
   const [participants, setParticipants] = useState<any[]>([]);
   const [groups, setGroups] = useState<any[]>([]);
   const [schedule, setSchedule] = useState<any[]>([]);
@@ -4184,16 +3635,22 @@ const TodayTraining = ({ role, coachId }: { role: string, coachId: number | null
     if (!selectedExists) setSelectedGroupId(String(groupOptions[0].id));
   }, [groupOptions, selectedGroupId]);
 
+  // з головної відкривають одразу потрібну групу
+  useEffect(() => {
+    if (loading || !initialAction) return;
+    if (initialAction.startsWith('group:')) setSelectedGroupId(initialAction.slice(6));
+    onActionComplete?.();
+  }, [loading, initialAction]);
+
   const selectedGroup = groupsWithSchedule.find(group => String(group.id) === selectedGroupId) || null;
   const groupParticipants = participants
     .filter(participant => String(participant.group_id || '') === selectedGroupId)
     .sort((a, b) => String(a.name || '').localeCompare(String(b.name || ''), 'uk'));
   const selectedSchedule = selectedGroup?.todayEntries || [];
-  const presentCount = groupParticipants.filter(p => attendance[p.id] === 'present').length;
+  const presentCount = groupParticipants.filter(p => ['present', 'late'].includes(attendance[p.id])).length;
   const absentCount = groupParticipants.filter(p => attendance[p.id] === 'absent').length;
   const markedCount = groupParticipants.filter(p => Boolean(attendance[p.id])).length;
   const unmarkedCount = Math.max(0, groupParticipants.length - markedCount);
-  const attendancePercent = groupParticipants.length ? Math.round((presentCount / groupParticipants.length) * 100) : 0;
 
   const setDraft = (participantId: number, patch: Partial<{ points: string, note: string }>) => {
     setPointDrafts(current => ({
@@ -4204,6 +3661,32 @@ const TodayTraining = ({ role, coachId }: { role: string, coachId: number | null
         ...patch
       }
     }));
+  };
+
+  const [markingAll, setMarkingAll] = useState(false);
+  // одним запитом на кожен статус: попереджені відсутні окремо від присутніх
+  const markRest = async () => {
+    const rest = groupParticipants.filter(p => !attendance[p.id]);
+    const parts: Array<[string, number[]]> = [['present', rest.filter(p => !absences[p.id]).map(p => p.id)], ['excused', rest.filter(p => absences[p.id]).map(p => p.id)]];
+    setMarkingAll(true);
+    try {
+      for (const [status, ids] of parts) {
+        if (!ids.length) continue;
+        const res = await fetch('/api/attendance/bulk', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${localStorage.getItem('admin_token')}` },
+          body: JSON.stringify({ participants: ids, date, status })
+        });
+        if (!res.ok) throw new Error('bulk failed');
+        setAttendance(current => ({ ...current, ...Object.fromEntries(ids.map(id => [id, status])) }));
+      }
+      toast.success('Групу відмічено');
+    } catch {
+      toast.error('Не збереглося. Перевірте інтернет і спробуйте ще раз');
+      fetchData();
+    } finally {
+      setMarkingAll(false);
+    }
   };
 
   const updateStatus = async (participantId: number, nextStatus: string) => {
@@ -4301,107 +3784,54 @@ const TodayTraining = ({ role, coachId }: { role: string, coachId: number | null
   }
 
   return (
-    <div className="space-y-6 lg:space-y-8 pb-16">
-      <div className="flex flex-col xl:flex-row xl:items-end justify-between gap-6">
-        <div>
-          <div className="flex flex-wrap items-center gap-3 mb-4">
-            <span className="px-3 py-1.5 rounded-xl bg-red-600/10 text-red-500 text-[10px] font-black uppercase tracking-widest border border-red-600/20">
-              {getWeekdayLabelFromInput(date)}
-            </span>
-            <span className="px-3 py-1.5 rounded-xl bg-white/5 text-zinc-400 text-[10px] font-black uppercase tracking-widest border border-white/5">
-              {role === 'coach' ? 'Тренер' : 'Адмін'} {coachId ? `#${coachId}` : ''}
-            </span>
-          </div>
-          <h2 className="text-3xl lg:text-5xl font-black uppercase tracking-tighter mb-3">Тренування сьогодні</h2>
-          <p className="text-zinc-500 font-medium text-sm lg:text-base">
-            {selectedGroup?.name || 'Оберіть групу'} {selectedSchedule.length > 0 ? `- ${selectedSchedule.map(item => `${item.start_time}${item.end_time ? `-${item.end_time}` : ''}`).join(', ')}` : ''}
-          </p>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-3 w-full xl:w-auto">
-          <div className="flex items-center gap-2 bg-zinc-900 p-2 rounded-2xl border border-white/5">
-            <button onClick={() => setDate(shiftDateInputValue(date, -1))} className="p-2 hover:bg-white/5 rounded-xl transition-colors" aria-label="Попередній день">
-              <ChevronLeft size={18} />
-            </button>
-            <input type="date" value={date} onChange={e => setDate(e.target.value)} className="bg-transparent text-white font-bold outline-none px-2 text-xs" />
-            <button onClick={() => setDate(shiftDateInputValue(date, 1))} className="p-2 hover:bg-white/5 rounded-xl transition-colors" aria-label="Наступний день">
-              <ChevronRight size={18} />
-            </button>
-          </div>
-          <button
-            type="button"
-            onClick={fetchData}
-            className="h-12 px-4 rounded-2xl bg-white/5 border border-white/5 text-zinc-400 hover:text-white hover:bg-white/10 transition-all flex items-center gap-2 text-[10px] font-black uppercase tracking-widest"
-          >
-            <RefreshCw size={16} />
-            Оновити
-          </button>
-        </div>
+    <div className="space-y-4 pb-16">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h2 className="text-3xl font-black tracking-tight lg:text-4xl">Тренування</h2>
+        <DayPicker date={date} onChange={setDate} />
       </div>
 
       <CoachRequestsPanel onChanged={fetchData} />
 
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-3 lg:gap-4">
-        {[
-          { label: 'У групі', value: groupParticipants.length, icon: Users, color: 'text-zinc-100' },
-          { label: 'Присутні', value: presentCount, icon: CheckCircle2, color: 'text-green-500' },
-          { label: 'Відсутні', value: absentCount, icon: XCircle, color: 'text-red-500' },
-          { label: 'Відмітка', value: `${attendancePercent}%`, icon: Activity, color: 'text-yellow-400' }
-        ].map(item => (
-          <div key={item.label} className="bg-zinc-900/40 border border-white/5 rounded-[1.5rem] p-5 flex items-center justify-between">
-            <div>
-              <p className="text-[9px] font-black uppercase tracking-[0.2em] text-zinc-500 mb-2">{item.label}</p>
-              <p className={`text-2xl font-black ${item.color}`}>{item.value}</p>
-            </div>
-            <div className="w-11 h-11 rounded-2xl bg-white/5 flex items-center justify-center text-zinc-500">
-              <item.icon size={20} />
-            </div>
-          </div>
-        ))}
+      <div className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-1" role="tablist" aria-label="Групи">
+        {groupOptions.map(group => {
+          const active = String(group.id) === selectedGroupId;
+          return (
+            <button
+              key={group.id}
+              type="button"
+              role="tab"
+              aria-selected={active}
+              onClick={() => setSelectedGroupId(String(group.id))}
+              className={`min-h-14 shrink-0 rounded-2xl border px-4 py-2 text-left transition-colors ${active ? 'border-white bg-white text-black' : 'border-white/10 bg-zinc-900/50 text-white hover:border-white/30'}`}
+            >
+              <span className="block whitespace-nowrap font-bold">{group.name}</span>
+              <span className={`block whitespace-nowrap text-sm ${active ? 'text-zinc-600' : 'text-zinc-400'}`}>
+                {group.todayEntries.length > 0 ? group.todayEntries.map((entry: any) => [entry.start_time, entry.end_time].filter(Boolean).join('–')).join(', ') : 'Без заняття цього дня'}
+              </span>
+            </button>
+          );
+        })}
       </div>
 
-      <div className="flex gap-3 overflow-x-auto pb-2 custom-scrollbar">
-        {groupOptions.map(group => (
+      <div className="flex min-h-12 items-center justify-between gap-3">
+        <p className="text-[15px] text-zinc-300">
+          <span className="font-bold text-white">Є {presentCount} з {groupParticipants.length}</span>
+          {absentCount > 0 && `, немає ${absentCount}`}
+          {unmarkedCount > 0 ? <span className="text-amber-300">, не відмічено {unmarkedCount}</span> : groupParticipants.length > 0 && <span className="text-emerald-400">, усіх відмічено</span>}
+        </p>
+        {unmarkedCount > 0 && (
           <button
-            key={group.id}
             type="button"
-            onClick={() => setSelectedGroupId(String(group.id))}
-            className={`shrink-0 min-w-[220px] text-left rounded-[1.5rem] border p-4 transition-all ${
-              String(group.id) === selectedGroupId
-                ? 'bg-red-600 text-white border-red-500 shadow-lg shadow-red-600/20'
-                : 'bg-zinc-900/40 border-white/5 text-zinc-400 hover:text-white hover:border-white/15'
-            }`}
+            disabled={markingAll}
+            onClick={markRest}
+            className="min-h-12 shrink-0 rounded-2xl bg-white px-5 text-sm font-bold text-black transition-colors hover:bg-zinc-200 disabled:opacity-50"
           >
-            <div className="flex items-center justify-between gap-3 mb-2">
-              <span className="font-black uppercase tracking-tight text-sm truncate">{group.name}</span>
-              {group.todayEntries.length > 0 && <Clock size={16} className="shrink-0 opacity-70" />}
-            </div>
-            <div className="text-[10px] font-black uppercase tracking-widest opacity-70">
-              {group.todayEntries.length > 0
-                ? group.todayEntries.map((entry: any) => entry.start_time).join(', ')
-                : 'Без заняття сьогодні'}
-            </div>
+            {markingAll ? 'Зберігаю' : markedCount > 0 || groupParticipants.some(p => absences[p.id]) ? 'Решта присутні' : 'Всі присутні'}
           </button>
-        ))}
+        )}
       </div>
 
-      {unmarkedCount > 0 && (
-        <div className="rounded-3xl border border-yellow-400/20 bg-yellow-400/10 p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <div className="flex items-center gap-3 text-yellow-300">
-            <AlertCircle size={20} />
-            <span className="text-xs font-black uppercase tracking-widest">{unmarkedCount} ще не відмічено</span>
-          </div>
-          <button
-            type="button"
-            onClick={() => groupParticipants.filter(p => !attendance[p.id]).forEach(p => updateStatus(p.id, absences[p.id] ? 'excused' : 'present'))}
-            className="min-h-12 rounded-2xl bg-white px-5 text-sm font-bold text-black transition-colors hover:bg-zinc-200"
-          >
-            {groupParticipants.some(p => !attendance[p.id] && absences[p.id]) ? 'Решта присутні' : 'Всі присутні'}
-          </button>
-        </div>
-      )}
-
-      <p className="text-xs text-zinc-500">Дотик по учню — є / нема. Блискавка — бали.</p>
+      <p className="text-sm text-zinc-500">Дотик по імені: є або немає. Блискавка: бали.</p>
       <div className="rounded-[1.25rem] border border-white/10 divide-y divide-white/10 overflow-hidden">
         {groupParticipants.map(participant => {
           const status = attendance[participant.id];
@@ -4611,15 +4041,7 @@ const AttendanceEditor = ({ role, coachId, initialAction, onActionComplete }: { 
         </div>
         
         <div className="flex flex-wrap items-center gap-3 w-full lg:w-auto">
-          <div className="flex items-center gap-2 bg-zinc-900 p-2 rounded-2xl border border-white/5">
-            <button onClick={() => {
-              setDate(shiftDateInputValue(date, -1));
-            }} className="p-2 hover:bg-white/5 rounded-xl transition-colors"><ChevronLeft size={18} /></button>
-            <input type="date" value={date} onChange={e => setDate(e.target.value)} className="bg-transparent text-white font-bold outline-none px-2 text-xs" />
-            <button onClick={() => {
-              setDate(shiftDateInputValue(date, 1));
-            }} className="p-2 hover:bg-white/5 rounded-xl transition-colors"><ChevronRight size={18} /></button>
-          </div>
+          <DayPicker date={date} onChange={setDate} />
 
           <select 
             value={filterGroup}
@@ -4641,10 +4063,15 @@ const AttendanceEditor = ({ role, coachId, initialAction, onActionComplete }: { 
               </button>
             )}
             <button 
-              onClick={() => handleBulkMark('present', filteredParticipants.filter(p => !absences[p.id]))}
+              onClick={() => {
+                const rest = filteredParticipants.filter(p => !absences[p.id] && !attendance[p.id]);
+                if (rest.length === 0) { toast.info('Усіх уже відмічено'); return; }
+                if (filterGroup === 'all' && !window.confirm(`Групу не обрано. Відмітити присутніми всіх невідмічених у клубі: ${rest.length}?`)) return;
+                handleBulkMark('present', rest);
+              }}
               className="min-h-12 whitespace-nowrap rounded-2xl bg-white px-5 text-sm font-bold text-black transition-colors hover:bg-zinc-200"
             >
-              Всі присутні
+              {filteredParticipants.some(p => attendance[p.id]) ? 'Решта присутні' : 'Всі присутні'}
             </button>
           </div>
         </div>
@@ -6222,245 +5649,6 @@ const ScheduleEditor = ({ initialAction, onActionComplete, role, coachId }: { in
   );
 };
 
-const ParentMessages = ({ role, coachId, initialAction, onActionComplete }: { role: string, coachId: number | null, initialAction?: string | null, onActionComplete?: () => void }) => {
-  const [participants, setParticipants] = useState<any[]>([]);
-  const [selectedParticipant, setSelectedParticipant] = useState<any>(null);
-  const [messages, setMessages] = useState<any[]>([]);
-  const [newMessage, setNewMessage] = useState('');
-  const [loading, setLoading] = useState(true);
-  const [isClearingMessages, setIsClearingMessages] = useState(false);
-
-  useEffect(() => {
-    fetchParticipants();
-  }, []);
-
-  useEffect(() => {
-    if (!loading && initialAction && participants.length > 0) {
-      if (initialAction.startsWith('remind_debt:') || initialAction.startsWith('remind_churn:')) {
-        const parts = initialAction.split(':');
-        const pId = parseInt(parts[1]);
-        const type = parts[0].replace('remind_', '');
-        const p = participants.find(part => part.id === pId);
-        if (p) {
-          setSelectedParticipant(p);
-          const msg = type === 'debt' 
-            ? `Доброго дня! Нагадуємо про оплату за навчання для ${p.name}. Дякуємо!` 
-            : `Доброго дня! Давно не бачили ${p.name} на тренуваннях. Все гаразд?`;
-          setNewMessage(msg);
-        }
-        onActionComplete?.();
-      }
-    }
-  }, [loading, initialAction, participants]);
-
-  useEffect(() => {
-    if (selectedParticipant) {
-      fetchMessages(selectedParticipant.id);
-      const interval = setInterval(() => fetchMessages(selectedParticipant.id), 5000);
-      return () => clearInterval(interval);
-    }
-  }, [selectedParticipant]);
-
-  const fetchParticipants = async () => {
-    try {
-      const token = localStorage.getItem('admin_token');
-      const res = await fetch('/api/participants', {
-        headers: { 'Authorization': `Bearer ${token}` }
-      });
-      const data = await res.json();
-      // Filter by coach if needed
-      const filtered = role === 'admin' ? data : data.filter((p: any) => p.coach_id === coachId);
-      setParticipants(filtered);
-      setLoading(false);
-    } catch (e) {
-      toast.error('Помилка завантаження учнів');
-    }
-  };
-
-  const fetchMessages = async (id: number) => {
-    try {
-      const token = localStorage.getItem('admin_token');
-      const res = await fetch(`/api/messages/${id}`, {
-        headers: { 'Authorization': `Bearer ${token}` }
-      });
-      const data = await res.json();
-      setMessages(data);
-    } catch (e) {
-      console.error('Failed to fetch messages');
-    }
-  };
-
-  const handleSendMessage = async () => {
-    if (!newMessage.trim() || !selectedParticipant) return;
-    try {
-      const token = localStorage.getItem('admin_token');
-      const res = await fetch('/api/messages', {
-        method: 'POST',
-        headers: { 
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${token}`
-        },
-        body: JSON.stringify({
-          participant_id: selectedParticipant.id,
-          content: newMessage,
-          sender_type: role === 'admin' ? 'admin' : 'coach'
-        })
-      });
-      if (res.ok) {
-        setNewMessage('');
-        fetchMessages(selectedParticipant.id);
-      }
-    } catch (e) {
-      toast.error('Помилка надсилання');
-    }
-  };
-
-  const handleClearMessages = async () => {
-    if (!window.confirm('Очистити журнал повідомлень для доступних вам учнів?')) return;
-    const token = localStorage.getItem('admin_token');
-    setIsClearingMessages(true);
-    try {
-      const res = await fetch('/api/messages', {
-        method: 'DELETE',
-        headers: { 'Authorization': `Bearer ${token}` }
-      });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) {
-        toast.error(data.error || 'Не вдалося очистити повідомлення');
-        return;
-      }
-      setMessages([]);
-      toast.success(`Повідомлення очищено${data.deleted !== undefined ? `: ${data.deleted}` : ''}`);
-    } catch (e) {
-      toast.error('Помилка очищення повідомлень');
-    } finally {
-      setIsClearingMessages(false);
-    }
-  };
-
-  return (
-    <div className="grid lg:grid-cols-4 gap-8 h-[calc(100vh-200px)]">
-      <div className="lg:col-span-1 bg-zinc-900/50 rounded-[2.5rem] border border-white/5 flex flex-col overflow-hidden">
-        <div className="p-6 border-b border-white/5 space-y-4">
-          <h3 className="text-lg font-black uppercase tracking-tight">Чати з батьками</h3>
-          <button
-            type="button"
-            onClick={handleClearMessages}
-            disabled={isClearingMessages}
-            className="w-full h-11 rounded-2xl bg-white/5 hover:bg-red-600/10 text-zinc-400 hover:text-red-500 border border-white/5 transition-all flex items-center justify-center gap-2 text-[9px] font-black uppercase tracking-widest disabled:opacity-50"
-          >
-            <Trash2 size={14} />
-            Очистити журнал
-          </button>
-        </div>
-        <div className="flex-1 overflow-y-auto p-4 space-y-2 custom-scrollbar">
-          {loading ? (
-            <div className="p-8 text-center text-zinc-500">Завантаження...</div>
-          ) : (
-            participants.map(p => (
-              <button
-                key={p.id}
-                onClick={() => setSelectedParticipant(p)}
-                className={`w-full flex items-center gap-3 p-4 rounded-2xl transition-all ${
-                  selectedParticipant?.id === p.id 
-                  ? 'bg-red-600 text-white shadow-lg shadow-red-600/20' 
-                  : 'hover:bg-white/5 text-zinc-400'
-                }`}
-              >
-                <div className={`w-10 h-10 rounded-xl flex items-center justify-center font-black ${
-                  selectedParticipant?.id === p.id ? 'bg-white/20' : 'bg-red-600/10 text-red-600'
-                }`}>
-                  {p.name[0]}
-                </div>
-                <div className="text-left">
-                  <p className="text-xs font-black uppercase tracking-tight truncate w-32">{p.name}</p>
-                  <p className={`text-[8px] font-bold uppercase tracking-widest ${
-                    selectedParticipant?.id === p.id ? 'text-white/60' : 'text-zinc-600'
-                  }`}>
-                    {p.group_name || 'Без групи'}
-                  </p>
-                </div>
-              </button>
-            ))
-          )}
-        </div>
-      </div>
-
-      <div className="lg:col-span-3 bg-zinc-900/50 rounded-[2.5rem] border border-white/5 flex flex-col overflow-hidden">
-        {selectedParticipant ? (
-          <>
-            <div className="p-6 border-b border-white/5 bg-black/20 flex items-center justify-between">
-              <div className="flex items-center gap-4">
-                <div className="w-12 h-12 bg-red-600 rounded-2xl flex items-center justify-center text-white font-black text-xl">
-                  {selectedParticipant.name[0]}
-                </div>
-                <div>
-                  <h3 className="text-xl font-black uppercase tracking-tight">{selectedParticipant.name}</h3>
-                  <p className="text-xs text-zinc-500 font-medium">Батьки: {selectedParticipant.parent_name || 'Не вказано'}</p>
-                </div>
-              </div>
-            </div>
-            
-            <div className="flex-1 overflow-y-auto p-8 space-y-6 custom-scrollbar">
-              {messages.map((msg, i) => (
-                <div key={i} className={`flex ${msg.sender_type === 'parent' ? 'justify-start' : 'justify-end'}`}>
-                  <div className={`max-w-[70%] p-5 rounded-3xl text-sm ${
-                    msg.sender_type === 'parent' 
-                    ? 'bg-white/5 text-zinc-300 rounded-tl-none border border-white/5' 
-                    : 'bg-red-600 text-white rounded-tr-none shadow-lg shadow-red-600/10'
-                  }`}>
-                    <p className="leading-relaxed">{msg.content}</p>
-                    <div className={`text-[8px] mt-2 font-black uppercase tracking-[0.2em] ${
-                      msg.sender_type === 'parent' ? 'text-zinc-500' : 'text-white/50'
-                    }`}>
-                      {new Date(msg.created_at).toLocaleTimeString('uk-UA', { hour: '2-digit', minute: '2-digit' })}
-                    </div>
-                  </div>
-                </div>
-              ))}
-              {messages.length === 0 && (
-                <div className="h-full flex flex-col items-center justify-center text-zinc-600 space-y-4">
-                  <MessageSquare size={48} className="opacity-10" />
-                  <p className="text-sm italic">Немає повідомлень. Напишіть першим!</p>
-                </div>
-              )}
-            </div>
-
-            <div className="p-6 bg-black/20 border-t border-white/5">
-              <div className="flex gap-4">
-                <input 
-                  type="text"
-                  value={newMessage}
-                  onChange={e => setNewMessage(e.target.value)}
-                  onKeyDown={e => e.key === 'Enter' && handleSendMessage()}
-                  placeholder="Напишіть повідомлення батькам..."
-                  className="flex-1 bg-black border border-white/10 rounded-2xl px-6 py-4 text-sm outline-none focus:border-red-600/50 transition-all"
-                />
-                <button 
-                  onClick={handleSendMessage}
-                  className="bg-red-600 hover:bg-red-700 text-white px-8 rounded-2xl font-black uppercase tracking-widest text-xs transition-all shadow-lg shadow-red-600/20 active:scale-95"
-                >
-                  Надіслати
-                </button>
-              </div>
-            </div>
-          </>
-        ) : (
-          <div className="h-full flex flex-col items-center justify-center text-zinc-600 space-y-6">
-            <div className="w-24 h-24 bg-white/5 rounded-[2rem] flex items-center justify-center">
-              <MessageSquare size={40} className="opacity-20" />
-            </div>
-            <div className="text-center">
-              <p className="text-lg font-black uppercase tracking-tight text-zinc-500">Оберіть чат</p>
-              <p className="text-xs font-medium text-zinc-600 mt-2">Виберіть учня зі списку зліва, щоб розпочати спілкування</p>
-            </div>
-          </div>
-        )}
-      </div>
-    </div>
-  );
-};
-
 const CRMFinance = ({ role, coachId, initialAction, onActionComplete }: { role: string, coachId: number | null, initialAction?: string | null, onActionComplete?: () => void }) => {
   const [payments, setPayments] = useState<any[]>([]);
   const [report, setReport] = useState<any>(null);
@@ -6614,7 +5802,23 @@ const CRMFinance = ({ role, coachId, initialAction, onActionComplete }: { role: 
     }
   };
 
+  const debtors = participants.filter(p => p.payment_status === 'unpaid' && p.status === 'active' && !isAttendanceFreezeActive(p));
+
+  // сума саме цього учня: зі знижкою на сімʼю, УБД і перенесенням за хворобу
+  const openCashPayment = async (p: any) => {
+    const now = new Date();
+    setNewPayment({ participant_id: String(p.id), amount: '', type: 'subscription', method: 'cash', month: now.getMonth() + 1, year: now.getFullYear(), notes: '' });
+    setIsAddingPayment(true);
+    try {
+      const res = await fetch(`/api/admin/due/${p.id}`, { headers: { 'Authorization': `Bearer ${localStorage.getItem('admin_token')}` } });
+      const due = res.ok ? await res.json() : null;
+      if (due?.dueUah > 0) setNewPayment((current: any) => current.participant_id === String(p.id) && !current.amount ? { ...current, amount: String(due.dueUah) } : current);
+    } catch { /* суму введуть вручну */ }
+  };
+
   const handleSendPaymentReminders = async () => {
+    if (debtors.length === 0) { toast.info('Усі оплатили, нагадувати нікому'); return; }
+    if (!window.confirm(`Надіслати нагадування про оплату батькам? Неоплачених: ${debtors.length}.`)) return;
     setSendingPaymentReminders(true);
     const token = localStorage.getItem('admin_token');
     try {
@@ -6711,31 +5915,31 @@ const CRMFinance = ({ role, coachId, initialAction, onActionComplete }: { role: 
       </div>
 
       {/* Stats Overview */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-        <div className="bg-zinc-900/50 p-8 rounded-[2.5rem] border border-white/5">
-          <p className="text-zinc-500 font-black uppercase tracking-widest text-[10px] mb-2">Дохід за місяць</p>
-          <h3 className="text-4xl font-black">{(monthlyData[month-1]?.total || 0).toLocaleString('uk-UA')} ₴</h3>
+      <div className="grid grid-cols-2 overflow-hidden rounded-3xl border border-white/10 bg-zinc-900/50 lg:grid-cols-3">
+        <div className="col-span-2 border-b border-white/10 px-5 py-4 lg:col-span-1 lg:border-b-0 lg:p-8">
+          <p className="mb-1 text-sm text-zinc-400">Дохід за місяць</p>
+          <h3 className="whitespace-nowrap text-2xl font-black tabular-nums lg:text-4xl">{(monthlyData[month-1]?.total || 0).toLocaleString('uk-UA')} ₴</h3>
           {(() => {
             const current = monthlyData[month - 1]?.total || 0;
             const previous = month > 1 ? monthlyData[month - 2]?.total || 0 : 0;
-            if (!previous) return <p className="mt-4 text-zinc-500 text-xs font-medium">{[monthlyData[month - 1]?.name, year].filter(Boolean).join(' ')}</p>;
+            if (!previous) return <p className="mt-1 text-zinc-500 text-xs font-medium">{[monthlyData[month - 1]?.name, year].filter(Boolean).join(' ')}</p>;
             const change = Math.round(((current - previous) / previous) * 100);
-            return <p className={`mt-4 text-xs font-medium ${change >= 0 ? 'text-green-500' : 'text-red-500'}`}>{change > 0 ? '+' : ''}{change}% до попереднього місяця</p>;
+            return <p className={`mt-1 text-xs font-medium ${change >= 0 ? 'text-green-500' : 'text-red-500'}`}>{change > 0 ? '+' : ''}{change}% до попереднього місяця</p>;
           })()}
         </div>
-        <div className="bg-zinc-900/50 p-8 rounded-[2.5rem] border border-white/5">
-          <p className="text-zinc-500 font-black uppercase tracking-widest text-[10px] mb-2">Конверсія лідів</p>
-          <h3 className="text-4xl font-black">
+        <div className="px-5 py-4 lg:border-l lg:border-white/10 lg:p-8">
+          <p className="mb-1 text-sm text-zinc-400">Заявки стали учнями</p>
+          <h3 className="whitespace-nowrap text-2xl font-black tabular-nums lg:text-4xl">
             {leads.length > 0 ? Math.round((leads.filter(l => l.status === 'converted').length / leads.length) * 100) : 0}%
           </h3>
-          <p className="mt-4 text-zinc-500 text-xs font-medium">{leads.filter(l => l.status === 'converted').length} з {leads.length} лідів стали учнями</p>
+          <p className="mt-1 text-zinc-500 text-xs font-medium">{leads.filter(l => l.status === 'converted').length} з {leads.length} заявок</p>
         </div>
-        <div className="bg-zinc-900/50 p-8 rounded-[2.5rem] border border-white/5">
-          <p className="text-zinc-500 font-black uppercase tracking-widest text-[10px] mb-2">Очікуваний дохід</p>
-          <h3 className="text-4xl font-black">
-            {leads.reduce((acc, l) => acc + (l.status === 'new' ? parseFloat(l.value || 0) : 0), 0).toLocaleString()} ₴
+        <div className="border-l border-white/10 px-5 py-4 lg:p-8">
+          <p className="mb-1 text-sm text-zinc-400">Очікуваний дохід</p>
+          <h3 className="whitespace-nowrap text-2xl font-black tabular-nums lg:text-4xl">
+            {leads.reduce((acc, l) => acc + (l.status === 'new' ? parseFloat(l.value || 0) : 0), 0).toLocaleString('uk-UA')} ₴
           </h3>
-          <p className="mt-4 text-zinc-500 text-xs font-medium">Потенціал нових заявок</p>
+          <p className="mt-1 text-zinc-500 text-xs font-medium">Потенціал нових заявок</p>
         </div>
       </div>
 
@@ -6764,40 +5968,23 @@ const CRMFinance = ({ role, coachId, initialAction, onActionComplete }: { role: 
         </div>
 
         <div className="bg-zinc-900/50 p-8 rounded-[2.5rem] border border-white/5">
-          <h3 className="text-xl font-black uppercase tracking-tight mb-8">Розподіл за типом</h3>
-          <div className="h-80 flex items-center">
-            <ChartFrame className="h-full flex-1">
-              <PieChart>
-                <Pie
-                  data={typeData}
-                  cx="50%"
-                  cy="50%"
-                  innerRadius={60}
-                  outerRadius={100}
-                  paddingAngle={5}
-                  dataKey="value"
-                >
-                  {typeData.map((entry: any, index: number) => (
-                    <Cell key={`cell-${index}`} fill={entry.color} />
-                  ))}
-                </Pie>
-                <Tooltip 
-                  contentStyle={{ backgroundColor: '#18181b', border: '1px solid rgba(255,255,255,0.1)', borderRadius: '1rem' }}
-                />
-              </PieChart>
-            </ChartFrame>
-            <div className="w-48 space-y-4">
-              {typeData.map((t: any) => (
-                <div key={t.name} className="flex items-center gap-3">
-                  <div className="w-3 h-3 rounded-full" style={{ backgroundColor: t.color }} />
-                  <div className="flex-1">
-                    <p className="text-xs font-bold text-white">{t.name}</p>
-                    <p className="text-[10px] text-zinc-500">{t.value.toLocaleString()} ₴</p>
+          <h3 className="text-xl font-black uppercase tracking-tight mb-8">За що платять</h3>
+          {typeData.length === 0 && <p className="text-zinc-400">Оплат за {year} рік ще немає</p>}
+          <ul className="space-y-5">
+            {[...typeData].sort((a: any, b: any) => b.value - a.value).map((t: any) => {
+              const all = typeData.reduce((sum: number, x: any) => sum + x.value, 0) || 1;
+              const share = Math.round((t.value / all) * 100);
+              return (
+                <li key={t.name}>
+                  <div className="flex items-baseline justify-between gap-3">
+                    <span className="font-semibold">{t.name}</span>
+                    <span className="shrink-0 whitespace-nowrap text-sm tabular-nums text-zinc-400"><span className="font-bold text-white">{t.value.toLocaleString('uk-UA')} грн</span>, {share}%</span>
                   </div>
-                </div>
-              ))}
-            </div>
-          </div>
+                  <div className="mt-2 h-2.5 overflow-hidden rounded-full bg-white/10"><div className="h-full rounded-full" style={{ width: `${share}%`, backgroundColor: t.color }} /></div>
+                </li>
+              );
+            })}
+          </ul>
         </div>
       </div>
 
@@ -6810,61 +5997,22 @@ const CRMFinance = ({ role, coachId, initialAction, onActionComplete }: { role: 
               Боржники
             </h3>
             <span className="px-4 py-2 bg-red-600/10 text-red-600 rounded-xl text-xs font-black uppercase tracking-widest">
-              {participants.filter(p => p.payment_status === 'unpaid' && p.status === 'active' && !isAttendanceFreezeActive(p)).length} учнів
+              {debtors.length}
             </span>
           </div>
-          <div className="overflow-x-auto">
-            <table className="w-full text-left">
-              <thead>
-                <tr className="border-b border-white/5">
-                  <th className="px-8 py-6 text-[10px] font-black uppercase tracking-widest text-zinc-500">Учень</th>
-                  <th className="px-8 py-6 text-[10px] font-black uppercase tracking-widest text-zinc-500">Група</th>
-                  <th className="px-8 py-6 text-[10px] font-black uppercase tracking-widest text-zinc-500 text-right">Дії</th>
-                </tr>
-              </thead>
-              <tbody>
-                {participants.filter(p => p.payment_status === 'unpaid' && p.status === 'active' && !isAttendanceFreezeActive(p)).map(p => (
-                  <tr key={p.id} className="border-b border-white/5 hover:bg-white/[0.02] transition-colors">
-                    <td className="px-8 py-6">
-                      <p className="font-bold text-white text-sm">{p.name}</p>
-                      <p className="text-[10px] text-zinc-500">{p.parent_name || '—'}</p>
-                    </td>
-                    <td className="px-8 py-6">
-                      <span className="px-3 py-1 bg-zinc-800 text-zinc-400 text-[10px] font-black uppercase rounded-full">
-                        {p.group_name || 'Без групи'}
-                      </span>
-                    </td>
-                    <td className="px-8 py-6 text-right">
-                      <button 
-                        onClick={() => {
-                          setNewPayment({
-                            participant_id: p.id.toString(),
-                            amount: '1500',
-                            type: 'subscription',
-                            method: 'cash',
-                            month: new Date().getMonth() + 1,
-                            year: new Date().getFullYear(),
-                            notes: ''
-                          });
-                          setIsAddingPayment(true);
-                        }}
-                        className="text-red-600 hover:text-red-500 text-[10px] font-black uppercase tracking-widest transition-colors"
-                      >
-                        Оплатити готівкою
-                      </button>
-                    </td>
-                  </tr>
-                ))}
-                {participants.filter(p => p.payment_status === 'unpaid' && p.status === 'active' && !isAttendanceFreezeActive(p)).length === 0 && (
-                  <tr>
-                    <td colSpan={3} className="px-8 py-12 text-center text-zinc-500 font-medium">
-                      Боржників не знайдено.
-                    </td>
-                  </tr>
-                )}
-              </tbody>
-            </table>
-          </div>
+          <ul className="max-h-[520px] divide-y divide-white/10 overflow-y-auto">
+            {debtors.map(p => (
+              <li key={p.id} className="flex min-h-16 items-center gap-3 px-5 py-2.5 lg:px-8">
+                <div className="min-w-0 flex-1">
+                  <p className="truncate font-semibold">{p.name}</p>
+                  <p className="truncate text-sm text-zinc-400">{[p.group_name || 'Без групи', p.parent_name].filter(Boolean).join(', ')}</p>
+                </div>
+                {(p.parent_phone || p.phone) && <a href={`tel:${String(p.parent_phone || p.phone).replace(/[^\d+]/g, '')}`} aria-label={`Подзвонити: ${p.name}`} className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-white/10 text-zinc-300 hover:border-white/30"><Phone size={18} /></a>}
+                <button type="button" onClick={() => openCashPayment(p)} className="min-h-11 shrink-0 rounded-xl bg-white px-4 text-sm font-bold text-black hover:bg-zinc-200">Готівка</button>
+              </li>
+            ))}
+            {debtors.length === 0 && <li className="px-8 py-12 text-center text-zinc-400">Усі оплатили</li>}
+          </ul>
         </div>
 
         <div className="bg-zinc-900/50 rounded-[2.5rem] border border-white/5 overflow-hidden flex flex-col">
@@ -6926,13 +6074,25 @@ const CRMFinance = ({ role, coachId, initialAction, onActionComplete }: { role: 
               onChange={e => setYear(parseInt(e.target.value))}
               className="bg-black border border-white/10 rounded-xl px-4 py-2 text-white text-sm"
             >
-              {[2024, 2025, 2026].map(y => (
+              {PAYMENT_YEARS.map(y => (
                 <option key={y} value={y}>{y}</option>
               ))}
             </select>
           </div>
         </div>
-        <div className="overflow-x-auto">
+        <ul className="divide-y divide-white/10 lg:hidden">
+          {payments.map(pay => (
+            <li key={pay.id} className="flex min-h-16 items-center gap-3 px-5 py-2.5">
+              <div className="min-w-0 flex-1">
+                <p className="truncate font-semibold">{pay.participant_name}</p>
+                <p className="truncate text-sm text-zinc-400">{[new Date(pay.date).toLocaleDateString('uk-UA', { day: 'numeric', month: 'short' }), pay.type === 'subscription' ? 'абонемент' : pay.type === 'exam' ? 'атестація' : pay.type === 'equipment' ? 'екіпірування' : 'інше', pay.method === 'cash' ? 'готівка' : pay.method === 'card' ? 'картка' : 'онлайн'].join(', ')}</p>
+              </div>
+              <span className="shrink-0 whitespace-nowrap font-bold tabular-nums">{Number(pay.amount).toLocaleString('uk-UA')} грн</span>
+            </li>
+          ))}
+          {payments.length === 0 && <li className="px-5 py-10 text-center text-zinc-400">Оплат за цей період немає</li>}
+        </ul>
+        <div className="hidden overflow-x-auto lg:block">
           <table className="w-full text-left">
             <thead>
               <tr className="border-b border-white/5">
@@ -7071,7 +6231,7 @@ const CRMFinance = ({ role, coachId, initialAction, onActionComplete }: { role: 
                   onChange={e => setNewPayment({...newPayment, year: parseInt(e.target.value)})}
                   className="w-full bg-black border border-white/10 rounded-2xl p-4 text-white focus:border-red-600 outline-none"
                 >
-                  {[2024, 2025, 2026].map(y => (
+                  {PAYMENT_YEARS.map(y => (
                     <option key={y} value={y}>{y}</option>
                   ))}
                 </select>

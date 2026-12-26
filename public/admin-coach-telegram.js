@@ -287,7 +287,9 @@
     if (!state.data?.needsCoachLink && !list.some((coach) => !coach.connected)) return;
     if (document.getElementById(PANEL_ID)) return;
 
-    mount.insertBefore(buildPanel(), mount.firstChild);
+    // тренеру підключення потрібне зверху, адміну вистачить у кінці головної
+    if (currentRole() === 'coach') mount.insertBefore(buildPanel(), mount.firstChild);
+    else mount.appendChild(buildPanel());
   }
 
   async function refresh(force = false) {

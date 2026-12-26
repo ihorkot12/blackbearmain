@@ -25,6 +25,7 @@ import { registerShopRoutes } from './_shop/routes.js';
 import { getVapidKeys, savePushSubscription, deletePushSubscription, sendPushToParticipant } from './_shared/web-push.js';
 import { registerParticipantTools } from './_admin/participant-tools.js';
 import { registerPaymentsAndAbsence } from './_club/payments-absence.js';
+import { registerStaffHome } from './_club/staff-home.js';
 import { rolloverMonth } from './_shared/billing.js';
 import { AGE_GROUPS, getAgeBlocks } from './_homeworkAgeBlocks.js';
 import { addPoints, eventPoints, getMonthlyWinners, getRating, homeworkPoints, inTransaction, periodRange, POINT_RULES, saveAttendance, setReferencePoints, setTotalPoints, type RatingPeriod } from './_shared/points.js';
@@ -718,12 +719,15 @@ async function initDb() {
     const adminRes = await client.query("SELECT COUNT(*) as count FROM admin_users");
     if (parseInt(adminRes.rows[0].count) === 0) {
       const initialLogin = (process.env.ADMIN_LOGIN || 'ihorkot12').trim();
-      const initialPasswordRaw = (process.env.ADMIN_PASSWORD || '4756500').trim();
-      const hashedPassword = await bcrypt.hash(initialPasswordRaw, 10);
-      await client.query(
-        "INSERT INTO admin_users (login, password, role, name) VALUES ($1, $2, $3, $4)",
-        [initialLogin, hashedPassword, 'admin', 'Ігор Котляревський']
-      );
+      const initialPasswordRaw = (process.env.ADMIN_PASSWORD || '').trim();
+      if (!initialPasswordRaw) {
+        console.warn('ADMIN_PASSWORD is not set: the first admin account was not created.');
+      } else {
+        await client.query(
+          "INSERT INTO admin_users (login, password, role, name) VALUES ($1, $2, $3, $4)",
+          [initialLogin, await bcrypt.hash(initialPasswordRaw, 10), 'admin', 'Ігор Котляревський']
+        );
+      }
     }
 
     // Seed initial groups if empty
@@ -4242,16 +4246,19 @@ async function startServer() {
 
   app.get("/api/admin/recent-messages", requireStaff, async (req, res) => {
     if (!pool) return res.json([]);
+    const user = (req as any).user;
+    // Тренер бачить повідомлення лише своїх груп.
+    const coachId = user?.role === 'coach' ? Number(user.coach_id) || -1 : null;
     try {
       const result = await pool.query(`
         SELECT m.*, p.name as participant_name, g.name as group_name
         FROM messages m
         JOIN participants p ON m.participant_id = p.id
         LEFT JOIN groups g ON p.group_id = g.id
-        WHERE m.sender_type = 'parent'
+        WHERE m.sender_type = 'parent' AND ($1::int IS NULL OR g.coach_id = $1)
         ORDER BY m.created_at DESC
         LIMIT 10
-      `);
+      `, [coachId]);
       res.json(result.rows);
     } catch (e) {
       res.status(500).json({ error: "Server error" });
@@ -4670,6 +4677,7 @@ async function startServer() {
     sendAdminTelegram: (text) => sendTelegramMessage(text),
     sendCoachTelegram: (chatId, text) => sendCoachTelegramBotMessage(chatId, text),
   });
+  registerStaffHome({ app, pool, requireStaff, canAccessParticipant });
   registerDocumentsAndHealth({ app, pool, requireStaff, requireAdmin, getParentParticipantId, getParentFamilyParticipantIds, notifyParent: (id, type, message) => notifyParent(id, type, message), logAuditAction });
 
   // Видалення акаунта з мобільного додатка (App Store 5.1.1(v)): запит фіксується і йде адміну в Telegram.
@@ -8029,6 +8037,7 @@ ${isHashed ? '\n<i>Примітка: Ваш пароль зашифровано.
           const daysUntil = Math.round((nextBirthday.getTime() - today.getTime()) / 86400000);
           return {
             ...row,
+            parent_password: undefined,
             days_until: daysUntil,
             next_birthday: nextBirthday.toISOString().split('T')[0],
             age_turning: row.age ? Number(row.age) + (daysUntil === 0 ? 0 : 1) : null
