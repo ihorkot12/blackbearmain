@@ -6,6 +6,7 @@ import session from 'express-session';
 import crypto from 'crypto';
 import pkg from 'pg';
 import compression from 'compression';
+import { checkPassword, digitsOf, ensureSecuritySchema, issuedBefore, loginFailed, loginPassed, loginWait, parentSessionAlive, phoneOwners, restoreRecord, trashLeads, trashParticipant, uaPhone } from './_shared/security.js';
 import helmet from 'helmet';
 import bcrypt from 'bcryptjs';
 import rateLimit from 'express-rate-limit';
@@ -732,6 +733,8 @@ async function initDb() {
       WHERE belt ~* '\\s+зі\\s+смужкою';
     `);
 
+    await ensureSecuritySchema(schemaStep);
+
     // Seed initial admin if empty
     const adminRes = await client.query("SELECT COUNT(*) as count FROM admin_users");
     if (parseInt(adminRes.rows[0].count) === 0) {
@@ -1077,7 +1080,7 @@ async function startServer() {
     new Promise<void>((resolve, reject) => {
       req.session.regenerate((regenerateError) => {
         if (regenerateError) return reject(regenerateError);
-        Object.assign(req.session as any, values);
+        Object.assign(req.session as any, values, { loginAt: Math.floor(Date.now() / 1000) });
         req.session.save((saveError) => saveError ? reject(saveError) : resolve());
       });
     });
@@ -1094,13 +1097,13 @@ async function startServer() {
       try {
         if (tokenPayload?.role === 'parent') {
           const result = await pool.query("SELECT id, name, 'parent' as role FROM participants WHERE id::text = $1", [tokenPayload.sub]);
-          if (result.rows.length > 0) {
+          if (result.rows.length > 0 && await parentSessionAlive(pool, tokenPayload.sub, tokenPayload.accessId, tokenPayload.iat)) {
             (req as any).user = result.rows[0];
             return next();
           }
         } else if (tokenPayload) {
           const result = await pool.query("SELECT * FROM admin_users WHERE id::text = $1", [tokenPayload.sub]);
-          if (result.rows.length > 0) {
+          if (result.rows.length > 0 && !issuedBefore(tokenPayload.iat, result.rows[0].password_changed_at)) {
             (req as any).user = result.rows[0];
             return next();
           }
@@ -1111,7 +1114,7 @@ async function startServer() {
     }
 
     // Also check session for parent
-    if ((req.session as any).participantId) {
+    if ((req.session as any).participantId && await parentSessionAlive(pool, (req.session as any).participantId, (req.session as any).parentAccessId, (req.session as any).loginAt).catch(() => false)) {
       (req as any).user = {
         id: (req.session as any).participantId,
         role: 'parent',
@@ -1124,7 +1127,7 @@ async function startServer() {
     if ((req.session as any).userId) {
       try {
         const result = await pool.query("SELECT * FROM admin_users WHERE id::text = $1", [(req.session as any).userId]);
-        if (result.rows.length > 0) {
+        if ((req.session as any).role !== 'parent' && result.rows.length > 0 && !issuedBefore((req.session as any).loginAt, result.rows[0].password_changed_at)) {
           (req as any).user = result.rows[0];
           return next();
         }
@@ -1176,8 +1179,7 @@ async function startServer() {
       const tokenPayload = verifyAuthToken(authHeader.slice('Bearer '.length));
       if (tokenPayload?.role === 'parent') {
         try {
-          const result = await pool.query("SELECT id FROM participants WHERE id = $1", [Number(tokenPayload.sub)]);
-          if (result.rows[0]?.id) return result.rows[0].id;
+          return await parentSessionAlive(pool, tokenPayload.sub, tokenPayload.accessId, tokenPayload.iat) ? Number(tokenPayload.sub) : null;
         } catch (e) {
           console.error('Parent token auth error:', e);
           return null;
@@ -1188,7 +1190,8 @@ async function startServer() {
     const sessionParticipantId = (req.session as any).participantId;
     if (sessionParticipantId) {
       const parsed = Number(sessionParticipantId);
-      return Number.isFinite(parsed) ? parsed : null;
+      const alive = Number.isFinite(parsed) && await parentSessionAlive(pool, parsed, (req.session as any).parentAccessId, (req.session as any).loginAt).catch(() => false);
+      return alive ? parsed : null;
     }
 
     return null;
@@ -1219,7 +1222,8 @@ async function startServer() {
 
     const addPhone = (value: unknown) => {
       const normalizedPhone = normalizePhone(String(value || '')).replace(/\D/g, '');
-      if (normalizedPhone) {
+      // «0», «-» чи обірваний номер у картці не робить дітей однією сімʼєю.
+      if (normalizedPhone.length >= 9) {
         phoneIdentifiers.add(normalizedPhone);
       }
     };
@@ -2885,8 +2889,14 @@ async function startServer() {
         const token = parts[1] || '';
 
         if (token) {
-          const [type, id] = token.split("_");
+          const [type, id, ...rest] = token.split("_");
+          const signature = rest.join('_');
 
+          // Без підпису будь-хто підключив би собі сповіщення про чужу дитину, просто підставивши номер.
+          if (type === "p" && signature !== createTelegramStartSignature('parent', id)) {
+            await sendTelegramMessage('Посилання застаріло. Відкрийте кабінет батьків і натисніть «Підключити Telegram» ще раз.', String(chatId));
+            return res.sendStatus(200);
+          }
           if (type === "p") {
             const participantRes = await pool.query("SELECT parent_login FROM participants WHERE id = $1", [id]);
             const parentLogin = participantRes.rows[0]?.parent_login;
@@ -3354,17 +3364,6 @@ async function startServer() {
     }
   });
 
-  // Delete all leads
-  app.delete('/api/leads/delete-all', requireOffice, async (req, res) => {
-    try {
-      await pool.query('DELETE FROM leads');
-      res.json({ message: 'All leads deleted' });
-    } catch (e) {
-      console.error('Delete all leads failed', e);
-      res.status(500).json({ error: 'Server error' });
-    }
-  });
-
   // Lead Submission Rate Limiter
   const leadLimiter = rateLimit({
     windowMs: 15 * 60 * 1000, // 15 minutes
@@ -3630,8 +3629,10 @@ async function startServer() {
   app.delete("/api/leads/delete-all", requireOffice, async (req, res) => {
     if (!pool) return res.status(500).json({ error: "Database not configured" });
     try {
-      await pool.query("DELETE FROM leads");
-      res.json({ success: true });
+      const by = String((req as any).user?.name || (req as any).user?.login || '');
+      const n = await inTransaction(pool, (db: any) => trashLeads(db, null, by));
+      logAuditAction((req as any).user?.id || null, 'admin', `Видалено всі заявки: ${n}`, 'lead', null as any, {});
+      res.json({ success: true, count: n });
     } catch (e) {
       res.status(500).json({ error: "Failed to delete all leads" });
     }
@@ -3640,7 +3641,7 @@ async function startServer() {
   app.delete("/api/leads/:id", requireOffice, async (req, res) => {
     if (!pool) return res.status(500).json({ error: "Database not configured" });
     try {
-      await pool.query("DELETE FROM leads WHERE id = $1", [req.params.id]);
+      await inTransaction(pool, (db: any) => trashLeads(db, Number(req.params.id) || 0, String((req as any).user?.name || (req as any).user?.login || '')));
       res.json({ success: true });
     } catch (e) {
       res.status(500).json({ error: "Failed to delete lead" });
@@ -4378,19 +4379,24 @@ async function startServer() {
 
   // Auth
   const loginHandler = async (req: express.Request, res: express.Response) => {
-    console.log('Login attempt with:', req.body.login);
-
     try {
       const { login, password } = req.body;
       const loginValue = normalizeLogin(login);
-      if (!loginValue || !password) {
-        return res.status(400).json({ error: 'Login and password required' });
+      if (!loginValue || typeof password !== 'string' || !password) {
+        return res.status(400).json({ error: 'Введіть логін і пароль' });
       }
+      const ip = String(req.ip || '');
+      const wait = await loginWait(pool, loginValue, ip).catch(() => 0);
+      if (wait > 0) return res.status(429).json({ error: `Забагато спроб. Спробуйте через ${wait} хв` });
+      // Та сама відповідь для невідомого логіна і хибного пароля: так не дізнатись, чий телефон є в клубі.
+      const wrong = async () => {
+        await loginFailed(pool, loginValue, ip).catch((e: any) => console.warn('Login attempt not saved:', e?.message));
+        return res.status(401).json({ error: 'Неправильний логін або пароль' });
+      };
 
       // Нормалізуємо телефон (видаляємо всі non-digits) для пошуку
       const normalizedPhone = normalizePhone(loginValue);
       const phoneWithoutPlus = normalizedPhone.replace(/^\+/, '');
-      console.log('Normalized phone for login:', normalizedPhone);
 
       if (!pool) return res.status(500).json({ error: 'Database not configured' });
 
@@ -4488,8 +4494,7 @@ async function startServer() {
       }
 
       if (!user) {
-        console.log('User not found:', login);
-        return res.status(401).json({ error: 'Invalid login' });
+        return wrong();
       }
 
       // ===== БАТЬКІВ LOGIN =====
@@ -4513,10 +4518,11 @@ async function startServer() {
 
         if (!passwordMatch) {
           console.log('Password mismatch for parent:', user.id);
-          return res.status(401).json({ error: 'Invalid password' });
+          return wrong();
         }
 
         console.log('Parent login successful:', user.id);
+        await loginPassed(pool, loginValue, ip).catch(() => {});
         await setFreshSession(req, {
           userId: user.id,
           participantId: user.id,
@@ -4554,10 +4560,13 @@ async function startServer() {
 
         if (!passwordMatch) {
           console.log('Password mismatch for admin:', user.id);
-          return res.status(401).json({ error: 'Invalid password' });
+          return wrong();
         }
 
         console.log('Admin login successful:', user.id);
+        await loginPassed(pool, loginValue, ip).catch(() => {});
+        const weak = password.length < 8;
+        await pool.query('UPDATE admin_users SET password_weak = $1 WHERE id = $2', [weak, user.id]).catch(() => {});
         const role = (user.role === 'coach' ? 'coach' : 'admin') as AuthTokenRole;
         await setFreshSession(req, {
           userId: user.id,
@@ -4572,20 +4581,21 @@ async function startServer() {
           name: user.name,
           id: user.id,
           coach_id: user.coach_id || null,
+          must_change_password: weak,
           token: createAuthToken({ id: user.id, role }),
           redirect: '/admin'
         });
       }
     } catch (error) {
       console.error('Login error:', error);
-      res.status(500).json({ error: 'Server error: ' + (error as any).message });
+      res.status(500).json({ error: 'Не вдалося увійти. Спробуйте ще раз' });
     }
   };
 
   const authLimiter = rateLimit({
     windowMs: 15 * 60 * 1000,
     max: 30,
-    message: { error: 'Too many login attempts. Please try again later.' },
+    message: { error: 'Забагато спроб входу. Спробуйте через 15 хвилин' },
     standardHeaders: true,
     legacyHeaders: false,
     skipSuccessfulRequests: true,
@@ -4607,7 +4617,8 @@ async function startServer() {
       isAdmin: true,
       role: user?.role || 'admin',
       name: user?.name,
-      coach_id: user?.coach_id || null
+      coach_id: user?.coach_id || null,
+      must_change_password: user?.password_weak === true
     });
   });
 
@@ -4622,51 +4633,74 @@ async function startServer() {
     }
   });
 
-  app.post("/api/admin/users", requireStaff, async (req, res) => {
-    if ((req as any).user.role !== 'admin') return res.status(403).json({ error: "Forbidden" });
-    const { login, password, role, name, coach_id } = req.body;
+  const staffForm = (body: any) => {
+    const role = body?.role === 'admin' ? 'admin' : 'coach';
+    const coachId = Number(body?.coach_id) || null;
+    const login = normalizeLogin(body?.login);
+    if (!login) return { error: 'Вкажіть логін' };
+    if (role === 'coach' && !coachId) return { error: 'Оберіть картку тренера: без неї він не побачить своїх учнів' };
+    if (body?.password && String(body.password).length < 8) return { error: 'Пароль: щонайменше 8 символів' };
+    return { login, role, coachId, name: String(body?.name || '').trim() || login };
+  };
+  const staffError = (res: express.Response, e: any) => e?.code === '23505'
+    ? res.status(409).json({ error: 'Такий логін уже є' })
+    : (console.error('Staff account failed:', e), res.status(500).json({ error: 'Не вдалося зберегти акаунт' }));
+
+  app.post("/api/admin/users", requireAdmin, async (req, res) => {
+    const form = staffForm(req.body);
+    if ('error' in form) return res.status(400).json({ error: form.error });
+    if (!req.body?.password) return res.status(400).json({ error: 'Вкажіть пароль' });
     try {
-      const hashedPassword = await bcrypt.hash(password, 10);
-      await pool.query(
-        "INSERT INTO admin_users (login, password, role, name, coach_id) VALUES ($1, $2, $3, $4, $5)",
-        [login, hashedPassword, role || 'coach', name, coach_id]
+      const made = await pool.query(
+        "INSERT INTO admin_users (login, password, role, name, coach_id, password_changed_at) VALUES ($1, $2, $3, $4, $5, NOW()) RETURNING id",
+        [form.login, await bcrypt.hash(String(req.body.password), 10), form.role, form.name, form.coachId]
       );
+      logAuditAction((req as any).user?.id || null, 'admin', `Новий акаунт: ${form.name} (${form.role === 'admin' ? 'адміністратор' : 'тренер'})`, 'admin_user', made.rows[0].id, {});
+      sendTelegramMessage(`<b>Новий акаунт у системі</b>\n${escapeTelegramHtml(form.name)}, ${form.role === 'admin' ? 'адміністратор' : 'тренер'}`).catch(() => {});
       res.json({ success: true });
-    } catch (e) {
-      res.status(500).json({ error: "Failed to create admin user" });
-    }
+    } catch (e) { staffError(res, e); }
   });
 
-  app.put("/api/admin/users/:id", requireStaff, async (req, res) => {
-    if ((req as any).user.role !== 'admin') return res.status(403).json({ error: "Forbidden" });
-    const { login, password, role, name, coach_id } = req.body;
+  app.put("/api/admin/users/:id", requireAdmin, async (req, res) => {
+    const id = Number(req.params.id) || 0;
+    const form = staffForm(req.body);
+    if ('error' in form) return res.status(400).json({ error: form.error });
     try {
-      if (password) {
-        const hashedPassword = await bcrypt.hash(password, 10);
-        await pool.query(
-          "UPDATE admin_users SET login = $1, password = $2, role = $3, name = $4, coach_id = $5 WHERE id = $6",
-          [login, hashedPassword, role, name, coach_id, req.params.id]
-        );
-      } else {
-        await pool.query(
-          "UPDATE admin_users SET login = $1, role = $2, name = $3, coach_id = $4 WHERE id = $5",
-          [login, role, name, coach_id, req.params.id]
-        );
+      if (form.role !== 'admin' && id === Number((req as any).user?.id)) return res.status(409).json({ error: 'Собі роль адміністратора забрати не можна' });
+      await pool.query("UPDATE admin_users SET login = $1, role = $2, name = $3, coach_id = $4 WHERE id = $5", [form.login, form.role, form.name, form.coachId, id]);
+      if (req.body?.password) {
+        await pool.query('UPDATE admin_users SET password = $1, password_changed_at = NOW(), password_weak = FALSE WHERE id = $2', [await bcrypt.hash(String(req.body.password), 10), id]);
       }
-      res.json({ success: true });
-    } catch (e) {
-      res.status(500).json({ error: "Failed to update admin user" });
-    }
+      logAuditAction((req as any).user?.id || null, 'admin', `Змінено акаунт: ${form.name}${req.body?.password ? ', новий пароль' : ''}`, 'admin_user', id, {});
+      res.json({ success: true, self: id === Number((req as any).user?.id) && Boolean(req.body?.password) });
+    } catch (e) { staffError(res, e); }
   });
 
-  app.delete("/api/admin/users/:id", requireStaff, async (req, res) => {
-    if ((req as any).user.role !== 'admin') return res.status(403).json({ error: "Forbidden" });
+  app.delete("/api/admin/users/:id", requireAdmin, async (req, res) => {
+    const id = Number(req.params.id) || 0;
+    if (id === Number((req as any).user?.id)) return res.status(409).json({ error: 'Свій акаунт видалити не можна' });
     try {
-      await pool.query("DELETE FROM admin_users WHERE id = $1", [req.params.id]);
+      const gone = await pool.query("DELETE FROM admin_users WHERE id = $1 RETURNING name, login", [id]);
+      if (gone.rows[0]) logAuditAction((req as any).user?.id || null, 'admin', `Видалено акаунт: ${gone.rows[0].name || gone.rows[0].login}`, 'admin_user', id, {});
       res.json({ success: true });
-    } catch (e) {
-      res.status(500).json({ error: "Failed to delete admin user" });
-    }
+    } catch (e) { staffError(res, e); }
+  });
+
+  // ---------- Кошик: видалене можна повернути 30 днів ----------
+  app.get('/api/admin/trash', requireOffice, async (_req, res) => {
+    try {
+      await pool.query("DELETE FROM deleted_records WHERE created_at < NOW() - INTERVAL '30 days'");
+      res.json((await pool.query(`SELECT id, kind, title, deleted_by, created_at FROM deleted_records ORDER BY id DESC LIMIT 100`)).rows);
+    } catch (e) { console.error('Trash failed:', e); res.status(500).json({ error: 'Не вдалося відкрити кошик' }); }
+  });
+
+  app.post('/api/admin/trash/:id/restore', requireOffice, async (req, res) => {
+    try {
+      const title = await inTransaction(pool, (db: any) => restoreRecord(db, Number(req.params.id) || 0));
+      if (!title) return res.status(404).json({ error: 'У кошику цього вже немає' });
+      logAuditAction((req as any).user?.id || null, 'admin', `Повернуто з кошика: ${title}`, 'trash', Number(req.params.id), {});
+      res.json({ success: true, title });
+    } catch (e) { console.error('Restore failed:', e); res.status(500).json({ error: 'Не вдалося повернути' }); }
   });
 
   // Пуш-сповіщення: ключ для браузера, підписка і відписка
@@ -4758,40 +4792,42 @@ async function startServer() {
   });
 
   app.post('/api/auth/change-password', requireAuth, async (req, res) => {
-    if (!pool) return res.status(500).json({ error: "Database not configured" });
-
     const user = (req as any).user;
-    if (!user?.id || user.role === 'parent') {
-      return res.status(403).json({ error: 'Forbidden' });
-    }
-
-    const { currentPassword, newPassword } = req.body;
-    if (!currentPassword || !newPassword) {
-      return res.status(400).json({ error: 'Current and new password are required' });
-    }
-    if (String(newPassword).length < 8) {
-      return res.status(400).json({ error: 'New password must be at least 8 characters' });
-    }
+    const { currentPassword, newPassword } = req.body || {};
+    if (!user?.id) return res.status(403).json({ error: 'Немає доступу' });
+    if (!currentPassword || typeof newPassword !== 'string') return res.status(400).json({ error: 'Введіть старий і новий пароль' });
+    const parent = user.role === 'parent';
+    const least = parent ? 6 : 8;
+    if (newPassword.trim().length < least) return res.status(400).json({ error: `Новий пароль: щонайменше ${least} символів` });
+    if (newPassword === currentPassword) return res.status(400).json({ error: 'Новий пароль такий самий, як старий' });
+    const key = `change:${user.role}:${user.id}`;
+    const wait = await loginWait(pool, key, '').catch(() => 0);
+    if (wait > 0) return res.status(429).json({ error: `Забагато спроб. Спробуйте через ${wait} хв` });
 
     try {
-      const result = await pool.query("SELECT password FROM admin_users WHERE id = $1 LIMIT 1", [user.id]);
-      if (result.rows.length === 0) return res.status(404).json({ error: 'User not found' });
-
-      const storedPassword = result.rows[0].password;
-      const passwordMatches = isBcryptHash(storedPassword)
-        ? await bcrypt.compare(currentPassword, storedPassword)
-        : currentPassword === storedPassword;
-
-      if (!passwordMatches) {
-        return res.status(401).json({ error: 'Current password is incorrect' });
+      const token = String(req.headers.authorization || '').startsWith('Bearer ') ? verifyAuthToken(String(req.headers.authorization).slice(7)) : null;
+      const accessId = parent ? Number(token?.accessId ?? (req.session as any).parentAccessId) || null : null;
+      const stored = parent
+        ? (accessId ? await pool.query('SELECT password_hash AS hash FROM participant_accesses WHERE id = $1', [accessId]) : await pool.query('SELECT parent_password AS hash, parent_login FROM participants WHERE id = $1', [user.id]))
+        : await pool.query('SELECT password AS hash FROM admin_users WHERE id = $1', [user.id]);
+      if (!stored.rows[0]) return res.status(404).json({ error: 'Акаунт не знайдено' });
+      if (!(await checkPassword(currentPassword, stored.rows[0].hash))) {
+        await loginFailed(pool, key, '').catch(() => {});
+        return res.status(400).json({ error: 'Старий пароль неправильний' });
       }
-
-      const hashedPassword = await bcrypt.hash(String(newPassword), 10);
-      await pool.query("UPDATE admin_users SET password = $1 WHERE id = $2", [hashedPassword, user.id]);
-      res.json({ success: true });
+      const hash = await bcrypt.hash(newPassword.trim(), 10);
+      if (!parent) {
+        await pool.query('UPDATE admin_users SET password = $1, password_changed_at = NOW(), password_weak = FALSE WHERE id = $2', [hash, user.id]);
+        logAuditAction(user.id, user.role || 'admin', 'Змінено свій пароль', 'admin_user', user.id, {});
+        sendTelegramMessage(`<b>Змінено пароль</b>\n${escapeTelegramHtml(user.name || user.login || 'Акаунт')}. Якщо це не ви, задайте новий пароль у розділі «Акаунти».`).catch(() => {});
+      } else if (accessId) await pool.query('UPDATE participant_accesses SET password_hash = $1, password_changed_at = NOW() WHERE id = $2', [hash, accessId]);
+      else await pool.query('UPDATE participants SET parent_password = $1, password_changed_at = NOW() WHERE id = $2 OR (parent_login IS NOT NULL AND LOWER(TRIM(parent_login)) = LOWER(TRIM($3)))', [hash, user.id, stored.rows[0].parent_login]);
+      (req.session as any).loginAt = Math.floor(Date.now() / 1000);
+      // Інші пристрої вийдуть з кабінету, цей лишається.
+      res.json({ success: true, token: createAuthToken({ id: user.id, role: parent ? 'parent' : user.role === 'coach' ? 'coach' : 'admin', accessId }) });
     } catch (e) {
       console.error('Password change failed:', e);
-      res.status(500).json({ error: 'Failed to change password' });
+      res.status(500).json({ error: 'Не вдалося змінити пароль' });
     }
   });
 
@@ -4848,7 +4884,10 @@ async function startServer() {
     }
   });
 
-  app.post("/api/register-member", async (req, res) => {
+  // Нова анкета на вже відомий телефон відкривала б чужий кабінет, тому тут потрібен пароль цієї сімʼї.
+  const registerLimiter = rateLimit({ windowMs: 60 * 60 * 1000, max: 12, message: { error: 'Забагато реєстрацій поспіль. Спробуйте за годину або напишіть тренеру' }, standardHeaders: true, legacyHeaders: false, validate: false });
+
+  app.post("/api/register-member", registerLimiter, async (req, res) => {
     if (!pool) return res.status(500).json({ error: "Database not configured" });
     const {
       children,
@@ -4867,21 +4906,24 @@ async function startServer() {
     const membersToSave = registrationType === 'adult' ? submittedMembers.slice(0, 1) : submittedMembers;
 
     if (membersToSave.length === 0) {
-      return res.status(400).json({ error: "No member data provided" });
+      return res.status(400).json({ error: "Додайте учня" });
     }
 
-    const contactPhone = parent_phone || phone;
-    const normalizedPhone = normalizePhone(contactPhone);
-    const parent_login = normalizedPhone || `user_${Math.random().toString(36).substring(2, 8)}`;
+    const contactPhone = uaPhone(parent_phone || phone);
+    let parent_login = contactPhone;
     const rawPassword = password;
     const contactEmail = String(parent_email || email || '').trim().toLowerCase();
 
-    if (!rawPassword) {
-      return res.status(400).json({ error: "Password is required" });
+    if (digitsOf(contactPhone).length < 9) {
+      return res.status(400).json({ error: "Вкажіть телефон повністю" });
+    }
+
+    if (typeof rawPassword !== 'string' || rawPassword.length < 4) {
+      return res.status(400).json({ error: "Пароль: щонайменше 4 символи" });
     }
 
     if (!contactEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(contactEmail)) {
-      return res.status(400).json({ error: "Valid email is required" });
+      return res.status(400).json({ error: "Вкажіть правильну пошту" });
     }
 
     const hasMissingName = membersToSave.some((member: any) => {
@@ -4890,7 +4932,7 @@ async function startServer() {
     });
 
     if (hasMissingName) {
-      return res.status(400).json({ error: "Member name is required" });
+      return res.status(400).json({ error: "Вкажіть імʼя учня" });
     }
 
     try {
@@ -4904,14 +4946,35 @@ async function startServer() {
     }
 
     try {
-      const hashedPassword = await bcrypt.hash(rawPassword, 10);
+      const guard = `register:${digitsOf(contactPhone).slice(-9)}`;
+      const wait = await loginWait(pool, guard, '').catch(() => 0);
+      if (wait > 0) return res.status(429).json({ error: `Забагато спроб. Спробуйте через ${wait} хв` });
+      const family = await phoneOwners(pool, contactPhone);
+      let familyHash = '';
+      if (family.length) {
+        for (const member of family) {
+          if (await checkPassword(rawPassword, member.hash)) { familyHash = member.hash; parent_login = member.parent_login || parent_login; break; }
+        }
+        if (!familyHash) {
+          await loginFailed(pool, guard, '').catch(() => {});
+          return res.status(409).json({ error: 'Цей телефон уже має кабінет. Щоб додати дитину, введіть пароль від нього. Не памʼятаєте пароль: напишіть тренеру, він дасть новий' });
+        }
+        const nameKey = (v: unknown) => String(v || '').toLowerCase().replace(/\s+/g, ' ').trim();
+        const twin = membersToSave.find((m: any) => family.some((f) => nameKey(f.name) === nameKey(m?.name || parent_name)));
+        if (twin) return res.status(409).json({ error: `${String(twin.name || parent_name).trim()}: така анкета вже є. Увійдіть у кабінет` });
+      }
+      if (!familyHash && rawPassword.length < 6) return res.status(400).json({ error: 'Пароль: щонайменше 6 символів' });
+      const hashedPassword = familyHash || await bcrypt.hash(rawPassword, 10);
       const results: number[] = [];
 
       for (const member of membersToSave) {
         const { age, birthday, group_id, belt } = member;
         const memberName = String(member.name || parent_name || '').trim();
         const storedParentName = registrationType === 'adult' ? memberName : parent_name;
-        const storedPhone = registrationType === 'adult' ? contactPhone : (member.phone || phone || null);
+        // Окремий телефон дитини беремо, лише якщо він не з чужої сімʼї.
+        const ownPhone = member.phone ? uaPhone(member.phone) : '';
+        const foreign = ownPhone && digitsOf(ownPhone).slice(-9) !== digitsOf(contactPhone).slice(-9) && (await phoneOwners(pool, ownPhone)).length > 0;
+        const storedPhone = registrationType === 'adult' ? contactPhone : (ownPhone && !foreign ? ownPhone : null);
 
         const result = await pool.query(
           "INSERT INTO participants (name, age, birthday, group_id, parent_name, phone, parent_phone, parent_login, parent_password, email, member_type, belt, payment_status, status) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14) RETURNING id",
@@ -4942,6 +5005,8 @@ async function startServer() {
 
       if (results.length > 0) {
         (req.session as any).participantId = results[0];
+        (req.session as any).parentAccessId = null;
+        (req.session as any).loginAt = Math.floor(Date.now() / 1000);
         return req.session.save((err) => {
           if (err) console.error('Session save error after registration:', err);
           const botUsername = process.env.TELEGRAM_BOT_USERNAME || 'BlackBearDojoBot';
@@ -4951,7 +5016,7 @@ async function startServer() {
             login: parent_login,
             password: rawPassword,
             participantIds: results,
-            telegramConnectUrl: telegram_opt_in ? `https://t.me/${botUsername}?start=p_${results[0]}` : null
+            telegramConnectUrl: telegram_opt_in ? `https://t.me/${botUsername}?start=p_${results[0]}_${createTelegramStartSignature('parent', results[0])}` : null
           });
         });
       }
@@ -4966,108 +5031,32 @@ async function startServer() {
       });
     } catch (e) {
       console.error('Registration failed:', e);
-      res.status(500).json({ error: "Failed to register members" });
+      res.status(500).json({ error: "Не вдалося зберегти анкету. Спробуйте ще раз" });
     }
   });
 
-  app.post("/api/register-member-legacy", async (req, res) => {
-    if (!pool) return res.status(500).json({ error: "Database not configured" });
-    const { children, parent_name, phone, parent_phone, password } = req.body;
-
-    if (!children || !Array.isArray(children) || children.length === 0) {
-      return res.status(400).json({ error: "No children data provided" });
-    }
-
-    // Use provided phone as login, or generate if missing
-    const contactPhone = parent_phone || phone;
-    const normalizedPhone = normalizePhone(contactPhone);
-    const parent_login = normalizedPhone || `user_${Math.random().toString(36).substring(2, 8)}`;
-    const rawPassword = password;
-
-    if (!rawPassword) {
-      return res.status(400).json({ error: "Password is required" });
-    }
-
-    try {
-      const hashedPassword = await bcrypt.hash(rawPassword, 10);
-      const results = [];
-
-      for (const child of children) {
-        const { name, age, birthday, group_id, belt } = child;
-        const result = await pool.query(
-          "INSERT INTO participants (name, age, birthday, group_id, parent_name, phone, parent_phone, parent_login, parent_password, belt, payment_status, status) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12) RETURNING id",
-          [name, age, birthday || null, group_id || null, parent_name, phone, contactPhone, parent_login, hashedPassword, normalizeBeltName(belt), 'unpaid', 'new']
-        );
-        results.push(result.rows[0].id);
-      }
-
-      console.log('Member registration saved; Telegram delivery disabled to keep the bot quiet.');
-
-      // Auto-login: set session for the first registered child
-      if (results.length > 0) {
-        (req.session as any).participantId = results[0];
-        return req.session.save((err) => {
-          if (err) console.error('Session save error after registration:', err);
-          res.json({
-            success: true,
-            count: children.length,
-            login: parent_login,
-            password: rawPassword
-          });
-        });
-      }
-
-      res.json({
-        success: true,
-        count: children.length,
-        login: parent_login,
-        password: rawPassword
-      });
-    } catch (e) {
-      console.error('Registration failed:', e);
-      res.status(500).json({ error: "Failed to register members" });
-    }
-  });
-
+  /** Новий пароль для батьків: тренер бачить його один раз, старі входи закриваються. */
   app.post("/api/parent/send-credentials", requireStaff, async (req, res) => {
-    if (!pool) return res.status(500).json({ error: "Database not configured" });
-    const { participantId } = req.body;
-
+    const participantId = Number(req.body?.participantId) || 0;
+    const user = (req as any).user;
     try {
-      if (!(await canAccessParticipant((req as any).user, participantId))) return res.status(403).json({ error: 'Це учень іншого тренера' });
-      const result = await pool.query(
-        "SELECT name, parent_login, parent_password, telegram_chat_id, parent_name FROM participants WHERE id = $1",
-        [participantId]
-      );
-
-      if (result.rows.length === 0) return res.status(404).json({ error: "Participant not found" });
-
-      const p = result.rows[0];
-      const isHashed = isBcryptHash(p.parent_password);
-      const passwordDisplay = isHashed ? "******** (зашифровано)" : p.parent_password;
-
-      const message = `
-<b>👋 Вітаємо у нашому Додзьо!</b>
-
-Ось ваші дані для входу в особистий кабінет батьків:
-<b>Учень:</b> ${p.name}
-<b>Логін:</b> <code>${p.parent_login}</code>
-<b>Пароль:</b> <code>${passwordDisplay}</code>
-${isHashed ? '\n<i>Примітка: Ваш пароль зашифровано. Якщо ви його забули, зверніться до адміністратора для скидання.</i>\n' : ''}
-<b>Посилання:</b> ${process.env.APP_URL || 'https://ais-dev-52dzs75wldpn6rggyas75b-286910022589.europe-west2.run.app'}/portal
-
-<i>Зберігайте ці дані в надійному місці.</i>
-      `;
-
+      if (!(await canAccessParticipant(user, participantId))) return res.status(403).json({ error: 'Це учень іншого тренера' });
+      const p = (await pool.query("SELECT id, name, parent_login, phone, parent_phone, telegram_chat_id FROM participants WHERE id = $1", [participantId])).rows[0];
+      if (!p) return res.status(404).json({ error: 'Учня не знайдено' });
+      const login = p.parent_login || uaPhone(p.parent_phone || p.phone) || `parent_${p.id}`;
+      const password = String(crypto.randomInt(10_000_000, 100_000_000));
+      await pool.query(
+        'UPDATE participants SET parent_login = COALESCE(NULLIF(parent_login, \'\'), $1), parent_password = $2, password_changed_at = NOW() WHERE id = $3 OR (parent_login IS NOT NULL AND LOWER(TRIM(parent_login)) = LOWER(TRIM($1)))',
+        [login, await bcrypt.hash(password, 10), p.id]);
+      logAuditAction(user.id || null, user.role || 'admin', `Новий пароль для батьків: ${p.name}`, 'participant', p.id, {});
+      const url = `${getAppBaseUrl(req)}/parent`;
       if (p.telegram_chat_id) {
-        await sendTelegramMessage(message, p.telegram_chat_id);
-        res.json({ success: true, message: "Credentials sent via Telegram" });
-      } else {
-        res.status(400).json({ error: "Telegram Chat ID not set for this participant" });
+        await sendTelegramMessage(`<b>Вхід у кабінет батьків Black Bear Dojo</b>\nУчень: ${escapeTelegramHtml(p.name)}\nЛогін: <code>${escapeTelegramHtml(login)}</code>\nПароль: <code>${password}</code>\n${url}\n\nПароль можна змінити в кабінеті, у меню.`, p.telegram_chat_id);
       }
+      res.json({ success: true, login, password, url, telegram: Boolean(p.telegram_chat_id), phone: p.parent_phone || p.phone || '' });
     } catch (e) {
-      console.error(e);
-      res.status(500).json({ error: "Failed to send credentials" });
+      console.error('Parent password reset failed:', e);
+      res.status(500).json({ error: 'Не вдалося створити новий пароль' });
     }
   });
 
@@ -5795,9 +5784,16 @@ ${isHashed ? '\n<i>Примітка: Ваш пароль зашифровано.
       return res.status(400).json({ error: 'Оберіть свою групу для учня' });
     }
 
+    if (req.body.force !== true) {
+      const twin = (await pool.query(
+        `SELECT p.name, g.name AS group_name FROM participants p LEFT JOIN groups g ON g.id = p.group_id
+          WHERE LOWER(REGEXP_REPLACE(TRIM(p.name), '\\s+', ' ', 'g')) = LOWER($1) LIMIT 1`, [String(name).replace(/\s+/g, ' ').trim()])).rows[0];
+      if (twin) return res.status(409).json({ duplicate: true, error: `${twin.name} уже є${twin.group_name ? ` у групі «${twin.group_name}»` : ''}` });
+    }
+
     // Auto-generate credentials if missing
-    const finalLogin = normalizeLogin(parent_login) || normalizeLogin(phone) || `parent_${Math.random().toString(36).substring(2, 8)}`;
-    const rawPassword = parent_password || Math.random().toString(36).substring(2, 10);
+    const finalLogin = normalizeLogin(parent_login) || uaPhone(parent_phone || phone) || `parent_${Math.random().toString(36).substring(2, 8)}`;
+    const rawPassword = parent_password || String(crypto.randomInt(10_000_000, 100_000_000));
 
     try {
       const accessDuplicate = await pool.query(
@@ -5807,7 +5803,7 @@ ${isHashed ? '\n<i>Примітка: Ваш пароль зашифровано.
         [finalLogin]
       );
       if (accessDuplicate.rows.length > 0) {
-        return res.status(409).json({ error: "This login is already used by a family access" });
+        return res.status(409).json({ error: "Такий логін уже є в сімейному доступі" });
       }
 
       let hashedPassword = rawPassword;
@@ -5926,7 +5922,7 @@ ${isHashed ? '\n<i>Примітка: Ваш пароль зашифровано.
           [updateData.parent_login]
         );
         if (accessDuplicate.rows.length > 0) {
-          return res.status(409).json({ error: "This login is already used by a family access" });
+          return res.status(409).json({ error: "Такий логін уже є в сімейному доступі" });
         }
       }
 
@@ -5941,6 +5937,7 @@ ${isHashed ? '\n<i>Примітка: Ваш пароль зашифровано.
       // Handle password hashing if a real new password was provided.
       if (updateData.parent_password && !isBcryptHash(updateData.parent_password)) {
         updateData.parent_password = await bcrypt.hash(updateData.parent_password, 10);
+        updateData.password_changed_at = new Date();
       }
 
       // Handle empty birthday
@@ -5982,6 +5979,7 @@ ${isHashed ? '\n<i>Примітка: Ваш пароль зашифровано.
         if (updateData.parent_password) {
           syncFields.push(`parent_password = $${syncValues.length + 1}`);
           syncValues.push(updateData.parent_password);
+          syncFields.push('password_changed_at = NOW()');
         }
         if (updateData.parent_phone !== undefined) {
           syncFields.push(`parent_phone = $${syncValues.length + 1}`);
@@ -6011,6 +6009,14 @@ ${isHashed ? '\n<i>Примітка: Ваш пароль зашифровано.
       res.status(500).json({ error: "Failed to update participant" });
     }
   });
+
+  // Батьки можуть вписати в доступ лише телефон своєї сімʼї: чужий номер відкрив би чужий кабінет.
+  const foreignAccessPhone = async (user: any, ...values: unknown[]) => {
+    if (user?.role !== 'parent') return false;
+    const own = new Set(await getParentFamilyParticipantIds(Number(user.id)));
+    for (const value of values) if ((await phoneOwners(pool, value)).some((p) => !own.has(Number(p.id)))) return true;
+    return false;
+  };
 
   app.get("/api/participants/:id/accesses", requireAuth, async (req, res) => {
     if (!pool) return res.status(500).json({ error: "Database not configured" });
@@ -6047,15 +6053,16 @@ ${isHashed ? '\n<i>Примітка: Ваш пароль зашифровано.
       const { access_type, name, phone, login, password, email, can_login } = req.body;
       const finalLogin = normalizeLogin(login) || normalizePhone(phone || '');
       if (!finalLogin) {
-        return res.status(400).json({ error: "Login or phone is required" });
+        return res.status(400).json({ error: "Вкажіть телефон або логін" });
       }
+      if (await foreignAccessPhone(user, phone, finalLogin)) return res.status(409).json({ error: 'Цей телефон уже належить іншій сімʼї в клубі' });
       if (!password || String(password).length < 4) {
-        return res.status(400).json({ error: "Password must be at least 4 characters" });
+        return res.status(400).json({ error: "Пароль: щонайменше 4 символи" });
       }
 
       const primaryConflict = await findBlockingPrimaryCredential(finalLogin, participantId);
       if (primaryConflict) {
-        return res.status(409).json({ error: "This phone/login is already used as a primary parent login" });
+        return res.status(409).json({ error: "Цей телефон уже є основним входом" });
       }
 
       const duplicate = await pool.query(
@@ -6065,7 +6072,7 @@ ${isHashed ? '\n<i>Примітка: Ваш пароль зашифровано.
         [finalLogin]
       );
       if (duplicate.rows.length > 0) {
-        return res.status(409).json({ error: "This login is already connected to a child account" });
+        return res.status(409).json({ error: "Такий логін уже є" });
       }
 
       const hashedPassword = await bcrypt.hash(String(password), 10);
@@ -6117,12 +6124,13 @@ ${isHashed ? '\n<i>Примітка: Ваш пароль зашифровано.
       const { access_type, name, phone, login, password, email, can_login } = req.body;
       const finalLogin = normalizeLogin(login) || normalizePhone(phone || '');
       if (!finalLogin) {
-        return res.status(400).json({ error: "Login or phone is required" });
+        return res.status(400).json({ error: "Вкажіть телефон або логін" });
       }
+      if (await foreignAccessPhone(user, phone, finalLogin)) return res.status(409).json({ error: 'Цей телефон уже належить іншій сімʼї в клубі' });
 
       const primaryConflict = await findBlockingPrimaryCredential(finalLogin, participantId);
       if (primaryConflict) {
-        return res.status(409).json({ error: "This phone/login is already used as a primary parent login" });
+        return res.status(409).json({ error: "Цей телефон уже є основним входом" });
       }
 
       const duplicate = await pool.query(
@@ -6132,7 +6140,7 @@ ${isHashed ? '\n<i>Примітка: Ваш пароль зашифровано.
         [finalLogin, accessId]
       );
       if (duplicate.rows.length > 0) {
-        return res.status(409).json({ error: "This login is already connected to a child account" });
+        return res.status(409).json({ error: "Такий логін уже є" });
       }
 
       const fields = [
@@ -6155,10 +6163,10 @@ ${isHashed ? '\n<i>Примітка: Ваш пароль зашифровано.
 
       if (password && !isMaskedPassword(password)) {
         if (String(password).length < 4) {
-          return res.status(400).json({ error: "Password must be at least 4 characters" });
+          return res.status(400).json({ error: "Пароль: щонайменше 4 символи" });
         }
         values.push(await bcrypt.hash(String(password), 10));
-        fields.push(`password_hash = $${values.length}`);
+        fields.push(`password_hash = $${values.length}`, 'password_changed_at = NOW()');
       }
 
       values.push(accessId, participantId);
@@ -6223,8 +6231,8 @@ ${isHashed ? '\n<i>Примітка: Ваш пароль зашифровано.
           'SELECT EXISTS (SELECT 1 FROM payments WHERE participant_id = $1) OR EXISTS (SELECT 1 FROM attendance WHERE participant_id = $1) AS has', [req.params.id]);
         if (history.rows[0]?.has) return res.status(409).json({ error: 'В учня є оплати або відвідування. Поставте статус «Архів», щоб історія лишилась' });
       }
-      const gone = await pool.query("DELETE FROM participants WHERE id = $1 RETURNING name", [req.params.id]);
-      if (gone.rows[0]) logAuditAction(user.id || null, user.role || 'admin', `Видалено учня: ${gone.rows[0].name}`, 'participant', Number(req.params.id), {});
+      const gone = await inTransaction(pool, (db: any) => trashParticipant(db, Number(req.params.id), String(user.name || user.login || '')));
+      if (gone) logAuditAction(user.id || null, user.role || 'admin', `Видалено учня: ${gone}`, 'participant', Number(req.params.id), {});
       res.json({ success: true });
     } catch (e) {
       res.status(500).json({ error: "Failed to delete participant" });
@@ -7996,7 +8004,8 @@ ${isHashed ? '\n<i>Примітка: Ваш пароль зашифровано.
         return res.status(403).json({ error: "Forbidden" });
       }
 
-      if (!['present', 'absent', 'excused', 'late'].includes(String(status)) || !date) {
+      // null знімає помилкову відмітку: день знову «не відмічено», бали за нього зникають.
+      if ((status !== null && !['present', 'absent', 'excused', 'late'].includes(String(status))) || !date) {
         return res.status(400).json({ error: "Вкажіть дату і статус" });
       }
       const points = await inTransaction(pool, (db) => saveAttendance(db, {
@@ -8010,7 +8019,7 @@ ${isHashed ? '\n<i>Примітка: Ваш пароль зашифровано.
       const coachId = (req as any).user?.id || null;
       const userRole = (req as any).user?.role || 'coach';
 
-      logAuditAction(coachId, userRole, `Відмічено відвідування: ${status}`, 'attendance', participant_id, { date });
+      logAuditAction(coachId, userRole, `Відмічено відвідування: ${status || 'знято'}`, 'attendance', participant_id, { date });
 
       res.json({ success: true, rank_points: points });
     } catch (e) {
@@ -8541,7 +8550,8 @@ ${isHashed ? '\n<i>Примітка: Ваш пароль зашифровано.
         if (familyIds.includes(Number(childId))) {
           (req.session as any).participantId = childId;
           return req.session.save(() => {
-            res.json({ success: true, token: createAuthToken({ id: childId, role: 'parent' }) });
+            const current = String(req.headers.authorization || '').startsWith('Bearer ') ? verifyAuthToken(String(req.headers.authorization).slice(7)) : null;
+            res.json({ success: true, token: createAuthToken({ id: childId, role: 'parent', accessId: current?.accessId ?? (req.session as any).parentAccessId ?? null }) });
           });
         }
         res.status(403).json({ error: "Forbidden" });

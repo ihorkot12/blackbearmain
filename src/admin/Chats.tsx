@@ -66,6 +66,8 @@ export const Chats = ({ role, initialAction, onActionComplete }: { role: string;
         ? `Доброго дня! Нагадуємо про оплату за навчання для ${chat.name}. Дякуємо!`
         : `Доброго дня! Давно не бачили ${chat.name} на тренуваннях. Все гаразд?`);
     }
+    const direct = initialAction.match(/^chat:(\d+)$/);
+    if (direct) setOpenId(Number(direct[1]));
     onActionComplete?.();
   }, [state, initialAction, chats]);
 

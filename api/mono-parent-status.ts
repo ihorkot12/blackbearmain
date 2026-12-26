@@ -1,3 +1,4 @@
+import { parentSessionAlive } from './_shared/security.js';
 import crypto from 'crypto';
 import fetch from 'node-fetch';
 import { bookCardPayment, createCashClaim, ensureBillingSchema, getMonthlyDue, monthLabel, rolloverMonth } from './_shared/billing.js';
@@ -278,6 +279,7 @@ async function ensureSchema() {
 async function getPortalParticipantId(req: any): Promise<number | null> {
   const tokenPayload = getBearerPayload(req);
   if (tokenPayload?.role !== 'parent') return null;
+  if (!pool || !(await parentSessionAlive(pool, tokenPayload.sub, tokenPayload.accessId, tokenPayload.iat))) return null;
   return Number(tokenPayload.sub);
 }
 
@@ -288,6 +290,7 @@ async function getParentPortalAuth(req: any) {
 
   const participantId = Number(payload.sub);
   if (!Number.isInteger(participantId) || participantId <= 0) return null;
+  if (!(await parentSessionAlive(pool, participantId, payload.accessId, payload.iat))) return null;
 
   const participant = await pool.query(
     'SELECT id, name, member_type, parent_name, parent_phone, phone, parent_login FROM participants WHERE id = $1 LIMIT 1',

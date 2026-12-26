@@ -1,3 +1,4 @@
+import { parentSessionAlive } from './_shared/security.js';
 import crypto from 'crypto';
 import fetch from 'node-fetch';
 import pkg from 'pg';
@@ -182,6 +183,7 @@ async function getPortalParticipantId(req: any): Promise<number | null> {
 
   const tokenPayload = verifyAuthToken(authValue.slice('Bearer '.length));
   if (tokenPayload?.role !== 'parent') return null;
+  if (!pool || !(await parentSessionAlive(pool, tokenPayload.sub, tokenPayload.accessId, tokenPayload.iat))) return null;
   return Number(tokenPayload.sub);
 }
 

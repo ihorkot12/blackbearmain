@@ -1,3 +1,4 @@
+import { PasswordDialog } from './components/PasswordDialog';
 import React, { useState, useEffect } from 'react';
 import { Send, 
   ShoppingBag,
@@ -27,7 +28,8 @@ import { Send,
   Plus,
   Trash2,
   CalendarX,
-  Stethoscope
+  Stethoscope,
+  KeyRound
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { ClubEmblem } from './components/ClubEmblem';
@@ -195,6 +197,7 @@ const ParentPanel = () => {
   const [events, setEvents] = useState<any[]>([]);
   const [pointsLog, setPointsLog] = useState<any[]>([]);
   const [coachNotes, setCoachNotes] = useState<any[]>([]);
+  const [passwordOpen, setPasswordOpen] = useState(false);
   const [ratingsSummary, setRatingsSummary] = useState<any>(null);
   const [schedule, setSchedule] = useState<any[]>([]);
   const [payments, setPayments] = useState<any[]>([]);
@@ -845,6 +848,7 @@ const ParentPanel = () => {
   return (
     <div className="bb-calm min-h-screen bg-black text-white font-sans selection:bg-red-600/30">
       <Toaster position="top-right" theme="dark" richColors />
+      {passwordOpen && <PasswordDialog tokenKey="parent_token" least={6} onClose={() => setPasswordOpen(false)} />}
       {/* Mobile Header */}
       <div className="lg:hidden fixed top-0 left-0 right-0 h-16 bg-zinc-950 border-b border-white/5 z-[60] flex items-center justify-between px-4">
         <button type="button" onClick={() => switchParentTab('overview')} aria-label="Головна" className="flex min-h-11 items-center gap-3">
@@ -898,6 +902,7 @@ const ParentPanel = () => {
             <div className="mt-4 divide-y divide-white/10 overflow-hidden rounded-3xl border border-white/10 bg-zinc-900/50">
               <a href={KUMA_URL} className="flex min-h-14 items-center gap-4 px-5 font-semibold text-zinc-200"><Zap size={20} strokeWidth={1.8} className="text-zinc-400" /><span className="flex-1">Кіокушин з Кумою</span><ChevronRight size={18} className="text-zinc-600" /></a>
               <button type="button" onClick={() => { setIsMobileMenuOpen(false); setIsChildMode(true); window.scrollTo({ top: 0 }); }} className="flex min-h-14 w-full items-center gap-4 px-5 text-left font-semibold text-zinc-200"><Trophy size={20} strokeWidth={1.8} className="text-zinc-400" /><span className="flex-1">Режим спортсмена</span><ChevronRight size={18} className="text-zinc-600" /></button>
+              <button type="button" onClick={() => { setIsMobileMenuOpen(false); setPasswordOpen(true); }} className="flex min-h-14 w-full items-center gap-4 px-5 text-left font-semibold text-zinc-200"><KeyRound size={20} strokeWidth={1.8} className="text-zinc-400" />Змінити пароль</button>
               <button type="button" onClick={handleLogout} className="flex min-h-14 w-full items-center gap-4 px-5 text-left font-semibold text-zinc-200"><LogOut size={20} strokeWidth={1.8} className="text-zinc-400" />Вийти</button>
             </div>
             <a href="/account/delete" className="mt-4 flex min-h-11 items-center px-5 text-sm text-zinc-500">Видалити акаунт</a>
@@ -1005,6 +1010,7 @@ const ParentPanel = () => {
               )}
             </button>
             <div className="h-8 w-px bg-white/10" />
+            <button type="button" onClick={() => setPasswordOpen(true)} className="flex min-h-10 items-center gap-2 rounded-xl bg-white/5 px-4 text-sm font-semibold text-zinc-300 transition-colors hover:text-white"><KeyRound size={17} />Пароль</button>
             <button 
               onClick={handleLogout}
               className="flex items-center gap-3 px-4 py-2 bg-white/5 rounded-xl text-zinc-400 hover:text-red-500 transition-all group"

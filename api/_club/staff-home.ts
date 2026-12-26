@@ -139,6 +139,32 @@ export function registerStaffHome({ app, pool, requireStaff, canAccessParticipan
     res.json({ success: true, told });
   }));
 
+  /** Коротка картка учня: відвідування за 60 днів, медогляд, останні оплати, борг. */
+  app.get('/api/admin/student/:id', requireStaff, route('student card', async (req, res) => {
+    const id = Number(req.params.id);
+    if (!Number.isInteger(id) || id <= 0 || !(await canAccessParticipant((req as any).user, id))) return res.status(403).json({ error: 'Немає доступу' });
+    const today = kyivToday().date;
+    const [marks, payments, health, due] = await Promise.all([
+      pool.query(`SELECT to_char(date, 'YYYY-MM-DD') AS date, status FROM attendance WHERE participant_id = $1 AND date > $2::date - 60 ORDER BY date DESC`, [id, today]),
+      pool.query(`SELECT id, amount, to_char(date, 'YYYY-MM-DD') AS date, method FROM payments WHERE participant_id = $1 ORDER BY date DESC, id DESC LIMIT 3`, [id]),
+      pool.query(`SELECT to_char(valid_until, 'YYYY-MM-DD') AS until, note FROM participant_health_records WHERE participant_id = $1 AND kind = 'medical' AND status <> 'rejected' ORDER BY valid_until DESC NULLS LAST, id DESC LIMIT 1`, [id]).catch(() => ({ rows: [] })),
+      getMonthlyDue(pool, id).catch(() => null),
+    ]);
+    const was = (s: string) => s === 'present' || s === 'late';
+    const medical = health.rows[0];
+    res.json({
+      present: marks.rows.filter((m: any) => was(m.status)).length,
+      absent: marks.rows.filter((m: any) => m.status === 'absent').length,
+      last_present: marks.rows.find((m: any) => was(m.status))?.date || null,
+      marks: marks.rows.slice(0, 10),
+      payments: payments.rows,
+      due: Math.round(Number(due?.dueUah) || 0),
+      health: String(medical?.note || '').trim() || null,
+      medical_until: medical?.until || null,
+      medical_expired: Boolean(medical?.until && medical.until < today),
+    });
+  }));
+
   /** Скільки платить саме цей учень цього місяця: зі знижкою на сімʼю, УБД і перенесенням за хворобу. */
   app.get('/api/admin/due/:id', requireStaff, route('staff due', async (req, res) => {
     const id = Number(req.params.id);

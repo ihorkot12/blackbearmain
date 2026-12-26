@@ -1,3 +1,4 @@
+import { issuedBefore, parentSessionAlive } from './_shared/security.js';
 import crypto from 'crypto';
 import fetch from 'node-fetch';
 import pkg from 'pg';
@@ -173,13 +174,15 @@ async function getRequestUser(req: any): Promise<AuthenticatedUser | null> {
 
   if (payload.role === 'parent') {
     const result = await pool.query('SELECT id, name FROM participants WHERE id = $1 LIMIT 1', [id]);
-    if (!result.rows[0]) return null;
+    if (!result.rows[0] || !(await parentSessionAlive(pool, id, payload.accessId, payload.iat))) return null;
     return { id, role: 'parent', name: result.rows[0].name, accessId: payload.accessId ?? null };
   }
 
   const result = await pool.query('SELECT id, role, name, coach_id FROM admin_users WHERE id = $1 LIMIT 1', [id]);
   const user = result.rows[0];
   if (!user) return null;
+  const changed = await pool.query('SELECT password_changed_at FROM admin_users WHERE id = $1', [id]).catch(() => null);
+  if (issuedBefore(payload.iat, changed?.rows[0]?.password_changed_at)) return null;
   return {
     id,
     role: user.role === 'coach' ? 'coach' : 'admin',

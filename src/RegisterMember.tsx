@@ -675,11 +675,12 @@ export const RegisterMember = () => {
                     required
                     type="password"
                     aria-label="Пароль"
-                    placeholder="Мінімум 4 символи"
+                    placeholder="Від 6 символів"
                     className="w-full h-[60px] md:h-[64px] bg-black border border-white/5 rounded-2xl px-6 text-sm focus:border-red-600 focus:ring-1 focus:ring-red-600 transition-all outline-none"
                     value={accountInfo.password}
                     onChange={e => setAccountInfo({ ...accountInfo, password: e.target.value })}
                   />
+                  <p className="ml-3 text-sm text-zinc-400">Уже маєте кабінет? Введіть пароль від нього, і дитина додасться туди.</p>
                 </div>
 
                 <div className="space-y-2">

@@ -24,6 +24,10 @@ import { motion, AnimatePresence } from 'motion/react';
 import { ClubEmblem } from './components/ClubEmblem';
 import { BeltRequirementsCard, DuplicateMergePanel, HealthDocsPanel, DocumentsEditorCard } from './admin/StaffTools';
 import { ParticipantCards } from './admin/ParticipantCards';
+import { AccessDialog, StudentCard, makeParentPassword } from './admin/StudentCard';
+import { Trash } from './admin/Trash';
+import { clearMarks, dropMarks, keepMarks, pendingFor, usePendingMarks } from './admin/pendingMarks';
+import { PasswordDialog } from './components/PasswordDialog';
 import { RatingScreen } from './admin/RatingScreen';
 import { CoachRequestsPanel, useAbsences } from './admin/CoachRequests';
 import { AdminHome } from './admin/Home';
@@ -226,7 +230,7 @@ export const LoginPage = () => {
         localStorage.setItem('admin_name', data.name);
         navigate('/admin');
       } else {
-        setError('Неправильний логін або пароль');
+        setError((await res.json().catch(() => ({}))).error || 'Неправильний логін або пароль');
       }
     } catch (err) {
       setError('Помилка з\'єднання');
@@ -328,7 +332,7 @@ export const LoginPage = () => {
 
 const ADMIN_LAUNCH_TABS = new Set([
   'dashboard', 'today', 'attendance', 'parent_messages', 'homework', 'participants', 'groups', 'schedule', 'events', 'registrations', 'rating', 'rank_management',
-  'crm', 'leads', 'shop', 'shingi', 'manual', 'notifications', 'content', 'coaches', 'locations', 'admin_users', 'audit_logs', 'settings'
+  'crm', 'leads', 'shop', 'shingi', 'manual', 'notifications', 'content', 'coaches', 'locations', 'admin_users', 'audit_logs', 'trash', 'settings'
 ]);
 
 const getAdminLaunchParams = () => {
@@ -347,6 +351,8 @@ const getAdminLaunchParams = () => {
 export const AdminPage = () => {
   const launchParams = getAdminLaunchParams();
   const [activeTab, setActiveTab] = useState(launchParams.tab);
+  const [mustChange, setMustChange] = useState(false);
+  const [passwordOpen, setPasswordOpen] = useState(false);
   const [initialAction, setInitialAction] = useState<string | null>(launchParams.action);
   const mainContentRef = useRef<HTMLElement | null>(null);
   const [authChecked, setAuthChecked] = useState(false);
@@ -404,12 +410,13 @@ export const AdminPage = () => {
     } catch (e) {
       console.error('Failed to load Telegram link', e);
     }
-    window.open(`https://t.me/${botUsername}?start=c_${coachId}`, '_blank', 'noopener,noreferrer');
+    toast.error('Посилання не завантажилось. Спробуйте ще раз');
   };
 
   const navigate = useNavigate();
 
   const handleLogout = () => {
+    clearMarks();
     localStorage.removeItem('admin_token');
     navigate(homePath());
   };
@@ -456,10 +463,11 @@ export const AdminPage = () => {
         setRole(data.role || 'admin');
         setUserName(data.name || 'Адміністратор');
         setCoachId(data.coach_id || null);
+        setMustChange(data.must_change_password === true);
         setAuthChecked(true);
         
         // If coach and activeTab is restricted, switch to first allowed tab
-        if (data.role === 'coach' && ['leads', 'registrations', 'content', 'coaches', 'locations', 'settings', 'admin_users', 'notifications', 'audit_logs'].includes(activeTab)) {
+        if (data.role === 'coach' && ['leads', 'registrations', 'content', 'coaches', 'locations', 'settings', 'admin_users', 'notifications', 'audit_logs', 'trash'].includes(activeTab)) {
           setActiveTab('today');
         }
       } catch (e) {
@@ -473,7 +481,7 @@ export const AdminPage = () => {
   useTabHistory(activeTab, setActiveTab, ADMIN_LAUNCH_TABS, 'dashboard', () => setIsMobileMenuOpen(false));
 
   const handleQuickAction = (tab: string, action?: string) => {
-    if (role === 'coach' && ['leads', 'registrations', 'content', 'coaches', 'locations', 'settings', 'admin_users', 'notifications', 'audit_logs'].includes(tab)) {
+    if (role === 'coach' && ['leads', 'registrations', 'content', 'coaches', 'locations', 'settings', 'admin_users', 'notifications', 'audit_logs', 'trash'].includes(tab)) {
       setInitialAction(null);
       setActiveTab('today');
       setIsMobileMenuOpen(false);
@@ -535,6 +543,17 @@ export const AdminPage = () => {
   };
 
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
+  const [waitingChats, setWaitingChats] = useState(0);
+  useEffect(() => {
+    if (!authChecked) return;
+    const count = () => {
+      if (document.visibilityState !== 'visible') return;
+      fetch(`/api/admin/home?date=${toDateInputValue()}`, { headers: adminHeaders() }).then((x) => (x.ok ? x.json() : null)).then((d) => { if (d) setWaitingChats(Number(d.waiting_count) || 0); }).catch(() => {});
+    };
+    count();
+    document.addEventListener('visibilitychange', count);
+    return () => document.removeEventListener('visibilitychange', count);
+  }, [authChecked, activeTab]);
 
   const menuGroups = [
     {
@@ -578,6 +597,7 @@ export const AdminPage = () => {
         { id: 'admin_users', label: 'Акаунти', icon: ShieldCheck, roles: ['admin'] },
         { id: 'notifications', label: 'Сповіщення', icon: Bell, roles: ['admin'] },
         { id: 'audit_logs', label: 'Журнал подій', icon: FileText, roles: ['admin'] },
+        { id: 'trash', label: 'Кошик', icon: Trash2, roles: ['admin'] },
         { id: 'settings', label: 'Налаштування', icon: Settings, roles: ['admin'] },
       ]
     }
@@ -597,6 +617,7 @@ export const AdminPage = () => {
   return (
     <div className="bb-admin-shell bb-calm bb-motion-surface min-h-screen bg-[#050505] text-zinc-100 flex flex-col lg:flex-row font-sans selection:bg-red-600/30">
       <Toaster position="top-right" theme="dark" richColors />
+      {(mustChange || passwordOpen) && <PasswordDialog tokenKey="admin_token" least={8} forced={mustChange} onClose={() => { setMustChange(false); setPasswordOpen(false); }} />}
 
       <AnimatePresence>
         {isBugReportOpen && (
@@ -732,6 +753,14 @@ export const AdminPage = () => {
               <AlertTriangle size={18} />
               Повідомити про баг
             </button>
+            <button
+              type="button"
+              onClick={() => { setIsMobileMenuOpen(false); setPasswordOpen(true); }}
+              className="flex min-h-11 w-full items-center gap-3 rounded-xl px-3 text-[15px] font-semibold text-zinc-400 transition-colors hover:bg-white/5 hover:text-white"
+            >
+              <Key size={18} />
+              Змінити пароль
+            </button>
             <button 
               id="logout-button"
               onClick={handleLogout}
@@ -787,7 +816,7 @@ export const AdminPage = () => {
                             key={p.id}
                             onClick={() => {
                               setActiveTab('participants');
-                              setInitialAction(`edit:${p.id}`);
+                              setInitialAction(`view:${p.id}`);
                               setSearchQuery('');
                             }}
                             className="w-full flex items-center gap-4 p-4 hover:bg-white/5 rounded-xl transition-all text-left group"
@@ -866,6 +895,7 @@ export const AdminPage = () => {
               {activeTab === 'shop' && role === 'admin' && <AdminShop />}
               {activeTab === 'content' && <ContentEditor initialAction={initialAction} onActionComplete={() => setInitialAction(null)} />}
               {activeTab === 'audit_logs' && <AuditLogsViewer />}
+              {activeTab === 'trash' && role === 'admin' && <Trash />}
       {activeTab === 'leads' && <LeadsViewer />}
               {activeTab === 'crm' && <CRMFinance role={role} coachId={coachId} initialAction={initialAction} onActionComplete={() => setInitialAction(null)} />}
               {activeTab === 'coaches' && <CoachesEditor />}
@@ -874,9 +904,9 @@ export const AdminPage = () => {
               {activeTab === 'parent_messages' && <Chats role={role} initialAction={initialAction} onActionComplete={() => setInitialAction(null)} />}
               {activeTab === 'events' && <EventsManager />}
               {activeTab === 'schedule' && <ScheduleEditor initialAction={initialAction} onActionComplete={() => setInitialAction(null)} role={role} coachId={coachId} />}
-              {activeTab === 'participants' && <ParticipantsEditor initialAction={initialAction} onActionComplete={() => setInitialAction(null)} role={role} coachId={coachId} />}
+              {activeTab === 'participants' && <ParticipantsEditor onOpen={handleQuickAction} initialAction={initialAction} onActionComplete={() => setInitialAction(null)} role={role} coachId={coachId} />}
               {activeTab === 'registrations' && <RegistrationManager onEdit={(id) => handleQuickAction('participants', `edit:${id}`)} />}
-              {activeTab === 'today' && <TodayTraining initialAction={initialAction} onActionComplete={() => setInitialAction(null)} />}
+              {activeTab === 'today' && <TodayTraining onOpen={handleQuickAction} initialAction={initialAction} onActionComplete={() => setInitialAction(null)} />}
               {activeTab === 'attendance' && <AttendanceEditor role={role} coachId={coachId} initialAction={initialAction} onActionComplete={() => setInitialAction(null)} />}
               {activeTab === 'notifications' && <NotificationsViewer />}
               {activeTab === 'rating' && <RatingScreen />}
@@ -888,7 +918,7 @@ export const AdminPage = () => {
             </motion.div>
           </AnimatePresence>
         </main>
-        <AdminTabBar active={activeTab} onSelect={(tab) => handleQuickAction(tab)} onMenu={() => setIsMobileMenuOpen(true)} />
+        <AdminTabBar active={activeTab} waiting={waitingChats} onSelect={(tab) => handleQuickAction(tab)} onMenu={() => setIsMobileMenuOpen(true)} />
       </div>
     </div>
   );
@@ -1956,6 +1986,8 @@ const SettingsEditor = () => {
         })
       });
       if (res.ok) {
+        const changed = await res.json().catch(() => ({}));
+        if (changed.token) localStorage.setItem('admin_token', changed.token);
         toast.success('Пароль змінено');
         setPasswords({ current: '', new: '', confirm: '' });
       } else {
@@ -2111,14 +2143,16 @@ const AdminUsersEditor = () => {
         body: JSON.stringify(formData)
       });
 
+      const saved = await res.json().catch(() => ({}));
       if (res.ok) {
+        if (saved.self) { toast.success('Пароль змінено. Увійдіть з новим'); localStorage.removeItem('admin_token'); window.location.href = '/auth?role=admin'; return; }
         toast.success(editingUser ? 'Акаунт оновлено' : 'Акаунт створено');
         setShowModal(false);
         setEditingUser(null);
         setFormData({ login: '', password: '', role: 'coach', name: '', coach_id: '' });
         fetchUsers();
       } else {
-        toast.error('Помилка при збереженні');
+        toast.error(saved.error || 'Помилка при збереженні');
       }
     } catch (e) {
       toast.error('Помилка сервера');
@@ -2137,7 +2171,7 @@ const AdminUsersEditor = () => {
       if (res.ok) {
         toast.success('Акаунт видалено');
         fetchUsers();
-      }
+      } else toast.error((await res.json().catch(() => ({}))).error || 'Не вдалося видалити');
     } catch (e) {
       toast.error('Помилка при видаленні');
     }
@@ -2165,6 +2199,12 @@ const AdminUsersEditor = () => {
         </button>
       </div>
 
+      {users.some(u => u.role === 'coach' && !u.coach_id) && (
+        <p className="rounded-3xl border border-amber-400/40 bg-amber-400/10 px-5 py-4 text-amber-100">
+          Без картки тренера: {users.filter(u => u.role === 'coach' && !u.coach_id).map(u => u.name || u.login).join(', ')}. Відкрийте акаунт і оберіть тренера, інакше він не побачить своїх учнів.
+        </p>
+      )}
+
       <div className="bg-zinc-900/50 border border-white/5 rounded-[3rem] overflow-x-auto backdrop-blur-xl">
         <table className="w-full text-left border-collapse">
           <thead>
@@ -2183,7 +2223,12 @@ const AdminUsersEditor = () => {
                     <div className="w-10 h-10 rounded-xl bg-red-600/10 flex items-center justify-center text-red-600 font-black">
                       {user.name?.charAt(0) || 'U'}
                     </div>
-                    <span className="font-bold">{user.name}</span>
+                    <span>
+                      <span className="block font-bold">{user.name}</span>
+                      {user.role === 'coach' && (user.coach_id
+                        ? <span className="block text-sm text-zinc-400">{coaches.find(c => c.id === user.coach_id)?.name}</span>
+                        : <span className="block text-sm font-semibold text-amber-300">Не привʼязаний: не бачить учнів</span>)}
+                    </span>
                   </div>
                 </td>
                 <td className="px-10 py-8 font-mono text-sm text-zinc-400">{user.login}</td>
@@ -2203,7 +2248,7 @@ const AdminUsersEditor = () => {
                     <button 
                       onClick={() => {
                         setEditingUser(user);
-                        setFormData({ ...user, password: '' });
+                        setFormData({ ...user, coach_id: user.coach_id || '', password: '' });
                         setShowModal(true);
                       }}
                       className="p-3 bg-white/5 rounded-xl text-zinc-400 hover:text-white hover:bg-white/10 transition-all"
@@ -2266,7 +2311,7 @@ const AdminUsersEditor = () => {
                   >
                     <option value="coach">Тренер</option>
                     <option value="admin">Адміністратор</option>
-                    <option value="parent">Батьки</option>
+                    
                   </select>
                 </div>
                 {formData.role === 'coach' && (
@@ -2334,7 +2379,7 @@ const AdminUsersEditor = () => {
   );
 };
 
-const ParticipantsEditor = ({ initialAction, onActionComplete, role, coachId }: { initialAction?: string | null, onActionComplete?: () => void, role: string, coachId: number | null }) => {
+const ParticipantsEditor = ({ onOpen, initialAction, onActionComplete, role, coachId }: { onOpen: (tab: string, action?: string) => void, initialAction?: string | null, onActionComplete?: () => void, role: string, coachId: number | null }) => {
   const [participants, setParticipants] = useState<any[]>([]);
   const [groups, setGroups] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
@@ -2429,37 +2474,23 @@ const ParticipantsEditor = ({ initialAction, onActionComplete, role, coachId }: 
     } else if (initialAction?.startsWith('filter:')) {
       setFilterState(initialAction.slice(7));
       onActionComplete?.();
+    } else if (initialAction?.startsWith('view:') && participants.length > 0) {
+      const p = participants.find(x => x.id === Number(initialAction.slice(5)));
+      if (p) setViewing(p);
+      onActionComplete?.();
     } else if (initialAction?.startsWith('edit:') && participants.length > 0) {
       const id = parseInt(initialAction.split(':')[1]);
       const p = participants.find(x => x.id === id);
       if (p) {
-        setEditingParticipant(p);
+        openParticipant(p);
         onActionComplete?.();
       }
     }
   }, [initialAction, groups, participants, loading]);
 
-  const handleSendCredentials = async (participantId: number) => {
-    const token = localStorage.getItem('admin_token');
-    try {
-      const res = await fetch('/api/parent/send-credentials', {
-        method: 'POST',
-        headers: { 
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${token}`
-        },
-        body: JSON.stringify({ participantId })
-      });
-      const data = await res.json();
-      if (res.ok) {
-        toast.success('Дані надіслано в Telegram');
-      } else {
-        toast.error(data.error || 'Помилка надсилання');
-      }
-    } catch (e) {
-      toast.error('Помилка мережі');
-    }
-  };
+  const [viewing, setViewing] = useState<any>(null);
+  const [access, setAccess] = useState<any>(null);
+  const handleSendCredentials = async (p: any) => { const made = await makeParentPassword(p); if (made) setAccess(made); };
 
   const handleSave = async (data: any) => {
     const token = localStorage.getItem('admin_token');
@@ -2489,19 +2520,19 @@ const ParticipantsEditor = ({ initialAction, onActionComplete, role, coachId }: 
         },
         body: JSON.stringify(payload)
       });
+      if (res.status === 409 && !data.id) {
+        const err = await res.json().catch(() => ({}));
+        if (err.duplicate) { if (window.confirm(`${err.error}. Додати ще одного учня з таким самим імʼям?`)) await handleSave({ ...data, force: true }); }
+        else toast.error(err.error || 'Не вдалося зберегти дані');
+        return;
+      }
       if (res.ok) {
         const saved = await res.json().catch(() => ({}));
         setEditingParticipant(null);
         fetchData();
         // Пароль видно один раз: далі він зашифрований.
         if (!data.id && saved.parent_login && saved.parent_password) {
-          const text = `Кабінет Black Bear Dojo: ${window.location.origin}/parent\nЛогін: ${saved.parent_login}\nПароль: ${saved.parent_password}`;
-          toast.success('Учня додано. Вхід для батьків', {
-            description: `Логін ${saved.parent_login}, пароль ${saved.parent_password}. Збережіть зараз, потім пароль не видно.`,
-            duration: 60000,
-            closeButton: true,
-            action: { label: 'Скопіювати', onClick: () => { navigator.clipboard?.writeText(text).then(() => toast.success('Скопійовано')).catch(() => window.prompt('Скопіюйте вхід', text)); } }
-          });
+          setAccess({ login: saved.parent_login, password: saved.parent_password, name: data.name });
         } else toast.success('Дані оновлено');
       } else {
         const err = await res.json().catch(() => ({}));
@@ -2796,7 +2827,7 @@ const ParticipantsEditor = ({ initialAction, onActionComplete, role, coachId }: 
       <ParticipantCards
         items={filtered}
         isFrozen={isAttendanceFreezeActive}
-        onEdit={openParticipant}
+        onEdit={setViewing}
         onNotify={p => { setNotifyTarget({ id: p.id, name: p.name }); setShowNotifyModal(true); }}
       />
 
@@ -2902,9 +2933,9 @@ const ParticipantsEditor = ({ initialAction, onActionComplete, role, coachId }: 
                   <td className="px-3 py-3 text-right">
                     <div className="flex items-center justify-end gap-1">
                       <button 
-                        onClick={() => handleSendCredentials(p.id)}
+                        onClick={() => handleSendCredentials(p)}
                         className="p-2 hover:bg-blue-600/10 text-zinc-500 hover:text-blue-500 rounded-xl transition-colors"
-                        title="Надіслати логін/пароль"
+                        title="Новий пароль для батьків"
                       >
                         <Key size={14} />
                       </button>
@@ -2942,6 +2973,12 @@ const ParticipantsEditor = ({ initialAction, onActionComplete, role, coachId }: 
         </div>
       </div>
 
+      {viewing && <StudentCard student={viewing} onClose={() => setViewing(null)}
+        onEdit={() => { openParticipant(viewing); setViewing(null); }}
+        onChat={() => { const id = viewing.id; setViewing(null); onOpen('parent_messages', `chat:${id}`); }}
+        onCash={() => { const id = viewing.id; setViewing(null); onOpen('crm', `cash:${id}`); }} />}
+      {access && <AccessDialog access={access} onClose={() => setAccess(null)} />}
+
       <HealthDocsPanel />
       <DuplicateMergePanel onMerged={fetchData} />
 
@@ -2951,7 +2988,7 @@ const ParticipantsEditor = ({ initialAction, onActionComplete, role, coachId }: 
         onConfirm={handleDelete}
         loading={isDeleting}
         title="Видалити учасника?"
-        message={`Ви впевнені, що хочете видалити учня ${confirmDelete?.name}? Цю дію неможливо скасувати.`}
+        message={`${confirmDelete?.name}: учень зникне зі списків. 30 днів його можна повернути з кошика разом з оплатами.`}
       />
 
       {showNotifyModal && (
@@ -3117,7 +3154,7 @@ const ParticipantsEditor = ({ initialAction, onActionComplete, role, coachId }: 
             </h3>
             {editingParticipant.id && (
               <div className="mb-6 grid grid-cols-2 gap-2 lg:hidden">
-                <button type="button" onClick={() => handleSendCredentials(editingParticipant.id)} className="flex min-h-12 items-center justify-center gap-2 rounded-2xl border border-white/10 text-sm font-semibold"><Key size={16} /> Надіслати вхід</button>
+                <button type="button" onClick={() => handleSendCredentials(editingParticipant)} className="flex min-h-12 items-center justify-center gap-2 rounded-2xl border border-white/10 text-sm font-semibold"><Key size={16} /> Новий пароль</button>
                 <button type="button" onClick={() => { setConfirmDelete({ id: editingParticipant.id, name: editingParticipant.name }); setEditingParticipant(null); }} className="flex min-h-12 items-center justify-center gap-2 rounded-2xl border border-white/10 text-sm font-semibold text-[#ff4d63]"><Trash2 size={16} /> Видалити</button>
               </div>
             )}
@@ -3248,6 +3285,9 @@ const ParticipantsEditor = ({ initialAction, onActionComplete, role, coachId }: 
                   </select>
                 </div>
               </div>
+              <details className="group rounded-3xl border border-white/10" open={Boolean(editingParticipant.discount_ubd || editingParticipant.attendance_frozen) || undefined}>
+              <summary className="flex min-h-14 cursor-pointer list-none items-center justify-between gap-3 px-4 font-semibold text-zinc-200 [&::-webkit-details-marker]:hidden">Знижка, канікули, навички, доступ<ChevronRight size={18} className="shrink-0 text-zinc-500 transition-transform group-open:rotate-90" /></summary>
+              <div className="space-y-4 p-4 pt-1 lg:space-y-6">
               <div className="rounded-3xl border border-emerald-500/15 bg-emerald-500/5 p-4 lg:p-5">
                 <label className="flex cursor-pointer items-start gap-3">
                   <input
@@ -3591,6 +3631,8 @@ const ParticipantsEditor = ({ initialAction, onActionComplete, role, coachId }: 
                   )}
                 </div>
               )}
+              </div>
+              </details>
               <div className="flex gap-3 lg:gap-4 pt-4 lg:pt-6">
                 <button 
                   onClick={() => setEditingParticipant(null)}
@@ -3613,7 +3655,7 @@ const ParticipantsEditor = ({ initialAction, onActionComplete, role, coachId }: 
   );
 };
 
-const TodayTraining = ({ initialAction, onActionComplete }: { initialAction?: string | null, onActionComplete?: () => void }) => {
+const TodayTraining = ({ onOpen, initialAction, onActionComplete }: { onOpen: (tab: string, action?: string) => void, initialAction?: string | null, onActionComplete?: () => void }) => {
   const [participants, setParticipants] = useState<any[]>([]);
   const [groups, setGroups] = useState<any[]>([]);
   const [schedule, setSchedule] = useState<any[]>([]);
@@ -3654,7 +3696,7 @@ const TodayTraining = ({ initialAction, onActionComplete }: { initialAction?: st
           attMap[Number(item.participant_id)] = item.status;
         });
       }
-      setAttendance(attMap);
+      setAttendance({ ...attMap, ...pendingFor(date) });
     } catch (e) {
       console.error('Today training fetch failed', e);
       toast.error('Не вдалося завантажити тренування');
@@ -3668,6 +3710,7 @@ const TodayTraining = ({ initialAction, onActionComplete }: { initialAction?: st
   }, [date]);
 
   const absences = useAbsences(date);
+  const pending = usePendingMarks(fetchData);
 
   const groupsWithSchedule = useMemo(() => {
     return groups.map(group => ({
@@ -3726,15 +3769,22 @@ const TodayTraining = ({ initialAction, onActionComplete }: { initialAction?: st
     try {
       for (const [status, ids] of parts) {
         if (!ids.length) continue;
+        const offline = () => {
+          keepMarks(ids.map(id => ({ participant_id: id, date, status })));
+          setAttendance(current => ({ ...current, ...Object.fromEntries(ids.map(id => [id, status])) }));
+        };
         const res = await fetch('/api/attendance/bulk', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${localStorage.getItem('admin_token')}` },
           body: JSON.stringify({ participants: ids, date, status })
-        });
+        }).catch(() => null);
+        if (!res) { offline(); continue; }
+        dropMarks(ids.map(id => ({ participant_id: id, date })));
         if (!res.ok) throw new Error('bulk failed');
         setAttendance(current => ({ ...current, ...Object.fromEntries(ids.map(id => [id, status])) }));
       }
-      toast.success('Групу відмічено');
+      toast.success(Object.keys(pendingFor(date)).length ? 'Немає звʼязку. Відмітки збережено в телефоні' : 'Групу відмічено');
+      refreshPoints();
     } catch {
       toast.error('Не збереглося. Перевірте інтернет і спробуйте ще раз');
       fetchData();
@@ -3743,10 +3793,17 @@ const TodayTraining = ({ initialAction, onActionComplete }: { initialAction?: st
     }
   };
 
-  const updateStatus = async (participantId: number, nextStatus: string) => {
+  // бали за відмітку рахує сервер: тихо оновлюємо їх у списку
+  const refreshPoints = () => fetch('/api/participants', { headers: adminHeaders() }).then(r => (r.ok ? r.json() : null)).then(list => { if (Array.isArray(list)) setParticipants(list); }).catch(() => {});
+
+  const updateStatus = async (participantId: number, nextStatus: string | null) => {
     const token = localStorage.getItem('admin_token');
     const previousStatus = attendance[participantId];
-    setAttendance(current => ({ ...current, [participantId]: nextStatus }));
+    setAttendance(current => {
+      const next = { ...current };
+      if (nextStatus) next[participantId] = nextStatus; else delete next[participantId];
+      return next;
+    });
     setSavingAttendance(participantId);
 
     try {
@@ -3757,7 +3814,14 @@ const TodayTraining = ({ initialAction, onActionComplete }: { initialAction?: st
           'Authorization': `Bearer ${token}`
         },
         body: JSON.stringify({ participant_id: participantId, date, status: nextStatus })
-      });
+      }).catch(() => null);
+      if (!res) {
+        if (!nextStatus) throw new Error('offline');
+        keepMarks([{ participant_id: participantId, date, status: nextStatus }]);
+        toast.success('Немає звʼязку. Відмітку збережено в телефоні', { id: 'offline' });
+        return;
+      }
+      dropMarks([{ participant_id: participantId, date }]);
 
       if (!res.ok) {
         const data = await res.json().catch(() => ({}));
@@ -3771,7 +3835,7 @@ const TodayTraining = ({ initialAction, onActionComplete }: { initialAction?: st
         )));
       }
 
-      toast.success(attendanceStatusLabel(nextStatus));
+      toast.success(nextStatus ? attendanceStatusLabel(nextStatus) : 'Відмітку знято', { id: 'mark' });
     } catch (e) {
       setAttendance(current => {
         const next = { ...current };
@@ -3846,6 +3910,13 @@ const TodayTraining = ({ initialAction, onActionComplete }: { initialAction?: st
 
       <CoachRequestsPanel onChanged={fetchData} />
 
+      {pending.count > 0 && (
+        <div role="status" className="flex items-center justify-between gap-3 rounded-2xl border border-amber-400/40 bg-amber-400/10 px-4 py-3 text-amber-100">
+          <span>Чекають звʼязку: {pending.count}. Надішлю сам, щойно зʼявиться інтернет.</span>
+          <button type="button" onClick={pending.flush} className="min-h-11 shrink-0 rounded-xl bg-white px-4 font-bold text-black">Надіслати</button>
+        </div>
+      )}
+
       <div className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-1" role="tablist" aria-label="Групи">
         {groupOptions.map(group => {
           const active = String(group.id) === selectedGroupId;
@@ -3886,7 +3957,7 @@ const TodayTraining = ({ initialAction, onActionComplete }: { initialAction?: st
         )}
       </div>
 
-      <p className="text-sm text-zinc-500">Дотик по імені: є або немає. Блискавка: бали.</p>
+      <p className="text-sm text-zinc-500">Дотик по імені: є або немає. Блискавка: запізнився, поважна причина, бали.</p>
       <div className="rounded-[1.25rem] border border-white/10 divide-y divide-white/10 overflow-hidden">
         {groupParticipants.map(participant => {
           const status = attendance[participant.id];
@@ -3906,9 +3977,9 @@ const TodayTraining = ({ initialAction, onActionComplete }: { initialAction?: st
                   className="flex-1 min-w-0 flex items-center gap-3 text-left disabled:opacity-60"
                 >
                   <span className={`w-11 h-11 shrink-0 rounded-full flex items-center justify-center text-sm font-bold transition-colors duration-150 ${
-                    isPresent ? 'bg-green-600 text-white' : isAbsent ? 'bg-red-600/15 text-red-400 border border-red-600/40' : 'bg-white/5 text-zinc-400 border border-white/10'
+                    isPresent ? 'bg-green-600 text-white' : status === 'late' ? 'bg-amber-500 text-black' : isAbsent ? 'bg-red-600/15 text-red-400 border border-red-600/40' : status === 'excused' ? 'bg-white/20 text-white' : 'bg-white/5 text-zinc-400 border border-white/10'
                   }`}>
-                    {isPresent ? <CheckCircle2 size={20} /> : isAbsent ? <XCircle size={20} /> : String(participant.name || '?').trim().charAt(0).toUpperCase()}
+                    {isPresent ? <CheckCircle2 size={20} /> : status === 'late' ? <Clock size={20} /> : isAbsent ? <XCircle size={20} /> : String(participant.name || '?').trim().charAt(0).toUpperCase()}
                   </span>
                   <span className="min-w-0">
                     <span className="block text-[15px] font-semibold text-white truncate">{participant.name}</span>
@@ -3919,21 +3990,29 @@ const TodayTraining = ({ initialAction, onActionComplete }: { initialAction?: st
                     </span>
                   </span>
                 </button>
-                <span className={`shrink-0 text-xs font-semibold ${isPresent ? 'text-green-400' : isAbsent ? 'text-red-400' : 'text-zinc-600'}`}>
+                <span className={`shrink-0 text-xs font-semibold ${isPresent ? 'text-green-400' : status === 'late' ? 'text-amber-300' : isAbsent ? 'text-red-400' : status === 'excused' ? 'text-zinc-300' : 'text-zinc-600'}`}>
                   {isPresent ? 'Є' : isAbsent ? 'Нема' : status === 'excused' ? 'Поважна' : status === 'late' ? 'Запізнився' : '—'}
                 </span>
                 <button
                   type="button"
                   onClick={() => setPointsOpenId(current => current === participant.id ? null : participant.id)}
-                  aria-label={`Бали для ${participant.name}`}
+                  aria-label={`Статус і бали: ${participant.name}`}
                   aria-expanded={pointsOpenId === participant.id}
-                  className={`shrink-0 w-10 h-10 rounded-full flex items-center justify-center border transition-colors ${pointsOpenId === participant.id ? 'bg-white text-black border-white' : 'bg-transparent text-zinc-400 border-white/10 hover:text-white'}`}
+                  className={`shrink-0 w-11 h-11 rounded-full flex items-center justify-center border transition-colors ${pointsOpenId === participant.id ? 'bg-white text-black border-white' : 'bg-transparent text-zinc-400 border-white/10 hover:text-white'}`}
                 >
                   <Zap size={16} />
                 </button>
               </div>
               {pointsOpenId === participant.id && (
-                <div className="px-4 pb-4 grid grid-cols-[72px_minmax(0,1fr)_auto] gap-2">
+                <div className="px-4 pb-4">
+                <div className="mb-3 grid grid-cols-2 gap-2">
+                  {([['late', 'Запізнився'], ['excused', 'Поважна причина']] as const).map(([value, label]) => (
+                    <button key={value} type="button" aria-pressed={status === value} onClick={() => updateStatus(participant.id, value)} className={`min-h-11 rounded-xl border px-3 text-sm font-semibold ${status === value ? 'border-white bg-white text-black' : 'border-white/15 text-zinc-200'}`}>{label}</button>
+                  ))}
+                  <button type="button" disabled={!status} onClick={() => updateStatus(participant.id, null)} className="min-h-11 rounded-xl border border-white/15 px-3 text-sm font-semibold text-zinc-200 disabled:opacity-40">Зняти відмітку</button>
+                  <button type="button" onClick={() => onOpen('participants', `view:${participant.id}`)} className="min-h-11 rounded-xl border border-white/15 px-3 text-sm font-semibold text-zinc-200">Картка учня</button>
+                </div>
+                <div className="grid grid-cols-[72px_minmax(0,1fr)_auto] gap-2">
                   <input
                     type="number"
                     min="-50"
@@ -3958,6 +4037,7 @@ const TodayTraining = ({ initialAction, onActionComplete }: { initialAction?: st
                   >
                     Додати
                   </button>
+                </div>
                 </div>
               )}
             </div>
@@ -5767,7 +5847,11 @@ const CRMFinance = ({ role, coachId, initialAction, onActionComplete }: { role: 
 
   useEffect(() => {
     if (loading || !initialAction) return;
-    if (initialAction === 'add_payment') {
+    if (initialAction.startsWith('cash:')) {
+      const p = participants.find(x => String(x.id) === initialAction.slice(5));
+      if (p) openCashPayment(p);
+      onActionComplete?.();
+    } else if (initialAction === 'add_payment') {
       setNewPayment({
         participant_id: '',
         amount: '',
