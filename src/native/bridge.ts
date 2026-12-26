@@ -176,7 +176,11 @@ export async function startNative() {
   const [{ App }, { Browser }, { LocalNotifications }] = await Promise.all([
     import('@capacitor/app'), import('@capacitor/browser'), import('@capacitor/local-notifications'),
   ]);
-  App.addListener('backButton', ({ canGoBack }) => { if (canGoBack) window.history.back(); else App.minimizeApp(); });
+  App.addListener('backButton', ({ canGoBack }) => {
+    if (canGoBack) { window.history.back(); return; }
+    // екран, відкритий зі сповіщення чи після оплати: «Назад» веде в кабінет, а вже звідти згортає додаток
+    if (/^\/(app|parent|admin|dashboard)\/?$/.test(window.location.pathname)) App.minimizeApp(); else window.location.replace('/app');
+  });
   App.addListener('appUrlOpen', ({ url }) => {
     let path: string | null = null;
     try { path = new URL(url).searchParams.get('to'); } catch { return; }

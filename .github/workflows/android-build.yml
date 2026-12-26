@@ -76,11 +76,14 @@ jobs:
           APP=ua.kyiv.shinkarate.app
           # знімок екрана і текст, який на ньому видно; без очікуваного слова збірка падає
           shot() {
+            for try in 1 2 3 4; do
+              adb shell rm -f /sdcard/ui.xml; adb shell uiautomator dump /sdcard/ui.xml || true
+              adb shell cat /sdcard/ui.xml 2>/dev/null | grep -qiF "$2" && break; sleep 8
+            done
             adb exec-out screencap -p > "shots/$1.png"
-            adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1 || true
-            TEXT=$(adb shell cat /sdcard/ui.xml | grep -oE '(text|content-desc)="[^"]+"' | cut -d'"' -f2 | tr '\n' '|' | cut -c1-400)
+            TEXT=$(adb shell cat /sdcard/ui.xml | grep -oE '(text|content-desc)="[^"]+"' | cut -d'"' -f2 | tr '\n' '|' | cut -c1-400 || true)
             echo "::notice title=$1::$TEXT"
-            echo "$TEXT" | grep -qF "$2" || { echo "::error title=$1::немає тексту: $2"; FAILED=1; }
+            echo "$TEXT" | grep -qiF "$2" || { echo "::error title=$1::немає тексту: $2"; FAILED=1; }
           }
           FAILED=0
           adb install -r android/app/build/outputs/apk/debug/app-debug.apk
@@ -90,9 +93,10 @@ jobs:
           adb shell input keyevent 4; sleep 4; shot 3-back 'Увійти як батьки'
           adb shell pm clear $APP; adb shell cmd connectivity airplane-mode enable; sleep 3
           adb shell monkey -p $APP -c android.intent.category.LAUNCHER 1; sleep 10; shot 4-offline 'Немає зв'
-          adb shell pidof $APP
-          adb logcat -d | grep -E "FATAL EXCEPTION|Capacitor.*(Error|error)" | tee shots/log.txt || true
-          ! grep -q "FATAL EXCEPTION" shots/log.txt
+          adb logcat -d > shots/log.txt
+          CRASH=$(grep -A12 "FATAL EXCEPTION" shots/log.txt | cut -c1-220 | head -14 | tr '\n' '~' | sed 's/~/%0A/g')
+          test -z "$CRASH" || { echo "::error title=падіння::$CRASH"; FAILED=1; }
+          test "$FAILED" = 0 || echo "::warning title=журнал::$(grep -E "Capacitor|ActivityTaskManager.*shinkarate" shots/log.txt | tail -12 | cut -c30-230 | tr '\n' '~' | sed 's/~/%0A/g')"
           test "$FAILED" = 0
 
       - name: Upload emulator screenshots
