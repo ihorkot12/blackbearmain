@@ -87,16 +87,16 @@ jobs:
           }
           FAILED=0
           adb install -r android/app/build/outputs/apk/debug/app-debug.apk
-          adb logcat -c
-          adb shell monkey -p $APP -c android.intent.category.LAUNCHER 1; sleep 25; shot 1-start 'Увійти як батьки'
+          sleep 20; adb shell input keyevent 82; adb logcat -c
+          adb shell am start -W -n $APP/ua.kyiv.shinkarate.admin.MainActivity; sleep 25; shot 1-start 'Увійти як батьки'
           adb shell am start -a android.intent.action.VIEW -d "blackbeardojo://open?to=%2Fshop"; sleep 12; shot 2-link 'Магазин'
           adb shell input keyevent 4; sleep 4; shot 3-back 'Увійти як батьки'
           adb shell pm clear $APP; adb shell cmd connectivity airplane-mode enable; sleep 3
-          adb shell monkey -p $APP -c android.intent.category.LAUNCHER 1; sleep 10; shot 4-offline 'Немає зв'
+          adb shell am start -W -n $APP/ua.kyiv.shinkarate.admin.MainActivity; sleep 10; shot 4-offline 'Немає зв'
           adb logcat -d > shots/log.txt
-          CRASH=$(grep -A12 "FATAL EXCEPTION" shots/log.txt | cut -c1-220 | head -14 | tr '\n' '~' | sed 's/~/%0A/g')
+          CRASH=$(grep -A12 "Process: $APP" shots/log.txt | cut -c1-220 | head -14 | tr '\n' '~' | sed 's/~/%0A/g')
           test -z "$CRASH" || { echo "::error title=падіння::$CRASH"; FAILED=1; }
-          test "$FAILED" = 0 || echo "::warning title=журнал::$(grep -E "Capacitor|ActivityTaskManager.*shinkarate" shots/log.txt | tail -12 | cut -c30-230 | tr '\n' '~' | sed 's/~/%0A/g')"
+          test "$FAILED" = 0 || echo "::warning title=журнал::$(grep -E "Capacitor|ActivityTaskManager.*shinkarate" shots/log.txt | head -20 | cut -c30-230 | tr '\n' '~' | sed 's/~/%0A/g')"
           test "$FAILED" = 0
 
       - name: Upload emulator screenshots
