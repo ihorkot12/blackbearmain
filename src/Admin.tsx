@@ -13,7 +13,8 @@ import {
   Filter, CheckCircle2, XCircle, MoreVertical, Edit2, 
   TrendingUp, Activity, UserPlus, Award, BarChart3, PieChart as PieChartIcon,
   ArrowUpRight, ArrowDownRight, Bell, SearchIcon, Menu, X, AlertCircle, Eye, EyeOff, Shield, ShieldCheck, Key,
-  Smile, Trophy, Zap, Target, Heart, Book, FileUp, Link, CreditCard, Download, Phone, Wallet, AlertTriangle, FileText, Sparkles
+  Smile, Trophy, Zap, Target, Heart, Book, FileUp, Link, CreditCard, Download, Phone, Wallet, AlertTriangle, FileText, Sparkles,
+  Star
 } from 'lucide-react';
 import { 
   BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, 
@@ -26,6 +27,7 @@ import { ParticipantCards } from './admin/ParticipantCards';
 import { RatingScreen } from './admin/RatingScreen';
 import { CoachRequestsPanel, useAbsences } from './admin/CoachRequests';
 import { AdminHome } from './admin/Home';
+import { EventsManager } from './admin/Events';
 import { Chats } from './admin/Chats';
 import { TrainingCancelled } from './admin/TrainingCancelled';
 import { useTabHistory } from './lib/useTabHistory';
@@ -291,7 +293,7 @@ export const LoginPage = () => {
 };
 
 const ADMIN_LAUNCH_TABS = new Set([
-  'dashboard', 'today', 'attendance', 'parent_messages', 'homework', 'participants', 'groups', 'schedule', 'registrations', 'rating', 'rank_management',
+  'dashboard', 'today', 'attendance', 'parent_messages', 'homework', 'participants', 'groups', 'schedule', 'events', 'registrations', 'rating', 'rank_management',
   'crm', 'leads', 'shop', 'shingi', 'manual', 'notifications', 'content', 'coaches', 'locations', 'admin_users', 'audit_logs', 'settings'
 ]);
 
@@ -518,6 +520,7 @@ export const AdminPage = () => {
         { id: 'registrations', label: 'Реєстрації', icon: UserPlus, roles: ['admin'] },
         { id: 'groups', label: 'Групи', icon: Users, roles: ['admin', 'coach'] },
         { id: 'schedule', label: 'Розклад', icon: Clock, roles: ['admin', 'coach'] },
+        { id: 'events', label: 'Події', icon: Star, roles: ['admin', 'coach'] },
         { id: 'rating', label: 'Рейтинг', icon: Trophy, roles: ['admin', 'coach'] },
         { id: 'rank_management', label: 'Пояси й досягнення', icon: Award, roles: ['admin', 'coach'] },
         { id: 'manual', label: 'Методичка', icon: Book, roles: ['admin', 'coach'] },
@@ -835,6 +838,7 @@ export const AdminPage = () => {
               {activeTab === 'locations' && <LocationsEditor />}
               {activeTab === 'groups' && <GroupsEditor role={role} coachId={coachId} />}
               {activeTab === 'parent_messages' && <Chats role={role} initialAction={initialAction} onActionComplete={() => setInitialAction(null)} />}
+              {activeTab === 'events' && <EventsManager />}
               {activeTab === 'schedule' && <ScheduleEditor initialAction={initialAction} onActionComplete={() => setInitialAction(null)} role={role} coachId={coachId} />}
               {activeTab === 'participants' && <ParticipantsEditor initialAction={initialAction} onActionComplete={() => setInitialAction(null)} role={role} coachId={coachId} />}
               {activeTab === 'registrations' && <RegistrationManager onEdit={(id) => handleQuickAction('participants', `edit:${id}`)} />}

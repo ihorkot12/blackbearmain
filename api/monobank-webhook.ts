@@ -1,6 +1,7 @@
 import crypto from 'crypto';
 import fetch from 'node-fetch';
 import pkg from 'pg';
+import { bookCardPayment, monthLabel } from './_shared/billing.js';
 import { applyShopInvoiceStatus } from './_shop/routes.js';
 
 const { Pool } = pkg;
@@ -174,6 +175,9 @@ async function ensureSchema() {
     );
 
     ALTER TABLE monobank_payments ADD COLUMN IF NOT EXISTS payment_type TEXT DEFAULT 'debit';
+    -- за який місяць платять; порожньо — поточний на день оплати
+    ALTER TABLE monobank_payments ADD COLUMN IF NOT EXISTS month INTEGER;
+    ALTER TABLE monobank_payments ADD COLUMN IF NOT EXISTS year INTEGER;
 
     CREATE TABLE IF NOT EXISTS monobank_webhook_logs (
       id SERIAL PRIMARY KEY,
@@ -282,7 +286,7 @@ async function getPaymentParticipant(participantId: number) {
   return result.rows[0] || null;
 }
 
-async function notifySuccessfulPayment(invoice: any, finalAmountUah: number) {
+async function notifySuccessfulPayment(invoice: any, finalAmountUah: number, period: string) {
   if (!pool) return;
 
   const participant = await getPaymentParticipant(Number(invoice.participant_id));
@@ -290,7 +294,7 @@ async function notifySuccessfulPayment(invoice: any, finalAmountUah: number) {
   const memberType = participant?.member_type === 'adult' ? 'дорослий учасник' : 'учень / дитина';
   const phone = participant?.parent_phone || participant?.phone || 'не вказано';
   const amountText = `${formatAmount(finalAmountUah)} грн`;
-  const cabinetMessage = `Оплата через monobank зарахована: ${amountText}.`;
+  const cabinetMessage = `Оплата через monobank зарахована: ${amountText} за ${period}.`;
 
   await pool.query(
     `INSERT INTO notifications (participant_id, type, message, reference_type, reference_id)
@@ -303,6 +307,7 @@ async function notifySuccessfulPayment(invoice: any, finalAmountUah: number) {
 <b>Учасник:</b> ${htmlEscape(participantName)}
 <b>Тип:</b> ${htmlEscape(memberType)}
 <b>Сума:</b> ${htmlEscape(amountText)}
+<b>За місяць:</b> ${htmlEscape(period)}
 <b>Група:</b> ${htmlEscape(participant?.group_name || 'не вказано')}
 <b>Телефон:</b> ${htmlEscape(phone)}
 <b>Рахунок:</b> ${htmlEscape(invoice.invoice_id)}
@@ -315,39 +320,13 @@ async function notifySuccessfulPayment(invoice: any, finalAmountUah: number) {
 
 async function markSuccessfulPayment(invoice: any, finalAmountUah: number) {
   if (!pool) return false;
-  const referenceId = `monobank:${invoice.invoice_id}`;
-  const paymentDate = new Date();
-  const month = paymentDate.getMonth() + 1;
-  const year = paymentDate.getFullYear();
   // у книгу клубу йде внесок без комісії банку, яку сплатив платник (monobank_payments.fee_uah)
   const creditedUah = Math.round((finalAmountUah - Number(invoice.fee_uah || 0)) * 100) / 100;
-
-  const insertResult = await pool.query(
-    `INSERT INTO payments (participant_id, amount, date, month, year, type, method, notes, reference_id)
-     SELECT $1, $2, CURRENT_DATE, $3, $4, 'subscription', 'monobank', $5, $6
-     WHERE NOT EXISTS (SELECT 1 FROM payments WHERE reference_id = $6)
-     RETURNING id`,
-    [
-      invoice.participant_id,
-      creditedUah,
-      month,
-      year,
-      `Оплата monobank, рахунок ${invoice.invoice_id}`,
-      referenceId,
-    ]
-  );
-
-  await pool.query(
-    "UPDATE participants SET payment_status = 'paid' WHERE id = $1",
-    [invoice.participant_id]
-  );
-
-  const inserted = (insertResult.rowCount || 0) > 0;
-  if (inserted) {
-    await notifySuccessfulPayment(invoice, creditedUah);
+  const booked = await bookCardPayment(pool, invoice, creditedUah);
+  if (booked.inserted) {
+    await notifySuccessfulPayment(invoice, creditedUah, monthLabel(booked.month, booked.year));
   }
-
-  return inserted;
+  return booked.inserted;
 }
 
 export default async function handler(req: any, res: any) {

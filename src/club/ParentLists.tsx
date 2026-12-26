@@ -143,7 +143,7 @@ const mapUrl = (item: any) => {
   return address ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${address}, Київ`)}` : '';
 };
 
-export const ScheduleList = ({ items, fallbackGroup, cancelled, coach, onChat }: { items: any[]; fallbackGroup?: string; cancelled: Cancelled[]; coach: CoachContact; onChat: () => void }) => {
+export const ScheduleList = ({ items, fallbackGroup, cancelled, coach, onChat, events }: { items: any[]; fallbackGroup?: string; cancelled: Cancelled[]; coach: CoachContact; onChat: () => void; events?: any }) => {
   const today = new Date().getDay();
   const places = [...new Map(items.filter((i) => i.location_name).map((i) => [i.location_name, i])).values()];
   return (
@@ -178,6 +178,7 @@ export const ScheduleList = ({ items, fallbackGroup, cancelled, coach, onChat }:
           })}
         </ul>
       )}
+      {events}
       {places.map((place: any) => (
         <div key={place.location_name} className="flex items-center gap-3 rounded-3xl border border-white/10 bg-zinc-900/50 px-5 py-4">
           <MapPin size={20} strokeWidth={1.8} className="shrink-0 text-zinc-400" />

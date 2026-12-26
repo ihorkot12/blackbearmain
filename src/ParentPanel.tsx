@@ -39,7 +39,9 @@ import { homePath } from './lib/appMode';
 import { plural, scoreParts } from './admin/RatingScreen';
 import { AttendanceHistory, PaymentsList, ScheduleList, nextTrainingOf, trainingDayLabel, wasAtTraining } from './club/ParentLists';
 import { CoachLine, ParentMessages } from './club/ParentMessages';
-import { AbsenceCard, CashPendingNote, IllnessCard, useClubRequests } from './club/ParentRequests';
+import { PayMonth } from './club/PayMonth';
+import { EventList, NextEvent, useClubEvents } from './club/ClubEvents';
+import { AbsenceCard, IllnessCard, useClubRequests } from './club/ParentRequests';
 import { ParentTabBar } from './components/ParentTabBar';
 import { BeltIcon } from './components/BeltIcon';
 import { useTabHistory } from './lib/useTabHistory';
@@ -227,7 +229,6 @@ const ParentPanel = () => {
   const [messages, setMessages] = useState<any[]>([]);
   const [botUsername, setBotUsername] = useState('BlackBearDojoBot');
   const [familyAccesses, setFamilyAccesses] = useState<any[]>([]);
-  const [isMarkingCashPayment, setIsMarkingCashPayment] = useState(false);
   const [isConnectingTelegram, setIsConnectingTelegram] = useState(false);
   const [lastTelegramConnectUrl, setLastTelegramConnectUrl] = useState('');
   const [familyAccessDraft, setFamilyAccessDraft] = useState({
@@ -467,35 +468,8 @@ const ParentPanel = () => {
   };
 
   const { data: clubRequests, reload: reloadClubRequests } = useClubRequests(participant?.id);
+  const clubEvents = useClubEvents(participant?.id);
   const cashPending = clubRequests?.cash?.status === 'pending';
-
-  const handleMarkCashPayment = async () => {
-    if (isMarkingCashPayment) return;
-    const confirmed = window.confirm('Готівку вже віддали тренеру? Він отримає повідомлення і підтвердить оплату.');
-    if (!confirmed) return;
-
-    setIsMarkingCashPayment(true);
-    try {
-      const res = await parentFetch('/api/parent/payments/cash', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({})
-      });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) {
-        toast.error(data.error || 'Не вдалося зарахувати оплату');
-        return;
-      }
-
-      if (data.alreadyPaid) setParticipant((prev: any) => prev ? { ...prev, payment_status: 'paid' } : prev);
-      await Promise.all([fetchData(), reloadClubRequests()]);
-      toast.success(data.alreadyPaid ? 'Оплата за цей місяць вже зарахована' : 'Тренеру надіслано. Чекаємо підтвердження');
-    } catch {
-      toast.error('Не вдалося надіслати. Спробуйте ще раз');
-    } finally {
-      setIsMarkingCashPayment(false);
-    }
-  };
 
   const handleLogout = async () => {
     localStorage.removeItem('parent_token');
@@ -653,7 +627,6 @@ const ParentPanel = () => {
   const athleteBadges = badges.length > 0
     ? badges.slice(0, 4).map((badge: any) => badge.name || badge.title || badge.type || 'Відзнака')
     : currentSkillChecklist.slice(0, 4);
-  const currentPaymentMonth = new Intl.DateTimeFormat('uk-UA', { month: 'long' }).format(new Date());
   const isAttendanceFrozen = isAttendanceFreezeActive(participant);
   const isPaymentDue = participant?.payment_status !== 'paid' && !isAttendanceFrozen;
   const coachContactText = participant?.coach_name ? `тренера: ${participant.coach_name}` : 'тренера';
@@ -1243,6 +1216,7 @@ const ParentPanel = () => {
                     {cashPending ? <ChevronRight size={18} className="shrink-0 text-zinc-500" /> : <span className="shrink-0 rounded-xl bg-white px-4 py-2.5 text-sm font-bold text-black">Оплатити</span>}
                   </button>
                 )}
+                <NextEvent events={clubEvents} onOpen={() => switchParentTab('schedule')} />
                 <AbsenceCard key={participant?.id} schedule={schedule} requests={clubRequests} reload={reloadClubRequests} />
               </header>
 
@@ -1340,7 +1314,7 @@ const ParentPanel = () => {
             </div>
           )}
 
-          {activeTab === 'schedule' && <ScheduleList items={schedule} fallbackGroup={participant?.group_name} cancelled={cancelled} coach={coachContact} onChat={() => switchParentTab('messages')} />}
+          {activeTab === 'schedule' && <ScheduleList items={schedule} fallbackGroup={participant?.group_name} cancelled={cancelled} coach={coachContact} onChat={() => switchParentTab('messages')} events={<EventList events={clubEvents} />} />}
 
           {activeTab === 'attendance' && <AttendanceHistory records={attendance} />}
 
@@ -1514,37 +1488,11 @@ const ParentPanel = () => {
 
           {activeTab === 'payments' && (
             <div className="space-y-8">
-              <h2 className="text-4xl font-black uppercase tracking-tighter">Оплата</h2>
-              <div className="grid gap-6">
-                <div className="bg-zinc-900/50 p-8 rounded-[2.5rem] border border-white/5 flex flex-col gap-6 lg:flex-row lg:items-center lg:justify-between">
-                  <div>
-                    <div className="text-zinc-500 text-[10px] font-black uppercase tracking-widest mb-2">Поточний статус</div>
-                    <div className={`text-2xl font-black uppercase tracking-tight ${
-                      isAttendanceFrozen ? 'text-amber-300' : participant?.payment_status === 'paid' ? 'text-green-500' : cashPending ? 'text-amber-300' : 'text-red-500'
-                    }`}>
-                      {isAttendanceFrozen ? formatAttendanceFreezeLabel(participant) : participant?.payment_status === 'paid' ? 'Все оплачено' : cashPending ? 'Чекає підтвердження' : 'Потрібна оплата'}
-                    </div>
-                  </div>
-                  {/* Оплачено — кнопка картки схована, щоб не заплатили двічі */}
-                  <details open={isPaymentDue || undefined} className={isPaymentDue ? '' : 'group'}>
-                    <summary className={isPaymentDue ? 'hidden' : 'flex min-h-11 cursor-pointer list-none items-center justify-center rounded-2xl border border-white/15 px-5 text-[15px] font-semibold text-zinc-200 group-open:mb-4 [&::-webkit-details-marker]:hidden'}>Доплатити за цей місяць</summary>
-                    <div className={cashPending && isPaymentDue ? 'hidden' : 'flex flex-col-reverse gap-3 sm:flex-row-reverse sm:items-center sm:justify-end'}>
-                      <button type="button" data-bb-mono-pay="true" className="px-8 py-4 bg-red-600 text-white rounded-2xl font-black uppercase tracking-widest text-xs hover:bg-red-700 transition-all shadow-lg shadow-red-600/20">
-                        Оплатити онлайн
-                      </button>
-                      {isPaymentDue && !cashPending && (
-                        <button
-                          type="button"
-                          onClick={handleMarkCashPayment}
-                          disabled={isMarkingCashPayment}
-                          className="px-6 py-4 bg-white/10 text-white rounded-2xl font-black uppercase tracking-widest text-xs hover:bg-white/15 transition-all border border-white/10 disabled:opacity-50 disabled:cursor-not-allowed"
-                        >
-                          {isMarkingCashPayment ? 'Надсилаємо...' : 'Оплатили готівкою'}
-                        </button>
-                      )}
-                    </div>
-                  </details>
-                </div>
+              <h2 className="text-3xl font-black tracking-tight">Оплата</h2>
+              <div className="grid gap-4">
+                {clubRequests?.months
+                  ? <PayMonth key={participant?.id} months={clubRequests.months} frozen={isAttendanceFrozen} onChanged={() => Promise.all([fetchData(), reloadClubRequests()])} />
+                  : <p className="rounded-3xl border border-white/10 bg-zinc-900/50 p-5 text-zinc-400">Завантажуємо суму</p>}
 
                 {isAttendanceFrozen && (
                   <div className="rounded-[2rem] border border-amber-500/20 bg-amber-500/10 p-6">
@@ -1558,11 +1506,9 @@ const ParentPanel = () => {
                   </div>
                 )}
 
-                {isPaymentDue && <CashPendingNote cash={clubRequests?.cash} />}
-
                 {isPaymentDue && !cashPending && (
                   <div className="space-y-4 rounded-3xl border border-white/10 bg-zinc-900/50 p-5">
-                    <p className="text-[15px] leading-relaxed text-zinc-300">Оплата за {currentPaymentMonth}: до 5 числа. Віддали готівку на тренуванні? Натисніть «Оплатили готівкою», тренер підтвердить. Оплатили, а статус не змінився? Напишіть тренеру.</p>
+                    <p className="text-[15px] leading-relaxed text-zinc-300">Платити за місяць треба до 5 числа. Віддали готівку на тренуванні? Натисніть «Віддали готівкою», тренер підтвердить. Оплатили, а статус не змінився? Напишіть тренеру.</p>
                     <CoachLine coach={coachContact} onChat={() => switchParentTab('messages')} />
                   </div>
                 )}

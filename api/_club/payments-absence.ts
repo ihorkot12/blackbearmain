@@ -2,8 +2,7 @@ import type express from 'express';
 import { sendPushToStaffOf } from '../_shared/web-push.js';
 import { CANCEL_REASONS, ensureTrainingSchema } from '../_shared/trainings.js';
 import {
-  MIN_ILLNESS_DAYS, createCashClaim, ensureBillingSchema, getMonthlyDue, kyivToday, monthLabel, reviewCashClaim, reviewIllness,
-} from '../_shared/billing.js';
+  MIN_ILLNESS_DAYS, createCashClaim, ensureBillingSchema, getMonthlyDue, kyivToday, monthLabel, reviewCashClaim, reviewIllness, getPayableMonths, parsePayablePeriod } from '../_shared/billing.js';
 
 // Готівка з підтвердженням, «не прийдемо», перенесення половини абонемента за хворобу.
 
@@ -66,7 +65,8 @@ export function registerPaymentsAndAbsence({ app, pool, requireStaff, getParentP
     if (!family) return res.status(401).json({ error: 'Not logged in as parent' });
     const today = kyivToday();
     await ensureTrainingSchema(pool);
-    const [due, cash, absences, illness, cancelled] = await Promise.all([
+    const [months, due, cash, absences, illness, cancelled] = await Promise.all([
+      getPayableMonths(pool, family.me),
       getMonthlyDue(pool, family.me, today),
       pool.query(
         `SELECT c.id, c.amount, c.status, c.created_at FROM cash_payment_claims c
@@ -81,13 +81,15 @@ export function registerPaymentsAndAbsence({ app, pool, requireStaff, getParentP
         `SELECT to_char(c.date, 'YYYY-MM-DD') AS date, c.reason FROM training_cancellations c JOIN participants p ON p.group_id = c.group_id
           WHERE p.id = $1 AND c.date >= $2::date ORDER BY c.date`, [family.me, today.date]),
     ]);
-    res.json({ today: today.date, due, cash: cash.rows[0] || null, absences: absences.rows, illness: illness.rows, cancelled: cancelled.rows.map((c: any) => ({ date: c.date, reason: CANCEL_REASONS[c.reason] || CANCEL_REASONS.other })) });
+    res.json({ today: today.date, months, due, cash: cash.rows[0] || null, absences: absences.rows, illness: illness.rows, cancelled: cancelled.rows.map((c: any) => ({ date: c.date, reason: CANCEL_REASONS[c.reason] || CANCEL_REASONS.other })) });
   }));
 
   app.post('/api/parent/payments/cash', route('cash claim', async (req, res) => {
     const family = await familyIds(req);
     if (!family) return res.status(401).json({ error: 'Not logged in as parent' });
-    const claim = await createCashClaim(pool, family.me, 'portal');
+    const period = parsePayablePeriod(req.body?.month);
+    if (!period) return res.status(400).json({ error: 'Оберіть поточний або наступний місяць' });
+    const claim = await createCashClaim(pool, family.me, 'portal', period);
     if (claim.created) {
       await tellStaff(family.me, 'Підтвердьте готівку', `${claim.participantName}: батьки кажуть, що віддали ${claim.amount} грн за ${monthLabel(claim.month, claim.year)}.`, claim.coachChatId, 'dashboard');
     }

@@ -26,6 +26,7 @@ import { getVapidKeys, savePushSubscription, deletePushSubscription, sendPushToP
 import { registerParticipantTools } from './_admin/participant-tools.js';
 import { registerPaymentsAndAbsence } from './_club/payments-absence.js';
 import { registerStaffHome } from './_club/staff-home.js';
+import { registerClubEvents } from './_club/events.js';
 import { MISSED_SINCE_LAST, UNMARKED_DAYS, hasUnmarkedSince, shiftDate, unmarkedTrainings } from './_shared/trainings.js';
 import { rolloverMonth } from './_shared/billing.js';
 import { AGE_GROUPS, getAgeBlocks } from './_homeworkAgeBlocks.js';
@@ -4689,6 +4690,7 @@ async function startServer() {
     sendCoachTelegram: (chatId, text) => sendCoachTelegramBotMessage(chatId, text),
   });
   registerStaffHome({ app, pool, requireStaff, canAccessParticipant, logAuditAction, notifyParent: (id, type, message) => notifyParent(id, type, message, undefined, true) });
+  registerClubEvents({ app, pool, requireStaff, getParentParticipantId, getParentFamilyParticipantIds, logAuditAction, notifyParent: (id, type, message) => notifyParent(id, type, message, undefined, true) });
   registerDocumentsAndHealth({ app, pool, requireStaff, requireAdmin, getParentParticipantId, getParentFamilyParticipantIds, notifyParent: (id, type, message) => notifyParent(id, type, message), logAuditAction });
 
   // Видалення акаунта з мобільного додатка (App Store 5.1.1(v)): запит фіксується і йде адміну в Telegram.

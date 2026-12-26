@@ -17,6 +17,20 @@ export function kyivToday(now = new Date()) {
 
 export const nextMonth = (p: { year: number; month: number }) => (p.month === 12 ? { year: p.year + 1, month: 1 } : { year: p.year, month: p.month + 1 });
 
+export type Period = { year: number; month: number };
+export const periodKey = (p: Period) => `${p.year}-${String(p.month).padStart(2, '0')}`;
+/** За які місяці можна платити: поточний і наступний. */
+export function payablePeriods(now = new Date()): Period[] {
+  const { year, month } = kyivToday(now);
+  return [{ year, month }, nextMonth({ year, month })];
+}
+/** «2027-01» → місяць, якщо за нього вже можна платити. Порожньо — поточний, чужий місяць — null. */
+export function parsePayablePeriod(value: unknown, now = new Date()): Period | null {
+  const periods = payablePeriods(now);
+  if (value === undefined || value === null || value === '') return periods[0];
+  return periods.find((p) => periodKey(p) === String(value)) || null;
+}
+
 const schemaReady = new WeakMap<object, Promise<void>>();
 export function ensureBillingSchema(pool: any): Promise<void> {
   let ready = schemaReady.get(pool);
@@ -125,6 +139,42 @@ const hasSubscription = async (db: any, participantId: number, p: { year: number
   [participantId, p.month, p.year]
 )).rows[0] || null;
 
+/** Місяці для екрана оплати: скільки за кожен, чи оплачено, чи чекає готівка. */
+export async function getPayableMonths(pool: any, participantId: number, now = new Date()) {
+  await ensureBillingSchema(pool);
+  const periods = payablePeriods(now);
+  const status = String((await pool.query('SELECT payment_status FROM participants WHERE id = $1', [participantId])).rows[0]?.payment_status || '').trim().toLowerCase();
+  const rolled = await readSetting(pool, ['billing_rollover_month']);
+  return Promise.all(periods.map(async (period, i) => {
+    const [due, payment, claim] = await Promise.all([
+      getMonthlyDue(pool, participantId, period),
+      hasSubscription(pool, participantId, period),
+      pool.query('SELECT id, amount, status FROM cash_payment_claims WHERE participant_id = $1 AND month = $2 AND year = $3 ORDER BY id DESC LIMIT 1', [participantId, period.month, period.year]),
+    ]);
+    // Статус в анкеті стосується поточного місяця і лише після переходу на нього.
+    const byStatus = i === 0 && ['paid', 'оплачено', 'ok', 'success'].includes(status) && (!rolled || rolled >= periodKey(period));
+    const paid = Boolean(payment) || byStatus;
+    return { key: periodKey(period), ...period, label: monthLabel(period.month, period.year), ...due, paid, cash: paid ? null : claim.rows[0] || null };
+  }));
+}
+
+/** Оплата карткою йде на місяць, який обрали батьки в рахунку. Старі рахунки без місяця — на поточний. */
+export async function bookCardPayment(pool: any, invoice: any, creditedUah: number, now = new Date()): Promise<Period & { inserted: boolean }> {
+  const today = kyivToday(now);
+  const period: Period = invoice.month && invoice.year ? { month: Number(invoice.month), year: Number(invoice.year) } : { month: today.month, year: today.year };
+  const r = await pool.query(
+    `INSERT INTO payments (participant_id, amount, date, month, year, type, method, notes, reference_id)
+     SELECT $1, $2, $3, $4, $5, 'subscription', 'monobank', $6, $7
+     WHERE NOT EXISTS (SELECT 1 FROM payments WHERE reference_id = $7)
+     RETURNING id`,
+    [invoice.participant_id, creditedUah, today.date, period.month, period.year, `Оплата monobank, рахунок ${invoice.invoice_id}`, `monobank:${invoice.invoice_id}`]
+  );
+  if (period.month === today.month && period.year === today.year) {
+    await pool.query("UPDATE participants SET payment_status = 'paid' WHERE id = $1", [invoice.participant_id]);
+  }
+  return { ...period, inserted: (r.rowCount || 0) > 0 };
+}
+
 async function inTransaction<T>(pool: any, participantId: number, run: (client: any) => Promise<T>): Promise<T> {
   const client = await pool.connect();
   try {
@@ -148,8 +198,9 @@ export type CashClaimResult = {
 };
 
 /** Батьки кажуть, що віддали готівку. Борг лишається, доки тренер не підтвердить. */
-export async function createCashClaim(pool: any, participantId: number, source: 'portal' | 'telegram'): Promise<CashClaimResult> {
-  const period = kyivToday();
+export async function createCashClaim(pool: any, participantId: number, source: 'portal' | 'telegram', chosen?: Period): Promise<CashClaimResult> {
+  const today = kyivToday();
+  const period = chosen || { month: today.month, year: today.year };
   const due = await getMonthlyDue(pool, participantId, period);
   return inTransaction(pool, participantId, async (db) => {
     const p = (await db.query(
@@ -161,7 +212,7 @@ export async function createCashClaim(pool: any, participantId: number, source: 
     const common = { success: true as const, month: period.month, year: period.year, participantName: p.name, groupName: p.group_name || null, coachChatId: p.coach_chat_id ? String(p.coach_chat_id) : null };
     const paid = await hasSubscription(db, participantId, period);
     if (paid) {
-      await db.query("UPDATE participants SET payment_status = 'paid' WHERE id = $1", [participantId]);
+      if (period.month === today.month && period.year === today.year) await db.query("UPDATE participants SET payment_status = 'paid' WHERE id = $1", [participantId]);
       return { ...common, alreadyPaid: true, pending: false, created: false, id: null, amount: Number(paid.amount) };
     }
     const open = (await db.query(

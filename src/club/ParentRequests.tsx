@@ -3,6 +3,7 @@ import { toast } from 'sonner';
 import { CalendarX, Clock, Stethoscope, X } from 'lucide-react';
 import { fileToDataUrl } from './ClubDocs';
 import { nextTrainingDates } from './ParentLists';
+import type { PayableMonth } from './PayMonth';
 
 const headers = () => ({ 'Content-Type': 'application/json', Authorization: `Bearer ${localStorage.getItem('parent_token') || ''}` });
 const REASONS = [['illness', 'Хвороба'], ['school', 'Навчання'], ['trip', 'Поїздка'], ['other', 'Інше']] as const;
@@ -13,7 +14,7 @@ const dayLabel = (iso: string, today?: string) =>
   iso === today ? 'Сьогодні' : parseDay(iso).toLocaleDateString('uk-UA', { weekday: 'short', day: 'numeric', month: 'long' });
 const shortDate = (iso: string) => iso.split('-').reverse().slice(0, 2).join('.');
 
-export type ClubRequests = { today: string; due: any; cash: any; absences: any[]; illness: any[]; cancelled?: { date: string; reason: string }[] };
+export type ClubRequests = { today: string; due: any; cash: any; absences: any[]; illness: any[]; cancelled?: { date: string; reason: string }[]; months?: PayableMonth[] };
 
 /** Стан прохань поточної дитини: готівка на підтвердженні, попередження про пропуск, довідки. */
 export const useClubRequests = (participantId?: number | null) => {
@@ -100,30 +101,6 @@ export const AbsenceCard = ({ schedule, requests, reload }: { schedule: any[]; r
       )}
     </div>
   );
-};
-
-export const CashPendingNote = ({ cash }: { cash: any }) => {
-  if (!cash) return null;
-  if (cash.status === 'pending') {
-    return (
-      <div className="flex items-start gap-3 rounded-3xl border border-amber-500/40 bg-amber-500/10 p-5">
-        <Clock size={20} className="mt-0.5 shrink-0 text-amber-300" />
-        <div>
-          <div className="font-semibold">Готівка {uah(cash.amount)} чекає на підтвердження</div>
-          <div className="text-sm text-zinc-300">Тренер підтвердить, що отримав гроші, і статус зміниться на «Оплачено».</div>
-        </div>
-      </div>
-    );
-  }
-  if (cash.status === 'rejected') {
-    return (
-      <div className="rounded-3xl border border-[#C8102E]/50 bg-[#C8102E]/10 p-5">
-        <div className="font-semibold">Тренер не підтвердив готівку</div>
-        <div className="text-sm text-zinc-300">Напишіть тренеру або оплатіть карткою.</div>
-      </div>
-    );
-  }
-  return null;
 };
 
 export const IllnessCard = ({ requests, reload }: { requests: ClubRequests | null; reload: () => Promise<void> }) => {

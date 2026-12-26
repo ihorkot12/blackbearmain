@@ -2,6 +2,7 @@ import crypto from 'crypto';
 import fetch from 'node-fetch';
 import pkg from 'pg';
 import { grossUp, parseFeePercent } from './_shared/card-fee.js';
+import { monthLabel, parsePayablePeriod } from './_shared/billing.js';
 
 const { Pool } = pkg;
 
@@ -164,6 +165,9 @@ async function ensureSchema() {
     );
 
     ALTER TABLE monobank_payments ADD COLUMN IF NOT EXISTS payment_type TEXT DEFAULT 'debit';
+    -- за який місяць платять; порожньо — поточний на день оплати
+    ALTER TABLE monobank_payments ADD COLUMN IF NOT EXISTS month INTEGER;
+    ALTER TABLE monobank_payments ADD COLUMN IF NOT EXISTS year INTEGER;
     -- комісія банку, яку сплатив платник: amount_uah — списано, amount_uah − fee_uah — внесок клубу
     ALTER TABLE monobank_payments ADD COLUMN IF NOT EXISTS fee_uah NUMERIC(10,2) DEFAULT 0;
   `);
@@ -221,6 +225,11 @@ export default async function handler(req: any, res: any) {
     return res.status(400).json({ error: 'Вкажіть коректну суму від 1 до 100000 грн' });
   }
 
+  const period = parsePayablePeriod(body.month);
+  if (!period) {
+    return res.status(400).json({ error: 'Оберіть поточний або наступний місяць' });
+  }
+
   const participantResult = await pool.query(
     'SELECT id, name, email, parent_name, parent_phone, phone, member_type FROM participants WHERE id = $1',
     [participantId]
@@ -235,7 +244,7 @@ export default async function handler(req: any, res: any) {
   const amountKop = quote.total_uah * 100;
   const reference = `bbd_${participantId}_${Date.now()}_${crypto.randomBytes(4).toString('hex')}`;
   const baseUrl = getBaseUrl(req);
-  const basePurpose = clean(body.purpose) || `Оплата тренувань BLACK BEAR DOJO: ${participant.name}`;
+  const basePurpose = clean(body.purpose) || `Оплата тренувань BLACK BEAR DOJO за ${monthLabel(period.month, period.year)}: ${participant.name}`;
   const purpose = quote.fee_uah > 0 ? `${basePurpose} (внесок ${quote.base_uah} грн + комісія банку ${quote.fee_uah} грн)` : basePurpose;
   const email = clean(participant.email);
   const paymentType = body.paymentType === 'hold' ? 'hold' : 'debit';
@@ -284,8 +293,8 @@ export default async function handler(req: any, res: any) {
   }
 
   await pool.query(
-    `INSERT INTO monobank_payments (participant_id, invoice_id, reference, amount, amount_uah, fee_uah, status, page_url, purpose, payment_type, raw_payload)
-     VALUES ($1, $2, $3, $4, $5, $6, 'created', $7, $8, $9, $10::jsonb)
+    `INSERT INTO monobank_payments (participant_id, invoice_id, reference, amount, amount_uah, fee_uah, status, page_url, purpose, payment_type, raw_payload, month, year)
+     VALUES ($1, $2, $3, $4, $5, $6, 'created', $7, $8, $9, $10::jsonb, $11, $12)
      ON CONFLICT (invoice_id) DO UPDATE SET
        page_url = EXCLUDED.page_url,
        updated_at = CURRENT_TIMESTAMP`,
@@ -300,6 +309,8 @@ export default async function handler(req: any, res: any) {
       purpose,
       paymentType,
       JSON.stringify({ request: { amount: amountKop, ccy: 980, reference, paymentType }, quote, response: monoData }),
+      period.month,
+      period.year,
     ]
   );
 
