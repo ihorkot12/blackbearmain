@@ -1,6 +1,6 @@
 # Кіокушин з Кумою: вихідники
 
-Сторінка `/encyclopedia/kuma` збирається звідси в `public/kuma`. Файли в `public/kuma` руками не правити.
+Сторінки `/encyclopedia/kuma` (навчання) і `/gra` (гра, `gra.html`) збираються звідси в `public/kuma`. Програма одна, `data-app="g"` вмикає режим гри. Файли в `public/kuma` руками не правити.
 
 1. Правки вносити в `index.html`: пояси `B`, техніки `X`, пози `S` і `A`, куміте `KI` і `SC`, словник `D`.
 2. `cd tools/kuma/t && npm i` (three, шрифти), потрібні також Python-пакети `fonttools brotli playwright`.

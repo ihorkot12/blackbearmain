@@ -63,7 +63,7 @@ export const Navbar = () => {
     { name: 'Контакти', href: '#contact' },
   ];
   // Гра з Кумою: статична сторінка public/kuma, тому звичайне посилання, не <Link>
-  const gameHref = '/encyclopedia/kuma#gra';
+  const gameHref = '/gra';
 
   const handleAnchorClick = (e: React.MouseEvent<HTMLAnchorElement>, href: string) => {
     if (isMainPage && href.startsWith('#')) {

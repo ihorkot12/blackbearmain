@@ -13,7 +13,7 @@ open(S+'/app.js','w').write(js+'\n')
 for f in('patch.png','kanji.png','oswald-cyr.woff2','oswald-lat.woff2','inter-cyr.woff2','inter-lat.woff2','kj.woff2','poses.webp'):shutil.copy(G+'/'+f,S)
 shutil.rmtree(S+'/v',ignore_errors=True)
 shutil.rmtree(S+'/img',ignore_errors=True);shutil.copytree(G+'/img',S+'/img',dirs_exist_ok=True)
-T='Карате для дітей: гра-енциклопедія кіокушинкай, Київ'
+T='Енциклопедія карате для дітей: рухи, ката, пояси, Київ'
 D='Кума вчить карате: стійки, удари, понад 170 термінів, пояси, правила куміте, завдання щодня. Клуб кіокушинкай у Києві: Шулявка, Сирець, правий берег.'
 U='https://shin-karate.kyiv.ua/encyclopedia/kuma'
 head=f'''<title>{T}</title>
@@ -58,10 +58,24 @@ kyiv='''
 <div><dt>ВДНГ, Теремки</dt><dd>Синьою гілкою до «Майдану Незалежності», пересадка на «Хрещатик», далі червоною до «Шулявської».</dd></div></dl></div></section>
 <nav class="band rd" aria-label="Читати про карате"><h2>Почитати й роздрукувати</h2><div><a href="/encyclopedia/terminy"><b>Терміни карате</b><span>Словник з перекладом: команди, стійки, удари, рахунок</span></a><a href="/encyclopedia/poiasy"><b>Пояси кіокушинкай</b><span>Кольори, порядок і що здають від 10 до 1 кю</span></a><a href="/encyclopedia/tekhnika"><b>Удари, блоки, стійки</b><span>Техніка з фото й типовими помилками</span></a><a href="/encyclopedia/pravyla-kumite"><b>Правила куміте</b><span>Оцінки, порушення і жести суддів</span></a></div></nav>
 <footer class="band foot"><a href="/">Клуб Black Bear Dojo</a><a href="/encyclopedia">Нормативи й історія для дорослих</a><a href="https://instagram.com/karate_kyiv">Instagram @karate_kyiv</a></footer>
-<script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Black Bear Dojo","item":"https://shin-karate.kyiv.ua/"},{"@type":"ListItem","position":2,"name":"Енциклопедія","item":"https://shin-karate.kyiv.ua/encyclopedia"},{"@type":"ListItem","position":3,"name":"Кіокушин з Кумою"}]},{"@type":"LearningResource","name":"Кіокушин з Кумою","inLanguage":"uk","learningResourceType":"Енциклопедія-гра","about":"Карате кіокушинкай","isAccessibleForFree":true,"url":"@U@","provider":{"@type":"SportsOrganization","@id":"https://shin-karate.kyiv.ua/#organization","name":"Black Bear Dojo"}}]}</script>
+<script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Black Bear Dojo","item":"https://shin-karate.kyiv.ua/"},{"@type":"ListItem","position":2,"name":"Енциклопедія","item":"https://shin-karate.kyiv.ua/encyclopedia"},{"@type":"ListItem","position":3,"name":"Кіокушин з Кумою"}]},{"@type":"LearningResource","name":"Кіокушин з Кумою","inLanguage":"uk","learningResourceType":"Енциклопедія","about":"Карате кіокушинкай","isAccessibleForFree":true,"url":"@U@","provider":{"@type":"SportsOrganization","@id":"https://shin-karate.kyiv.ua/#organization","name":"Black Bear Dojo"}}]}</script>
 <script>window.va=window.va||function(){(window.vaq=window.vaq||[]).push(arguments)}</script><script defer src="/_vercel/insights/script.js"></script>
 '''.replace('@U@',U)
 h=s[:a]+head+s[b:i]+kyiv+'<script type="module" src="/kuma/app.js"></script>'+s[j+9:]
 h=h.replace('src="patch.png"','src="/kuma/patch.png"').replace('url(oswald-','url(/kuma/oswald-').replace('url(inter-','url(/kuma/inter-').replace('url(kj.','url(/kuma/kj.').replace('url(poses','url(/kuma/poses').replace('url(img/','url(/kuma/img/').replace('src="img/','src="/kuma/img/')
 open(S+'/index.html','w').write(h)
+# окрема сторінка гри: /gra
+GT='Гра «Шлях Куми»: карате-раннер для дітей, безкоштовно';GD='Біжи з ведмедем Кумою нічним Кіото, стрибай, ковзай і бий босів прийомами карате. 10 рівнів, скейти, розбивання дощок. Грати в браузері без встановлення.';GU_='https://shin-karate.kyiv.ua/gra'
+g=h.replace('<html lang="uk">','<html lang="uk" data-app="g">',1).replace(T,GT).replace(D,GD).replace(U+'"',GU_+'"').replace('content="Кіокушин з Кумою"','content="Гра «Шлях Куми»"')
+assert 'data-app="g"' in g
+g=re.sub(r'<h1>.*?</h1>','<h1>Шлях Куми<span id="sub">Біжи, стрибай, бий босів</span></h1>',g,count=1,flags=re.S)
+n0=g.index('<nav class="scr"');n1=g.index('</nav>',n0)+6
+jp=lambda j:f'<span class="jp" lang="ja" aria-hidden="true">{j}</span>' if j else ''
+I=lambda p:f'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">{p}</svg>'
+g=g[:n0]+'<nav class="scr" id="scr" aria-label="Гра">'+''.join(f'<a href="{u}">{I(p)}{jp(j)}<b>{t}</b></a>' for u,p,j,t in(('#run','<circle cx="12" cy="12" r="9.5"/><path d="M10 8l6 4-6 4z"/>','走','Грати'),('#edu','<circle cx="12" cy="12" r="9.5"/><path d="M9.500 9.500a2.500 2.500 0 1 1 3.500 2.300c-.7.4-1 .8-1 1.700M12 16.500v.2"/>','学','Як грати'),('#tam','<path d="M3 9.500h18v5H3zM12 9.500l-1.500 2.500 2.500.500-1.500 2M6 14.500V20M18 14.500V20"/>','割','Дошки'),('/encyclopedia/kuma','<path d="M12 6.500C10 5 7 4.500 3.500 4.500v13.500c3.500 0 6.500.500 8.500 2 2-1.500 5-2 8.500-2V4.500C17 4.500 14 5 12 6.500zM12 6.500V20"/>','','Навчання')))+'</nav>'+g[n1:]
+k0=g.index('<section class="band kyiv"');k1=g.index('</section>',k0)+10;g=g[:k0]+g[k1:]
+k0=g.index('<nav class="band rd"');k1=g.index('</nav>',k0)+6;g=g[:k0]+g[k1:]
+l0=g.index('<script type="application/ld+json">');l1=g.index('</script>',l0)+9
+g=g[:l0]+'<script type="application/ld+json">{"@context":"https://schema.org","@type":"VideoGame","name":"Шлях Куми","url":"'+GU_+'","inLanguage":"uk","description":"'+GD+'","genre":"Раннер","gamePlatform":"Веббраузер","applicationCategory":"Game","operatingSystem":"Any","isAccessibleForFree":true,"publisher":{"@id":"https://shin-karate.kyiv.ua/#organization"}}</script>'+g[l1:]
+open(S+'/gra.html','w').write(g);print('gra',len(GT),len(GD))
 print(len(T),len(D),{f:os.path.getsize(S+'/'+f) for f in os.listdir(S)})

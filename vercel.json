@@ -38,13 +38,6 @@
       ]
     }
   ],
-  "redirects": [
-    {
-      "source": "/gra",
-      "destination": "/encyclopedia/kuma#gra",
-      "permanent": false
-    }
-  ],
   "rewrites": [
     {
       "source": "/kuma/v/w.mp3",
@@ -133,6 +126,10 @@
     {
       "source": "/shin-gi",
       "destination": "/shin-gi.html"
+    },
+    {
+      "source": "/gra",
+      "destination": "/kuma/gra.html"
     },
     {
       "source": "/encyclopedia/kuma",

@@ -224,7 +224,7 @@ const ThankYouOverlay = ({ onBack }: { onBack: () => void }) => (
 
 /** Два входи для дітей: гра та енциклопедія з Кумою. */
 const KUMA_LINKS = [
-  { href: '/encyclopedia/kuma#gra', title: 'Гра', text: 'Біжи й бий з Кумою', img: '/kuma/img/g-run.webp', pos: '50% 60%' },
+  { href: '/gra', title: 'Гра', text: 'Біжи й бий з Кумою', img: '/kuma/img/g-run.webp', pos: '50% 60%' },
   { href: '/encyclopedia/kuma', title: 'Енциклопедія', text: 'Рухи, ката, пояси', img: '/kuma/img/t-maeC.webp', pos: '35% 30%' }
 ];
 
@@ -1182,7 +1182,7 @@ export const MainLanding = ({ initialContent }: { initialContent: any }) => {
         <div className={CONTAINER}>
           <Reveal>
             <a
-              href="/encyclopedia/kuma#gra"
+              href="/gra"
               className={`${CARD} group mx-auto mb-6 grid max-w-3xl overflow-hidden sm:grid-cols-2`}
             >
               <img

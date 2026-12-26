@@ -101,7 +101,7 @@ A.idle=[[1.2,st('fudo')],[1.2,st('fudo',{hip:[0,.732,0]})]];
 /* ---------- 6–1 кю: стійки, удари, блоки, стрибки ---------- */
 /* wr згин запʼястя, rol поворот кисті, fk які пальці виставлені вперед: усе для правої руки, друге число для лівої */
 Object.assign(REST,{wr:[0,0],rol:[0,0],fk:[0,0,0,0]});
-const mv3=v=>v&&[-v[0],v[1],v[2]],mir=p=>({...p,root:mv3(p.root),hip:mv3(p.hip),yaw:-p.yaw,twist:-p.twist,roll:-p.roll,head:[p.head[0],-p.head[1]],wr:[p.wr[1],p.wr[0]],rol:[p.rol[1],p.rol[0]],...Object.fromEntries(['h','e','f','t','k'].flatMap(c=>[[c+'R',mv3(p[c+'L'])],[c+'L',mv3(p[c+'R'])]]))}),imp=n=>A[n].find(k=>k[2])[1];
+const mv3=v=>v&&[-v[0],v[1],v[2]],mir=p=>(p={...REST,...p},{...p,root:mv3(p.root),hip:mv3(p.hip),yaw:-p.yaw,twist:-p.twist,roll:-p.roll,head:[p.head[0],-p.head[1]],wr:[p.wr[1],p.wr[0]],rol:[p.rol[1],p.rol[0]],od:-(p.od||0),fs:1-(p.fs||0),...Object.fromEntries(['h','e','f','t','k'].flatMap(c=>[[c+'R',mv3(p[c+'L'])],[c+'L',mv3(p[c+'R'])]]))}),imp=n=>A[n].find(k=>k[2])[1];
 const LOW={hR:[-.27,.62,.1],hL:[.27,.62,.1],eR:[-.7,-.2,-.5],eL:[.7,-.2,-.5]};
 Object.assign(S,{tsuru:{hip:[.07,.74,0],fL:[.08,.07,.02],tL:[.35,0,.9],fR:[.0,.45,.12],kR:[-.45,.35,1],tR:[.1,-.8,.5],hR:[-.13,1.0,.26],hL:[.13,1.08,.34],eR:[-.7,-1,0],eL:[.7,-1,0]},
 moro:{hip:[0,.72,.02],fL:[.17,.07,.13],fR:[-.17,.07,-.07],tR:[-.35,0,1],tL:[.1,0,1],hR:[-.13,1.0,.26],hL:[.13,1.08,.34],eR:[-.7,-1,0],eL:[.7,-1,0]},
@@ -312,7 +312,7 @@ function bear(o={}){const F=o.fur||0x15110f,g=new T.Group(),fig=new T.Group();g.
   hip.position.set(p.hip[0],p.hip[1]+br*.4,p.hip[2]);hip.rotation.set(0,p.yaw,0);ch.rotation.set(p.lean,p.twist,p.roll,'YXZ');ch.scale.set(1+br*.6,1,1+br*1.6);hd.rotation.set(p.head[0]-p.lean*.55,p.head[1]-p.twist*.8-(p.head[1]?0:p.yaw*.7),-p.roll*.7,'YXZ');
   for(const e of eyes)e.scale.y=e.scale.x*e.userData.k*Math.max(.08,p.eye*(!RM&&(t+(o.ph||0))%3.7<.12?.08:1));mo.scale.set(1,Math.max(.12,p.m*1.1),.5);mo.visible=p.m>.08;ln.visible=!mo.visible;
   hip.updateMatrix();ch.updateMatrix();const D=[p.hip[0],p.hip[1]-.74,p.hip[2]],HM=hip.matrix,CM=M.multiplyMatrices(hip.matrix,ch.matrix);
-  const doArm=(A_,s,h,e)=>{const sh=new T.Vector3(s*.2,.33,0).applyMatrix4(CM),tg_=new T.Vector3(h[0]+D[0],h[1]+(p.rx?0:D[1]),h[2]+(p.rx?0:D[2])),[el,ha]=ik(sh,tg_,V(e),.27,.285);A_.w.userData.set(sh.clone().lerp(CC_.set(0,.27,0).applyMatrix4(CM),.42),el,ha,V([.02,0,1]));bone(A_.f,el.clone().lerp(ha,.38),ha);A_.p.position.copy(ha);const d=ha.clone().sub(el).normalize();A_.p.quaternion.setFromUnitVectors(up,d);const q_=s<0?0:1,w_=p.wr?.[q_]||0,o_=p.rol?.[q_]||0;if(o_)A_.p.quaternion.multiply(QH.setFromAxisAngle(up,s<0?o_:o_));if(w_)A_.p.quaternion.multiply(QH.setFromAxisAngle(XH,w_));A_.p.userData.f.forEach((f,i)=>{const e=s<0&&p.fk?.[i]||0;f.position.y=lerp(.052,.088,p.op)+e*.03;f.position.z=lerp(.034,.004,p.op)-e*.012;f.rotation.x=lerp(.9,0,p.op)+e*.55});if(s<0){const n=new T.Vector3(-1,.15,.25),ax=sh.clone().sub(el).normalize();n.addScaledVector(ax,-n.dot(ax)).normalize();const G_=A_.w.geometry,gp=G_.attributes.position,gn=G_.attributes.normal,NR_=LT?12:22,ri=Math.round((LT?12:30)*.36)*(NR_+1);let bj=0,bd=-9;for(let j=0;j<NR_;j++){const d=gn.getX(ri+j)*n.x+gn.getY(ri+j)*n.y+gn.getZ(ri+j)*n.z;if(d>bd){bd=d;bj=j}}n.fromBufferAttribute(gn,ri+bj);n.addScaledVector(ax,-n.dot(ax)).normalize();pt.position.fromBufferAttribute(gp,ri+bj).addScaledVector(n,.005);const y=ax,x=new T.Vector3().crossVectors(y,n);pt.quaternion.setFromRotationMatrix(new T.Matrix4().makeBasis(x,y,n))}return ha};
+  const doArm=(A_,s,h,e)=>{const sh=new T.Vector3(s*.2,.33,0).applyMatrix4(CM),tg_=new T.Vector3(h[0]+D[0],h[1]+(p.rx?0:D[1]),h[2]+(p.rx?0:D[2])),[el,ha]=ik(sh,tg_,V(e),.27,.285);A_.w.userData.set(sh.clone().lerp(CC_.set(0,.27,0).applyMatrix4(CM),.42),el,ha,V([.02,0,1]));bone(A_.f,el.clone().lerp(ha,.38),ha);A_.p.position.copy(ha);const d=ha.clone().sub(el).normalize();A_.p.quaternion.setFromUnitVectors(up,d);const q_=s<0?0:1,O_=Math.min(1,p.op+Math.max(0,s<0?p.od||0:-(p.od||0))),w_=p.wr?.[q_]||0,o_=p.rol?.[q_]||0;if(o_)A_.p.quaternion.multiply(QH.setFromAxisAngle(up,s<0?o_:o_));if(w_)A_.p.quaternion.multiply(QH.setFromAxisAngle(XH,w_));A_.p.userData.f.forEach((f,i)=>{const e=(s<0)===!(p.fs>.5)&&p.fk?.[i]||0;f.position.y=lerp(.052,.088,O_)+e*.03;f.position.z=lerp(.034,.004,O_)-e*.012;f.rotation.x=lerp(.9,0,O_)+e*.55});if(s<0){const n=new T.Vector3(-1,.15,.25),ax=sh.clone().sub(el).normalize();n.addScaledVector(ax,-n.dot(ax)).normalize();const G_=A_.w.geometry,gp=G_.attributes.position,gn=G_.attributes.normal,NR_=LT?12:22,ri=Math.round((LT?12:30)*.36)*(NR_+1);let bj=0,bd=-9;for(let j=0;j<NR_;j++){const d=gn.getX(ri+j)*n.x+gn.getY(ri+j)*n.y+gn.getZ(ri+j)*n.z;if(d>bd){bd=d;bj=j}}n.fromBufferAttribute(gn,ri+bj);n.addScaledVector(ax,-n.dot(ax)).normalize();pt.position.fromBufferAttribute(gp,ri+bj).addScaledVector(n,.005);const y=ax,x=new T.Vector3().crossVectors(y,n);pt.quaternion.setFromRotationMatrix(new T.Matrix4().makeBasis(x,y,n))}return ha};
   const doLeg=(A_,s,f,k,toe)=>{const hj=new T.Vector3(s*.105,-.04,0).applyMatrix4(HM),[kn_,an]=(l=>ik(hj,V(f),V(k),l,l+.005))(Math.max(.322,Math.min(.352,hj.distanceTo(V(f))*.507)));{const o_=CC_.set(0,.05,0).applyMatrix4(HM);A_.w.userData.set(hj.clone().lerp(o_,.12),kn_,an,V([1,0,.05]))}const cu=kn_.clone().lerp(an,.86);bone(A_.f,cu,kn_);bone(A_.n,kn_.clone().lerp(an,.72),an);A_.p.position.copy(an);const z=V(toe).normalize(),sh=kn_.clone().sub(an).normalize();let y=f[1]<.13?new T.Vector3(0,1,0):sh.clone();y.addScaledVector(z,-y.dot(z));if(y.lengthSq()<.02)y.set(0,0,1).addScaledVector(z,-z.z);y.normalize();A_.p.quaternion.setFromRotationMatrix(new T.Matrix4().makeBasis(new T.Vector3().crossVectors(y,z),y,z));return[kn_,an]};
   pts.hR=doArm(aR,-1,p.hR,p.eR);pts.hL=doArm(aL,1,p.hL,p.eL);const a=doLeg(lR,-1,p.fR,p.kR,p.tR);pts.fR=a[1];pts.kR=a[0];doLeg(lL,1,p.fL,p.kL,p.tL);pts.hands=pts.hR.clone().add(pts.hL).multiplyScalar(.5);pts.x=new T.Vector3(0,1.1,.4);for(const f of an)f(t)}
  return{g,fig,set,pts,hd,ch,arms:[aR,aL],legs:[lR,lL],belt(c,s){bm.color.set(c==='#ffffff'?0xd9d5cb:c);if(stripe)stripe.visible=!!s}}}
@@ -357,7 +357,7 @@ const svg=(d,o='')=>{const s=document.createElement('span');s.innerHTML=`<svg vi
 let bN=0;const beltS=(b,w='')=>{const d=`color-mix(in oklab,${b.c} 58%,#000)`,l=`color-mix(in oklab,${b.c} 78%,#fff)`,q='bg'+ ++bN;return`<svg viewBox="0 0 88 46" aria-hidden="true"${w}><defs><linearGradient id="${q}" x2="0" y2="1"><stop stop-color="${l}"/><stop offset=".35" stop-color="${b.c}"/><stop offset="1" stop-color="${d}"/></linearGradient></defs><path d="M41 17 25.500 40.500l8.500 4.500L46 20zM47 17l15.500 23.500-8.500 4.500L42 20z" fill="${b.c}"/><path d="M40.500 21 29 42M47.500 21 59 42M43 20.500 31.800 43.500M45 20.500 56.200 43.500" stroke="${d}" stroke-width=".7" opacity=".75"/>${b.s?'<path d="M59.300 35.700l2.300 3.500-8.500 4.500-1.900-3.700z" fill="#fff"/>':''}<path d="M.500 9.500C18 12.500 70 12.500 87.500 9.500v9C70 21.500 18 21.500.500 18.500z" fill="url(#${q})"/><path d="M.500 12.500c17.500 3 69.500 3 87 0M.500 15.500c17.500 3 69.500 3 87 0" fill="none" stroke="${d}" stroke-width=".7" opacity=".6"/><path d="M37 9.500l13.500-2.500 2.500 13-13.500 3z" fill="url(#${q})" stroke="${d}" stroke-width=".8" stroke-linejoin="round"/><path d="M38 13.500l13-2.600M38.700 17.300l13-2.700" stroke="${d}" stroke-width=".7" opacity=".6"/></svg>`};
 const b0=()=>B[bi],list=()=>X.filter(x=>x.k===b0().k),shuf=a=>{a=[...a];for(let i=a.length-1;i>0;i--){const j=Math.random()*(i+1)|0;[a[i],a[j]]=[a[j],a[i]]}return a};
 const wear=()=>{const have=sv['k'+b0().k]?b0():B[bi-1];have?kuma.belt(have.c,have.s):kuma.belt('#ffffff',0)};
-const sub_=()=>{if(document.documentElement.dataset.s==='gra'&&GM(mode))return void($('sub').textContent='Гра з рівнями й босами');const b=b0(),n=Object.keys(sv).filter(k=>/^k\d/.test(k)).length;$('sub').textContent=/^(gra|poias)$/.test(document.documentElement.dataset.s)?`${b.k} кю, ${b.n.toLowerCase()} пояс`.replace(' зі смужкою пояс',' пояс зі смужкою'):'Енциклопедія карате для дітей'};
+const sub_=()=>{if(document.documentElement.dataset.s==='gra'&&GM(mode))return void($('sub').textContent='Біжи, стрибай, бий босів');const b=b0(),n=Object.keys(sv).filter(k=>/^k\d/.test(k)).length;$('sub').textContent=/^(gra|poias)$/.test(document.documentElement.dataset.s)?`${b.k} кю, ${b.n.toLowerCase()} пояс`.replace(' зі смужкою пояс',' пояс зі смужкою'):'Енциклопедія карате для дітей'};
 function paint(){const b=b0(),r=document.documentElement.style,k='#ffffff';r.setProperty('--belt',{'#2f74e6':'#2563cf','#1f9a4b':'#17803c'}[b.c]||b.c);rim.color.set(k);$('nG').textContent=list().length?`Вчити рухи на ${b.k} кю`:'До рухів з Кумою';sub_();wear();
  $('belts').replaceChildren(...B.map((x,i)=>{const e=el_('button',{on:v=>wipe(i,v),press:i===bi,title:x.n+(sv['k'+x.k]?', іспит гри складено':'')});e.innerHTML=beltS(x)+`${x.k} кю`+(sv['k'+x.k]?'<em class="stamp">押</em>':'');return e}));
  {const n=$('belts'),e=n.children[bi];n.scrollTo({left:e.offsetLeft-n.offsetLeft-(n.clientWidth-e.offsetWidth)/2,behavior:RM?'auto':'smooth'})}
@@ -370,8 +370,8 @@ function paint(){const b=b0(),r=document.documentElement.style,k='#ffffff';r.set
 const GL={'Тайкіоку соно ічі':'перша форма «велика межа»','Тайкіоку соно ні':'друга форма','Тайкіоку соно сан':'третя форма','Пінан соно ічі':'перша з пʼяти «мир і спокій»','Пінан соно ні':'друга з пʼяти','Пінан соно сан':'третя з пʼяти','Пінан соно йон':'четверта з пʼяти','Пінан соно го':'пʼята з пʼяти','Хіза ганмен':'коліном у голову','Мае хіза':'коліном уперед','Учі-уке':'блок зсередини назовні','Сото-уке':'блок ззовні всередину','Кіба 45° і 90°':'стійка вершника під двома кутами','Учі-уке з гедан-барай':'два блоки разом: корпус і низ','Тетцуі: ороші':'«залізний молот» згори вниз','комі каме':'молотом у скроню','хізо':'молотом у бік, по ребрах','Маваші гедан-барай':'нижній блок круговим рухом','Кіаге: мае':'мах прямою ногою вперед','сото маваші':'мах по колу ззовні всередину','учі маваші':'мах по колу зсередини назовні','Мороаші':'вага на обох ногах, одна трохи попереду','Ура зенкуцу':'зворотна передня стійка','Шотей-учі':'удар основою долоні','Учі хачіджі':'носки дивляться всередину','Удари шуто':'удари ребром долоні','Блоки шуто':'блоки ребром долоні','Уширо на рівні джодан':'усі три удари в голову','Хіджі-ате в шести напрямках':'удари ліктем в усі боки','Шуто джуджі-уке':'блок навхрест ребрами долонь','Мае какато-гері':'удар пʼятою вперед','Усі попередні':'повторюємо все, що вчили раніше','зокрема з поворотом ура':'з розворотом через спину','Хіракен':'кулак із напівзігнутими пальцями','Хайсю':'тильний бік долоні','Аге-цукі':'удар кулаком угору','Кокен':'зігнутий запʼясток','Кокен-уке':'блок запʼястком','Тобі нідан-гері':'два удари ногами за один стрибок','Тобі мае-гері':'удар уперед у стрибку','Рютокен':'кулак «голова дракона»','Іпонкен':'кулак з виставленою кісточкою одного пальця','Ніхонкен':'кулак з виставленими кісточками двох пальців','Хайто-уке':'блок внутрішнім ребром долоні','Учі хайсоку':'удар підйомом стопи зсередини','Ороші какато':'удар пʼятою згори','Тобі йоко-гері':'удар убік у стрибку'},XT={'кокен':'Кокен: спираємось на зігнуті запʼястки','ібукі':'Ібукі: силове дихання зі звуком','кіаге':'Кіаге: мах прямою ногою','місток':'Місток: прогин на руках і ногах'};function gl(t){const s=el_('span',{cls:'gl'});for(const q of t.split(', ')){const k=norm(q),w=W_.find(w=>norm(w.n)===k||norm(w.n)===norm(q+'-дачі')||norm(w.n)===norm(q.replace(/ (чудан|джодан|гедан)$/,'')));const m=GL[q]||w?.m;s.append(el_('span',{},q,...(m?[el_('small',{},m)]:[])))}return s}
 function wipe(i,v){if(i===bi)return;if(RM||!document.body.animate)return setB(i);$('wipe')?.remove();const w=el_('div',{id:'wipe'}),d=i>bi?1:-1;w.style.borderColor=B[i].c;document.body.append(w);w.animate([{transform:`translateX(${102*d}%)`},{transform:'none'}],{duration:300,easing:'cubic-bezier(.6,0,.3,1)',fill:'forwards'}).onfinish=()=>{setB(i);w.animate([{transform:'none'},{transform:`translateX(${-102*d}%)`}],{duration:380,easing:'cubic-bezier(.6,0,.2,1)',fill:'forwards'}).onfinish=()=>w.remove()}}
 function setB(i){bi=i;sv.bi=B[i].k;save();paint();const l=list();if(mode==='tech'||mode==='exam'){if(mode==='exam')ex={};if(l.length&&mode==='tech')show(l[0].id);else setM(mode)}if(mode==='kata')kaEnter();render()}
-const TABS=[['tech','Техніки','技','Рухи'],['build','Збери','組'],['hit','Лови','受'],['count','Рахуй','数'],['kata','Ката','型'],['exam','Іспит','級']],TABG=[['run','Шлях Куми','走'],['edu','Навчання','学'],['tam','Розбий дошки','割']],GM=m=>m==='run'||m==='tam'||m==='edu';
-function setM(m){const G_=/^(run|tam|edu)$/,w_=G_.test(mode);if(w_&&!G_.test(m)){mode=m;gLeave()}mode=m;clearTimeout(tm);if(m==='run'||m==='edu'){ts={};TG.visible=false;rEnter();if(m==='edu')say('Покажу, що робити. Це хвилина.')}else if(m==='tam'){rs={on:0};tEnter()}ring.visible=false;$('oops').hidden=m!=='tech';$('word').textContent='';if(m==='tech'){const l=list();if(!l.length){say('Цей пояс я ще вчу.');play('rei',{az:20})}else show(Xi[cur].k===b0().k?cur:l[0].id)}if(m==='kata')kaEnter();render();const D_=document.documentElement.dataset;D_.m=GM(m)?'g':'';if(D_.s==='gra'&&m!=='demo'){const h=GM(m)?'#gra':'#rukhy';if(location.hash!==h)history.replaceState(null,'',h);mark()}}
+const TABS=[['tech','Техніки','技','Рухи'],['build','Збери','組'],['hit','Лови','受'],['count','Рахуй','数'],['kata','Ката','型'],['exam','Іспит','級']],TABG=[['run','Шлях Куми','走'],['edu','Як грати','学'],['tam','Розбий дошки','割']],GM=m=>m==='run'||m==='tam'||m==='edu',GA=document.documentElement.dataset.app==='g',ONE=!GA&&!/encyclopedia/.test(location.pathname),out_=m=>{location.href=GM(m)?'/gra'+(m==='run'?'':'#'+m):'/encyclopedia/kuma#rukhy'};
+function setM(m){if(!ONE&&GM(m)!==GA&&m!=='demo')return out_(m);const G_=/^(run|tam|edu)$/,w_=G_.test(mode);if(w_&&!G_.test(m)){mode=m;gLeave()}mode=m;clearTimeout(tm);if(m==='run'||m==='edu'){ts={};TG.visible=false;rEnter();if(m==='edu')say('Покажу, що робити. Це хвилина.')}else if(m==='tam'){rs={on:0};tEnter()}ring.visible=false;$('oops').hidden=m!=='tech';$('word').textContent='';if(m==='tech'){const l=list();if(!l.length){say('Цей пояс я ще вчу.');play('rei',{az:20})}else show(Xi[cur].k===b0().k?cur:l[0].id)}if(m==='kata')kaEnter();render();const D_=document.documentElement.dataset;D_.m=GM(m)?'g':'';if(D_.s==='gra'&&m!=='demo'){const h=GA?'#'+m:GM(m)?'#gra':'#rukhy';if(location.hash!==h)history.replaceState(null,'',h);mark()}}
 function show(id,v){const x=Xi[id];cur=id;if(document.documentElement.dataset.s==='gra'){(sv.seen||={})[id]=1;sv.bi=x.k;save()}const i=B.findIndex(b=>b.k===x.k);if(i!==bi){bi=i;paint()}lv=x.v?(v||Object.keys(x.v)[0]):null;$('word').textContent=x.j;say(x.s);play(animOf(x,lv),{az:x.az});if(mode==='tech')render()}
 let tm=0;
 const prog=l=>{const n=l.filter(q=>sv.seen?.[q.id]).length,b=el_('div',{cls:'bar'},el_('i'));b.firstChild.style.width=n/l.length*100+'%';return n<l.length?el_('div',{cls:'pg'},el_('span',{},`Переглянуто ${n} з ${l.length}`),b):el_('button',{cls:'pgx',on:()=>{ex={};setM('exam')}},sv['k'+b0().k]?'Усі рухи знаєш. Повторити іспит':'Усі рухи переглянуто. Скласти іспит')};
@@ -381,7 +381,7 @@ tech(){const l=list(),b=b0();if(!l.length)return[el_('h3',{},`${b.k} кю: ${b.m
  return[el_('div',{cls:'hd'},el_('div',{},el_('span',{},`${x.g}, ${i+1} з ${l.length}`),el_('h2',{},x.n)),el_('div',{},btn(chL(),()=>go(-1),{ariaLabel:'Попередня техніка'}),btn(chR(),()=>go(1),{ariaLabel:'Наступна техніка'}))),el_('p',{cls:'lit'},x.l[0].toUpperCase()+x.l.slice(1)),prog(l),
  ...(x.v?[el_('div',{cls:'big three'+(Object.keys(x.v).length>5?' six':Object.keys(x.v).length>3?' four':'')},...Object.keys(x.v).map(k=>btn(k,()=>show(cur,k),{press:k===lv})))]:[]),
  el_('div',{cls:'deck',id:'deck'},...l.map(q=>{const j=el_('span',{cls:'jp',lang:'ja'},q.j);if(q.j.length>4)j.classList.add('l');return el_('button',{on:()=>show(q.id),press:q===x},...(sv.seen?.[q.id]&&q!==x?[el_('i',{cls:'stamp sn',title:'Уже дивився'},'押')]:[]),pose_(animOf(q),'th')||j,q.n)})),
- el_('p',{},x.h),...what(x),el_('div',{cls:'err'},el_('b',{},'Помилка Куми'),x.e),...(b.k>7?[btn('Ката на цей пояс: '+b.ka,()=>setM('kata'))]:[])]},
+ el_('p',{},x.h),...what(x),el_('div',{cls:'err'},el_('b',{},'Помилка Куми'),x.e),btn('Ката на цей пояс: '+b.ka,()=>setM('kata'))]},
 build(){const L1=[['Джодан','голова','上段'],['Чудан','корпус','中段'],['Гедан','низ','下段']],L2=[['мае','вперед','前'],['маваші','по колу','廻し'],['йоко','вбік','横'],['уширо','назад','後ろ'],['оі','з кроком','追い'],['гяку','навхрест','逆']],L3=[['гері','удар ногою','蹴り'],['цукі','удар кулаком','突き'],['уке','блок','受け']];
  const col=(a,k)=>el_('div',{},...a.map((q,i)=>el_('button',{press:bd[k]===i,on:()=>{bd[k]=i;run()}},q[0],el_('small',{},q[1]))));
  const M={'0мае0':'maeJ','1мае0':'maeC','0маваші0':'mwJ','1маваші0':'mwC','2маваші0':'mwG','0йоко0':'yoJ','1йоко0':'yoC','0уширо0':'usJ','1уширо0':'usC','2уширо0':'usG','0оі1':'oiJ','1оі1':'oiC','2оі1':'oiG','0гяку1':'gyJ','1гяку1':'gyC','2гяку1':'gyG'},Z={мае:68,маваші:52,йоко:8,уширо:82,оі:62,гяку:62};
@@ -702,7 +702,7 @@ V_.run=()=>{const d=DF[df()],R_=sv[d.k]||{},al=RA(),op=i=>i===0||al[i-1]!=null||
  const bk=sv.bk||0,vl=sv.vl||{};
  return[el_('p',{cls:'lit'},`Рівень ${rl+1}. ${RL[rl][1]}`),
  el_('div',{cls:'df',role:'group',ariaLabel:'Складність'},...DF.map((q,i)=>{const b=el_('button',{press:i===df(),on:()=>{sv.df=i;save();render()}});b.innerHTML=beltS({c:q.c,s:0});b.append(el_('b',{},q.n),el_('small',{},q.s));return b})),
- el_('div',{cls:'big'},go(`Грати, рівень ${rl+1}`,rl,'dark xl'),btn('Навчання: що бити, де стрибати',()=>setM('edu')),btn(sv.en?.[df()]?`Нескінченний біг, рекорд ${sv.en[df()]} м`:'Нескінченний біг',()=>rStart(EN))),
+ el_('div',{cls:'big'},go(`Грати, рівень ${rl+1}`,rl,'dark xl'),btn('Як грати: що бити, де стрибати',()=>setM('edu')),btn(sv.en?.[df()]?`Нескінченний біг, рекорд ${sv.en[df()]} м`:'Нескінченний біг',()=>rStart(EN))),
  el_('h3',{cls:'h_'},'Рівні'),
  el_('div',{cls:'lcs'},...Object.keys(LC).map(k=>{const d=el_('div',{cls:'lc'},el_('b',{},LC[k].n),el_('div',{},...RL.slice(0,10).map((q,i)=>q[0]!==k?null:el_('button',{press:i===rl,disabled:!op(i),title:op(i)?q[1]:'Спершу пройди попередній рівень',ariaLabel:`Рівень ${i+1}`,on:()=>{rl=i;kuma.belt(B[i].c,B[i].s);setLoc(k);render()}},(()=>{const e=el_('span');e.innerHTML=beltS(B[i]);return e.firstChild})(),String(i+1),dots(R_[i]||0))).filter(Boolean)));d.style.backgroundImage=`linear-gradient(90deg,#050505d9,#05050540),url(/kuma/img/l-${k}.webp)`;return d})),
  el_('h3',{cls:'h_'},'Тіньовий клан'),
@@ -745,45 +745,288 @@ V_.tam=()=>{const R_=sv.tam||{},op=i=>i===0||R_[i-1]!=null||R_[i]!=null,go=(t,i,
  const k=ts.q[ts.i],top=el_('div',{cls:'tt'},el_('span',{},`Удар ${ts.i+1} з ${ts.q.length}`),hps(ts.hp));
  if(ts.st==='ask')return[top,el_('div',{cls:'tn'},el_('h2',{},k[0]+'!'),btn('Послухати ще',()=>speak(k[1]),{cls:'lnk'})),el_('div',{cls:'tp'},...ts.o.map(o=>{const b=el_('button',{on:()=>tPick(o),cls:ts.a?(o===k[2]?'good':o===ts.a?'bad':''):'',disabled:!!ts.a,ariaLabel:ts.a?o:'Варіант'},el_('img',{src:`/kuma/img/b-${o}.webp`,alt:'',width:1000,height:800}));return b}))];
  const w=TL[tl][3]*100,g=el_('div',{cls:'tg'},el_('i'),el_('b',{id:'tgm'}));g.lastChild.style.left=(ts.x||0)*100+'%';g.firstChild.style.cssText=`left:${ts.z*100-w/2}%;width:${w}%`;return[top,el_('h2',{},k[0]),el_('p',{},`Це ${k[4]}. Тисни, коли повзунок у червоній смузі.`),g,el_('button',{cls:'dark tgo',id:'tgo',disabled:ts.st==='go',onpointerdown:e=>{e.preventDefault();tHit()}},'Бий!')]};
-/* ---------- ката рухами: Тайкіоку. Кожен крок має опорну стопу, навколо неї рахуємо місце, тому ноги не ковзають ---------- */
-const KA=[['Тайкіоку соно ічі',10,'Усі удари в корпус.',0],['Тайкіоку соно ні',9,'Усі удари в голову.',1],['Тайкіоку соно сан',8,'З боків учі-уке в кокуцу-дачі та удар у корпус. Посередині гедан-барай і удари в голову.',2]],
-KQ=[90,0,-180,0,90,0,0,0,270,0,-180,0,90,0,0,0,270,0,-180,0],kaSt=(()=>{const t=(R_,h)=>{const o={hR:hikR,eR:pb,hL:[.04,C,.5],eL:[.5,-1,0]},a=st('zenR',o),b=st('zenR',{...tsuki(h),hL:hikL,eL:pbl,twist:.28});return R_?[a,b]:[mir(a),mir(b)]},
- g=R_=>{const a=st('zenL',{hL:[-.17,1.2,.24],eL:[.4,-.6,.8],hR:[-.02,.7,.36],eR:[-.6,-1,0],twist:-.2}),b=st('zenL',{hL:[.27,.63,.34],eL:[1,-.2,-.2],hR:hikR,eR:pb,twist:.1});return R_?[mir(a),mir(b)]:[a,b]},
- u=R_=>{const o={hR:[.2,.82,.22],eR:[-.5,-.4,.8],hL:[-.02,1.0,.44],eL:[.6,-1,0],twist:.25},q={hR:[-.27,1.14,.35],eR:[-.1,-1,-.05],hL:hikL,eL:pbl,twist:-.12},K=mir(st('kokutsu',{})),a={...K,...o},b={...K,...q};return R_?[a,b]:[mir(a),mir(b)]};
- const fw=(y,f)=>[Math.cos(y)*f[0]+Math.sin(y)*f[2],-Math.sin(y)*f[0]+Math.cos(y)*f[2]];
- return KA.map((_,n)=>{const l=[{p:st('yoi'),r:[0,-1.5],y:0,n:'Йой',d:'Стань рівно, подивись уперед.'}];KQ.forEach((dg,i)=>{const pv=l.at(-1),mid=i>3&&i<8||i>11&&i<16,R_=[0,1,1,0,0,1,0,1,0,1,1,0,0,1,0,1,0,1,1,0][i],tn=dg!==0,uc=n===2&&tn&&!mid,J_=n===1||n===2&&mid,[c,p]=tn?(uc?u(R_):g(R_)):t(R_,J_?J:C);
-  const pf=R_?'fL':'fR',y=pv.y+dg*Math.PI/180,a=fw(pv.y,pv.p[pf]),w=[pv.r[0]+a[0],pv.r[1]+a[1]],b=fw(y,p[pf]),kia=i===7||i===15;
-  l.push({p:kia?{...p,m:1}:p,c,pf,mf:R_?'fR':'fL',w,y,r:[w[0]-b[0],w[1]-b[1]],kia,fw,
-  n:tn?(uc?'Учі-уке':'Гедан-барай')+(R_?' правою':' лівою'):`Оі-цукі ${J_?'джодан':'чудан'} ${R_?'правою':'лівою'}`,
-  d:dg===90?'Поверни ліворуч, ліва нога попереду.':dg===-180?'Кругом через праве плече, права нога попереду.':dg===270?'Поверни ліворуч через спину, ліва нога попереду.':`Крок уперед ${R_?'правою':'лівою'}.${kia?' Кіай!':''}`})});
-  const q=l.at(-1),a=fw(q.y,q.p.fR),w=[q.r[0]+a[0],q.r[1]+a[1]],y=q.y+Math.PI/2,p=st('yoi'),b=fw(y,p.fR);l.push({p,c:p,pf:'fR',mf:'fL',w,y,r:[w[0]-b[0],w[1]-b[1]],fw,n:'Наоре',d:'Поверни ногу назад і стань рівно. Осу!'});return l})})();
-let ka={n:0,i:0,t:9,on:0},kaOn=0;const kaT=[.62,.15,.62],kaL=()=>kaSt[ka.n];
-const kaGo=(i,on)=>{ka.i=Math.max(0,Math.min(21,i));ka.t=0;ka.on=on;ka.h=0;const s=kaL()[ka.i];$('word').textContent='太極';say(s.kia?s.n+'. Кіай!':s.n);if(mode==='kata')render()};
-const kaSet=n=>{ka.n=n;kaGo(0,0)};
-function kaEnter(){clip=null;photo('',false,false);$('oops').hidden=true;kaOn=1;const i=KA.findIndex(k=>k[1]===b0().k);ka.n=i<0?ka.n:i;ka.i=0;ka.t=9;ka.on=0;ka.h=0;$('word').textContent='太極';say('Покажу ката. Повторюй за мною.');azT=ka.bk?Math.PI:.42}
-function kaTick(dt){kaOn=1;const l=kaL(),s=l[ka.i],q=l[ka.i-1];ka.t+=dt*speed;let p=s.p,y=s.y,r=s.r;const[a,b,c]=kaT;
- if(q&&ka.t<a+b){const u=sm(cl(ka.t/a)),v=cl((ka.t-a)/b);p=v>0?mixP(s.c,s.p,snap(v)):{...mixP(q.p,s.c,u)};y=lerp(q.y,s.y,u);const lf=Math.sin(u*Math.PI);if(v<=0){p[s.mf]=[p[s.mf][0]*(1-.35*lf),p[s.mf][1]+.05*lf,p[s.mf][2]];p.hip=[p.hip[0],p.hip[1]+(ka.i>20?0:.02*lf),p.hip[2]]}const f=s.fw(y,p[s.pf]);r=[s.w[0]-f[0],s.w[1]-f[1]];if(v>0&&!ka.h){ka.h=1;if(!RM&&ka.i<21){hitAt=now;star.position.set(...kuma.fig.localToWorld(kuma.pts[s.p.hR[2]>s.p.hL[2]?'hR':'hL'].clone()).toArray());if(s.kia)navigator.vibrate?.(20)}}}
- else if(q&&ka.on&&ka.t>a+b+c*(s.kia?1.7:1)){if(ka.i<21)kaGo(ka.i+1,1);else{ka.on=0;(sv.ka||={})[ka.n]=1;save();party=5;render()}}
- else if(!q&&ka.on&&ka.t>.7)kaGo(1,1);
- pose=p;kuma.set(p,now);kuma.g.position.set(r[0],0,r[1]);kuma.g.rotation.set(0,y,0);kuro.g.visible=false;const d=$('kaD');if(d)d.setAttribute('transform',`translate(${kX(r[0])} ${kY(r[1])}) rotate(${-y*180/Math.PI})`)}
-const kX=x=>100-x*42,kY=z=>78-z*42,kC=new T.Vector3();
-function kaCam(sk){const w=cam.aspect,D=w<.8?7.4:w<1.25?5.6:6,el=.3;kC.lerp(kaCam.v.set(kuma.g.position.x*.6,.72,kuma.g.position.z*.6),.08);cam.position.set(kC.x+Math.sin(az)*Math.cos(el)*D+sk,kC.y+Math.sin(el)*D,kC.z+Math.cos(az)*Math.cos(el)*D);cam.lookAt(kC)}kaCam.v=new T.Vector3();
-const kaMap=()=>{const l=kaL(),e=el_('div',{cls:'kam'}),P_=l.slice(1,21).map(s=>[kX(s.r[0]),kY(s.r[1])]);let d=`M${kX(0)} ${kY(-1.5)}`;P_.forEach(q=>d+=`L${q[0].toFixed(1)} ${q[1].toFixed(1)}`);e.innerHTML=`<svg viewBox="44 4 112 160" role="img" aria-label="Схема ката, вигляд згори"><path class="a" d="${d}"/><path class="b" d="M${kX(0)} ${kY(-1.5)}${P_.slice(0,Math.min(20,ka.i)).map(q=>`L${q[0].toFixed(1)} ${q[1].toFixed(1)}`).join('')}"/>${P_.map((q,i)=>`<circle cx="${q[0].toFixed(1)}" cy="${q[1].toFixed(1)}" r="${i===7||i===15?4:2.600}" class="${i<ka.i?'on':''}"/>`).join('')}<g id="kaD"><circle r="7.500"/><path d="M0-13l5 7H-5z"/></g></svg>`;return e};
-V_.kata=()=>{const k=KA[ka.n],s=kaL()[ka.i],dn=sv.ka||{};return[el_('div',{cls:'kah'},el_('span',{},`Ката на ${k[1]} кю`),el_('h2',{},k[0])),el_('div',{cls:'big three'},...KA.map((q,i)=>btn(['Перша','Друга','Третя'][i]+(dn[i]?' ✓':''),()=>kaSet(i),{press:i===ka.n}))),el_('p',{cls:'lit'},k[2]),
- el_('div',{cls:'kab'},btn(chL(),()=>kaGo(ka.i-1,0),{ariaLabel:'Попередній рух',disabled:ka.i<1}),btn(ka.on?'Пауза':ka.i>20?'Ще раз':ka.i?'Продовжити':'Показати ката',()=>{if(ka.on){ka.on=0;render()}else ka.i>20?kaGo(0,1):ka.i?kaGo(ka.i+1,1):(ka.t=0,ka.on=1,render())},{cls:'dark'}),btn(chR(),()=>kaGo(ka.i+1,0),{ariaLabel:'Наступний рух',disabled:ka.i>20})),
- el_('div',{cls:'kaw'},kaMap(),el_('div',{cls:'kas'},el_('span',{},ka.i<1?'Початок':ka.i>20?'Кінець':`Рух ${ka.i} з 20`),el_('b',{},s.n),el_('p',{},s.d))),
+/* ---------- ката рухами. Кожен рух це рядок команд; навколо опорної стопи рахуємо місце, тому ноги не ковзають ----------
+   число: поворот у градусах (+ ліворуч). @стійка+передня нога/опорна нога. техніка.рука. !удар ногою.нога (+рука разом, = без довороту).
+   ~ повільно, ^x,z стрибок, K кіай. Після | пояснення */
+Object.assign(REST,{od:0,fs:0});
+const AK=['hR','hL','eR','eL','twist','lean','head','op','od','wr','rol','fk','fs'],LK_=['hip','fR','fL','tR','tL','kR','kL','lean','roll','yaw','head'],pk=(p,l)=>Object.fromEntries(l.map(k=>[k,p[k]??REST[k]])),swq=k=>({hR:'hL',hL:'hR',fR:'fL',fL:'fR',kR:'kL'})[k]||k;
+/* руки: [замах, кінець, де удар]. Описано для правої, ліва дзеркалом */
+const AM=(()=>{const c=(n,L)=>{const a=A[n],h=a.findIndex(k=>k[2]);if(h<1)throw Error('AM '+n);let r=[a[h-1][1],a[h][1],a[h][2]];return L?[mir(r[0]),mir(r[1]),swq(r[2])]:r},q=o=>st('kihon',o),z=(b,a,h='hR')=>[a&&q(a),q(b),h],ts=(h,w)=>z({...tsuki(h),hL:hikL,eL:pbl,twist:w},{hR:hikR,eR:pb,hL:[.04,h,.48],eL:[.5,-1,0],twist:-w*.6}),U={hR:[-.23,1.12,.33],hL:[.23,1.12,.33],eR:[-.15,-1,-.1],eL:[.15,-1,-.1]},sd={head:[0,-1.1]},op={op:1};
+ return{tC:ts(C,.28),tJ:ts(J,.28),tG:ts(G,.28),gC:ts(C,.46),gJ:ts(J,.46),gG:ts(G,.46),ged:c('gedan',1),uch:c('uchi'),jod:c('jodan'),mor:c('morote'),smu:c('smu',1),ttK:c('ttK'),ttH:c('ttH'),ttY:c('ttY'),ugb:c('uchiged'),juG:c('juG'),sjj:c('sjJ'),jun:c('jun'),ura:c('uraken'),hiA:c('hiA'),nuk:c('nukite'),kok:c('kokU'),shu:c('shoU'),hai:c('haiU'),
+ ucj:z({hR:[-.27,1.14,.35],eR:[-.1,-1,-.05],hL:[.02,1.5,.16],eL:[1,-.1,.1]},{hR:[.2,.82,.22],eR:[-.5,-.4,.8],hL:[.24,.9,.1],eL:[.8,-.4,-.4]}),
+ shj:z({hR:[-.27,1.2,.35],eR:[-.1,-1,-.05],hL:[.02,1.52,.16],eL:[1,-.1,.1],op:1,rol:[.6,0]},{hR:[.18,.86,.24],eR:[-.5,-.4,.8],hL:[.2,.95,.16],eL:[.8,-.4,-.4],op:1}),
+ osn:z({hR:[-.03,1.04,.56],eR:[-.5,-1,0],hL:[.0,.9,.32],eL:[1,-.2,.1],op:1,rol:[1.5,0],twist:.28},{hR:hikR,eR:pb,hL:[.04,1.04,.44],eL:[.7,-.8,0],op:1,twist:-.15}),
+ nij:z({hR:[-.02,1.36,.54],eR:[-.5,-1,0],hL:hikL,eL:pbl,fk:[0,0,1,1],twist:.3},{hR:hikR,eR:pb,hL:[.04,1.2,.44],eL:[.5,-1,0],fk:[0,0,1,1]}),
+ low:z(LOW),hip:z({hR:[-.21,.8,.08],hL:[.21,.8,.08],eR:[-1,.05,-.1],eL:[1,.05,-.1]}),
+ hjy:z({hR:[-.21,.8,.1],hL:[.21,.8,.06],eR:[-1,.1,.25],eL:[1,.05,-.3],twist:.6,...sd},{hR:[-.21,.8,.08],hL:[.21,.8,.08],eR:[-1,.05,-.1],eL:[1,.05,-.1],...sd},'x'),
+ ury:z({hR:[-.62,1.24,.1],eR:[-.3,-1,0],hL:[.21,.8,.06],eL:[1,.05,-.2],...sd},{hR:[.08,1.2,.3],eR:[-1,-.2,.4],hL:[.21,.8,.06],eL:[1,.05,-.2],...sd}),
+ ust:z({hR:[.2,1.46,.02],eR:[-.5,-.5,1],hL:[.27,.92,-.06],eL:[.2,-.1,-1],twist:.3},{hR:hikR,eR:pb,hL:[.06,1.05,.42],eL:[.6,-1,0],twist:-.1}),
+ wak:z({hR:[-.25,.9,.06],eR:pb,hL:[-.14,1.0,.17],eL:[.4,-.5,.9],twist:-.2}),wko:z({hR:[-.24,.92,.08],eR:pb,hL:[-.13,1.0,.18],eL:[.4,-.5,.9],twist:-.2,op:1}),
+ hij:z({hR:[.08,1.24,.17],eR:[-.35,.5,1],hL:[.12,1.22,.3],eL:[1,-.5,.1],twist:.5,od:-1},{hR:hikR,eR:pb,hL:[.08,1.2,.44],eL:[.6,-1,0],od:-1}),
+ suj:z({hR:[0,1.34,.5],eR:[-.7,-.8,.1],hL:[.0,1.52,.22],eL:[1,-.1,.2],op:1,rol:[1.4,0],twist:.3},{hR:[-.32,1.5,0],eR:[-1,-.1,-.2],hL:[.06,1.2,.36],eL:[.7,-.8,.1],op:1,rol:[1.4,0],twist:-.2}),
+ urs:z({hR:[-.05,1.33,.44],eR:[-.5,-1,.1],rol:[3,0],hL:[-.06,.98,.26],eL:[1,-.3,.1],od:-1,twist:.2},{hR:[.08,1.16,.2],eR:[-.7,-.2,.6],rol:[2.6,0],hL:[.03,1.1,.42],eL:[.6,-1,0],od:-1}),
+ kww:z({hR:[-.34,.72,.26],hL:[.34,.72,.26],eR:[-1,-.2,-.2],eL:[1,-.2,-.2]},{hR:[.08,1.16,.32],hL:[-.08,1.16,.36],eR:[-1,-.5,.3],eL:[1,-.5,.3]}),
+ gra:z({hR:[-.13,1.3,.48],hL:[.13,1.3,.48],eR:[-.6,-1,0],eL:[.6,-1,0],op:1}),
+ hsy:z({hR:[-.64,1.16,.12],eR:[-.3,-1,0],op:1,rol:[1.5,0],hL:hikL,eL:pbl,...sd},{hR:[.16,1.06,.24],eR:[-.7,-.3,.7],op:1,rol:[1.5,0],...sd}),
+ gby:z({hR:[-.52,.62,.12],eR:[-1,-.3,-.1],hL:hikL,eL:pbl,...sd},{hR:[.17,1.2,.24],eR:[-.5,-.6,.8],hL:[-.04,.7,.34],eL:[.6,-1,0],...sd}),
+ agt:z({hR:[-.08,1.74,.1],eR:[-1,-.2,.4],hL:[.04,1.36,.24],eL:[.8,-.7,.2],head:[-.25,0]},{hR:[-.16,1.06,.3],eR:[-.6,-1,0],hL:[.1,1.06,.3],eL:[.6,-1,0]}),
+ shs:z({hR:[-.08,.62,.42],eR:[-.7,-.5,0],hL:[.2,1.36,.04],eL:[1,.1,-.2],op:1,wr:[-.8,0],twist:.35,lean:.12},{hR:[-.2,1.3,.1],eR:[-1,.1,-.1],hL:[.05,1.05,.42],eL:[.7,-1,0],op:1}),
+ man:z({hR:[-.5,.62,.12],eR:[-1,-.3,-.1],hL:[.4,1.56,-.04],eL:[1,-.4,-.1],...sd},{hR:[.16,1.12,.26],eR:[-.5,-.6,.8],hL:[-.06,.72,.32],eL:[.7,-.8,0],...sd}),
+ mot:z(U,{hR:[.12,.9,.28],hL:[-.12,.9,.32],eR:[-.7,-.6,.3],eL:[.7,-.6,.3]}),
+ sts:z({...U,hR:[-.05,1.0,.55],eR:[-.5,-1,0],twist:.1},{...U,hR:hikR,eR:pb}),suc:z(U,{...U,hR:[.18,.96,.32],eR:[-.6,-.6,.4]}),
+ kag:z({...U,hR:[.2,.95,.26],eR:[-1,-.2,.1]},{...U,hR:hikR,eR:pb}),
+ gpn:z({hR:[-.12,1.04,.54],hL:[.12,1.04,.54],eR:[-.6,-1,0],eL:[.6,-1,0],op:1},{hR:[-.22,.96,.04],hL:[.22,.96,.04],eR:[-.4,-.2,-1],eL:[.4,-.2,-1]},'hands'),
+ msh:z({hR:[-.1,1.26,.46],hL:[.1,.74,.42],eR:[-.8,-.6,0],eL:[.8,-.4,0],op:1,wr:[-1.1,-1.1]},{hR:[-.22,1.0,.06],hL:[.2,.9,.06],eR:[-.6,-.2,-1],eL:[.6,-.2,-1],op:1,wr:[-.8,-.8]},'hands'),
+ shy:z({hR:[-.64,1.3,.1],eR:[-.4,-1,0],op:1,rol:[1.4,0],hL:hikL,eL:pbl,...sd},{hR:[.18,1.36,.2],eR:[-.7,-.2,.7],op:1,rol:[1.4,0],...sd}),
+ awa:z({hR:[-.07,1.32,.5],hL:[.07,.82,.46],eR:[-.6,-1,0],eL:[.6,-1,0],twist:.2},{hR:hikR,hL:hikL,eR:pb,eL:pbl},'hands'),
+ mhj:z({hR:[-.16,1.4,.42],hL:[.16,1.4,.42],eR:[-.8,-.8,0],eL:[.8,-.8,0],op:1,rol:[-1.4,1.4]},{hR:[-.42,1.16,.04],hL:[.42,1.16,.04],eR:[-1,-.4,-.4],eL:[1,-.4,-.4],op:1},'hands'),
+ mtj:z({hR:[-.1,J,.54],hL:[.1,J,.54],eR:[-.5,-1,0],eL:[.5,-1,0]},{hR:hikR,hL:hikL,eR:pb,eL:pbl},'hands'),
+ urm:z({hR:[.02,1.38,.46],eR:[-1,-.4,.2],rol:[3,0],hL:hikL,eL:pbl,twist:.25},{hR:[-.4,1.4,.06],eR:[-1,-.2,-.2],rol:[2.6,0],hL:[.04,1.2,.4],eL:[.6,-1,0],twist:-.2}),
+ myn:z({hR:[-.72,1.3,.06],hL:[.72,1.3,.06],eR:[-.2,-1,0],eL:[.2,-1,0],op:1,rol:[1.5,-1.5]},{hR:[-.16,1.1,.24],hL:[.16,1.1,.24],eR:[-1,-.6,0],eL:[1,-.6,0],op:1},'hands'),
+ shg:z({hR:[-.1,.66,.38],eR:[-.7,-.6,0],hL:hikL,eL:pbl,od:1,wr:[-1,0]},{hR:[-.08,1.12,.3],eR:[-.8,-.6,.1],hL:hikL,eL:pbl,od:1}),
+ sak:z({hR:[-.06,1.22,.46],eR:[-.6,-.9,0],hL:hikL,eL:pbl,od:1,rol:[1.3,0],twist:.15},{hR:[-.2,1.42,.14],eR:[-1,-.1,-.1],hL:hikL,eL:pbl,od:1,rol:[1.3,0]}),
+ shc:z({hR:[.02,1.14,.36],eR:[-.7,-.8,0],hL:hikL,eL:pbl,od:1,wr:[-1,0]},{hR:[-.3,1.2,.3],eR:[-.7,-1,0],od:1}),
+ nks:z({hR:[-.7,1.12,.06],eR:[-.2,-1,0],hL:[-.02,.92,.24],eL:[1,-.4,.1],op:1,rol:[1.5,0],...sd},{hR:hikR,eR:pb,hL:[-.24,1.1,.3],eL:[.6,-.6,.8],op:1,...sd}),
+ hks:z({hR:hikR,eR:pb,hL:[.27,.63,.33],eL:[1,-.2,-.2]})}})();
+const NM_={tC:'Оі-цукі чудан',tJ:'Оі-цукі джодан',tG:'Оі-цукі гедан',gC:'Гяку-цукі чудан',gJ:'Гяку-цукі джодан',gG:'Гяку-цукі гедан',ged:'Гедан-барай',uch:'Учі-уке',jod:'Джодан-уке',mor:'Мороте учі-уке',smu:'Шуто маваші-уке',ttK:'Тетцуі в скроню',ttH:'Тетцуі в корпус',ttY:'Тетцуі збоку',ugb:'Учі-уке з гедан-барай',juG:'Джуджі-уке гедан',sjj:'Джуджі-уке джодан',jun:'Джюн-цукі',ura:'Уракен',hiA:'Хіджі-ате вгору',nuk:'Нукіте',kok:'Кокен-уке',shu:'Шотей-уке',hai:'Хайто-уке',ucj:'Учі-уке з джодан-уке',shj:'Подвійний блок шуто',osn:'Притисни долонею, нукіте',nij:'Ніхон-нукіте джодан',hip:'Кулаки на пояс',hjy:'Блок ліктем',ury:'Уракен убік',ust:'Лікоть назад і удар за плече',wak:'Кулаки до пояса',wko:'Захват, тягни до пояса',hij:'Хіджі-ате в долоню',suj:'Шуто в голову, друга рука закриває',urs:'Уракен згори',kww:'Подвійний гедан-барай',gra:'Захват обома руками',hsy:'Хайсю-уке',gby:'Гедан-барай убік',agt:'Аге-цукі вгору',shs:'Шотей униз, шуто біля вуха',man:'Манджі-уке',mot:'Мороте учі-уке',sts:'Цукі',suc:'Учі-уке',kag:'Кагі-цукі під лікоть',gpn:'Захват, ривок, мороте-нукіте',msh:'Маваші-уке, дві долоні вперед',shy:'Шуто вбік',awa:'Подвійний цукі',mhj:'Хайто обома руками',mtj:'Мороте-цукі джодан',urm:'Маваші уракен',myn:'Нукіте в обидва боки',shg:'Шотей униз',sak:'Шуто в ключицю',shc:'Долоня прикриває',nks:'Нукіте вбік',hks:'Кулак до пояса'},NO=new Set(['juG','sjj','kww','gra','mot','gpn','mhj','mtj','myn','hip','low','wak','wko']),
+KC={maeJ:['maeJ','Мае-гері джодан'],maeC:['maeC','Мае-гері чудан'],yoJ:['yoJ','Йоко-гері джодан',1],yoC:['yoC','Йоко-гері',1],kan:['kan','Кансецу-гері',1],keM:['keM','Мае кіаге'],keU:['keU','Учі маваші кіаге'],keS:['keS','Сото маваші кіаге'],tei:['keS','Удар підошвою в долоню'],hiz:['hizaG','Хіза-гері']};
+S.kakeL={...S.kake,hip:[-.03,.46,.04]};
+const SC_={ze:['zenL',1,'Зенкуцу-дачі'],ko:['kokutsu',1,'Кокуцу-дачі'],ne:['neko',1,'Неко-аші-дачі'],sa:['sanchin',0,'Санчін-дачі'],ki:['kiba',-1,'Кіба-дачі'],ts:['tsuru',0,'Цуруаші-дачі'],ka:['kake',0,'Каке-дачі'],kl:['kakeL',0,'Низька каке-дачі'],mu:['musubi',-1,'Мусубі-дачі, пʼяти разом'],he:['heisoku',-1,'Хейсоку-дачі, стопи разом'],hk:['heiko',-1,'Хейко-дачі'],yo:['yoi',-1,'Йой-дачі'],mo:['moro',1,'Мороаші-дачі']},
+TN={'90':'Поверни ліворуч.','-90':'Поверни праворуч.','180':'Розвернись назад через ліве плече.','-180':'Розвернись назад через праве плече.','270':'Поверни через спину, ліве плече назад.','225':'Розвернись через ліве плече на три чверті кола.','45':'Ліворуч навскоси.','-45':'Праворуч навскоси.','135':'Далеко ліворуч.','-135':'Далеко праворуч.'};
+/* [назва, кю, опис, рядки, ключове слово] */
+const KTA=n=>[0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19].map(i=>{const d=[90,0,-180,0,90,0,0,0,270,0,-180,0,90,0,0,0,270,0,-180,0][i],X='LRRLLRLRLRRLLRLRLRRL'[i],m=i>3&&i<8||i>11&&i<16,k=i===7||i===15?' K':'';return d?n===2&&!m?`${d} @ko${X} uch.${X}`:`${d} @ze${X} ged.${X}`:`@ze${X} ${n===1||n===2&&m?'tJ':'tC'}.${X}${k}`}),
+KSO=n=>[0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19].map(i=>{const d=[90,0,-180,0,90,0,0,0,270,0,-180,0,90,0,0,0,270,0,-180,0][i],X='LRRLLRLRLRRLLRLRLRRL'[i],m=i>3&&i<8||i>11&&i<16,k=n<2&&(i===7||i===15)?' K':'';return d?`${d} !${['kan','yoJ','yoC'][n]}.${X} @ze${X} kww`:`!${n?n<2?'maeJ':m?'keS':'keU':'keM'}.${X} @ze${X}${k}`}),
+KA=[['Тайкіоку соно ічі',10,'Усі удари в корпус.',KTA(0)],['Тайкіоку соно ні',9,'Усі удари в голову.',KTA(1)],['Тайкіоку соно сан',8,'З боків учі-уке в кокуцу-дачі та удар у корпус. Посередині гедан-барай і удари в голову.',KTA(2)],
+['Пінан соно ічі',7,'Перша з пʼяти Пінан. Блок у голову, удар у скроню і шуто маваші-уке по діагоналях.',`90 @zeL ged.L
+@zeR tC.R
+-180 @zeR ged.R @neR/L ttK.R|Підтягни праву ногу в неко-аші й бий низом кулака.
+@zeL tC.L
+90 @zeL ged.L
+@zeR jod.R
+@zeL jod.L
+@zeR jod.R K
+270 @zeL ged.L
+@zeR tC.R
+-180 @zeR ged.R
+@zeL tC.L
+90 @zeL ged.L
+@zeR tC.R
+@zeL tC.L
+@zeR tC.R K
+270 @koL smu.L
+-45 @koR smu.R
+-135 @koR smu.R
+45 @koL smu.L`,'平安'],
+['Пінан соно ні',6,'Подвійні блоки, удар ногою вбік і нукіте. Наприкінці ніхон-нукіте в очі.',`90 @koL ucj.L
+-90 @ki/R ttH.R ttY.L|Спершу правою в корпус, потім лівою збоку.
+-90 @koR ucj.R
+90 @ki/L ttH.L ttY.R|Те саме в інший бік.
+-90 @tsR wak.L !yoJ.R=+ury.R 90 @koL/L smu.L|Бʼєш назад ногою і кулаком разом, тоді повертаєшся вперед.
+@koR smu.R
+@koL smu.L
+@zeR osn.R K
+270 @koL smu.L
+-45 @koR smu.R
+-135 @koR smu.R
+45 @koL smu.L
+45 @zeL ~uch.R|Повільно, з напругою.
+!maeJ.R @zeR gC.L
+uch.L !maeJ.L @zeL gC.R
+@zeR mor.R
+270 @zeL ged.L
+-45 @zeL/L nij.L @zeR jod.R
+-135 @zeR ged.R
+45 @zeR/R nij.R @zeL jod.L K`,'平安'],
+['Пінан соно сан',5,'Два блоки водночас, лікті та уракен. Кулаки довго тримаєш на поясі.',`90 @koL uch.L
+@mu/L ugb.R|Одна рука блокує вгорі, друга внизу.
+ugb.L|Руки міняються.
+-180 @koR uch.R
+@mu/R ugb.L
+ugb.R
+90 @zeL/R mor.L
+@zeR osn.R
+270 @ki/R ttY.L|Руку схопили: крутнись і бий низом кулака.
+90 @zeR tC.R K
+180 @mu/R hip|Зупинись, видихни.
+!maeJ.R 90 @ki/L hjy.R|Після удару стань у кіба боком, лікоть уперед.
+ury.R
+-90 !maeJ.L -90 @ki/R hjy.L
+ury.L
+90 !maeJ.R 90 @ki/L hjy.R
+ury.R
+-90 @zeL tC.L
+180 @ki/L ust.R|Лівий лікоть бʼє назад, правий кулак через плече.
+^-.34,0 @ki/L ust.L K|Підскок праворуч, руки міняються.`,'平安'],
+['Санчін-но-ката',4,'Повільна ката на силу і дихання ібукі. Стопи всередину, все тіло напружене.',`@saR ~mot
+~sts.L ~suc.L
+@saL
+~sts.R ~suc.R
+@saR
+180 @saL/L ~kag.L ~suc.L
+~sts.R ~suc.R
+@saR
+180 @saL/L ~kag.L ~suc.L
+~sts.R ~suc.R
+@saR
+~sts.L ~suc.L
+~sts.R ~suc.R
+~sts.L ~suc.L
+~gpn
+~gpn
+~gpn
+@saL/L ~msh.R|Крок назад. Права долоня вгорі, ліва внизу.
+@saR/R ~msh.L|Крок назад. Ліва долоня вгорі, права внизу.
+@mu/R low`,'三戦'],
+['Пінан соно йон',3,'Відкриті долоні, удари ногою вбік і коліном із захватом голови.',`90 @koL ~shj.L
+-180 @koR ~shj.R
+90 @zeL/R juG
+@zeR mor.R
+@tsL ~wak.R|Кулаки праворуч біля пояса.
+90 !yoJ.L+ury.L @zeL hij.R|Нога і кулак бʼють разом, тоді лікоть.
+-90 @tsR ~wak.L
+-90 !yoJ.R+ury.R @zeR hij.L
+90 @zeL/R suj.R
+!maeJ.R ^0,.3 @kaR/R urs.R K|Коротка підскочка вперед.
+225 @zeL ~kww|Розведи захват руками.
+!maeC.R @zeR tC.R gC.L
+-90 @zeR ~kww
+!maeC.L @zeL tC.L gC.R
+45 @zeL mor.L
+@zeR mor.R
+@zeL mor.L
+gra|Візьми суперника за голову.
+!hiz.R 180 @koL/L smu.L K|Тягни вниз на коліно, потім розвернись.
+@koR smu.R`,'平安'],
+['Пінан соно го',2,'Стрибок у низьку каке-дачі, хайсю і манджі-уке.',`90 @koL uch.L gC.R
+-90 @he/L ~wak.R|Дивись уперед.
+-90 @koR uch.R gC.L
+90 @he/R ~wak.L
+@zeR mor.R
+@zeL juG
+sjj
+~wko.R|Поверни кисті й тягни до пояса.
+@zeR tC.R K
+270 @ki/L gby.R|Тупни в кіба-дачі.
+~hsy.L|Дивись в інший бік.
+90 !tei.R 90 @ki/L hij.R -45 @kaR/R mor.R|Підошва, лікоть, блок.
+45 @moL/R agt.R|Кулак іде вгору.
+45 ^0,.5 @klR/R juG K|Стрибок. Приземлись низько.
+45 @zeR mor.R
+-90 @zeL shs.R
+-90 @ki/L man.L|Одна рука вниз, друга вгору за собою.
+@mu/L|Руки не рухаються.
+-90 @zeR/L shs.L
+90 @ki/R man.R`,'平安'],
+['Гекісай дай',2,'Ката з Годзю-рю. Назва означає «розбити велике». Санчін-дачі, лікті та подвійні удари.',`90 @saL jod.L
+@saR tJ.R
+-90 @ki/L gby.L
+-90 @saR jod.R
+@saL tJ.L
+90 @ki/R gby.R
+@saR ~uch.R
+@saL ~uch.L
+@saR ~uch.R
+!maeC.L @zeL hiA.L ura.L ged.L gC.R|Чотири удари підряд.
+-90 @ki/L shy.R K|Дивись назад.
+-90 @saL ~uch.L
+@saR ~uch.R
+@saL/L ~uch.L|Крок назад.
+!maeC.R @zeR hiA.R ura.R ged.R gC.L|Чотири удари підряд.
+90 @ki/R shy.L K|Дивись назад.
+90 @zeR awa.L|Ліва в голову, права в корпус.
+@zeL awa.R|Права в голову, ліва в корпус.
+@zeR/R awa.L|Крок назад.
+@mu/L low`,'撃砕'],
+['Янцу',1,'Чиста й проста ката. Мʼякі блоки долонею, тоді різкий удар.',`@hk/R mhj mtj
+urm.R
+urm.L
+nuk.R
+nuk.L
+~myn
+@zeR shu.L tC.R
+@neR/L ~shg.R ~kok.R ~sak.R|Долоня вниз, запʼясток угору, ребро в ключицю.
+@mu/L @zeL tC.L
+@neL/R ~shg.L ~kok.L ~sak.L
+-90 @mu/R ~shu.L
+@zeR tG.R
+gJ.L tC.R K
+!maeC.L @neR/R hai.R
+~shg.R ~kok.R ~sak.R
+180 @mu/R ~shu.R
+@zeL tG.L
+gJ.R tC.L K
+!maeC.R @neL/L hai.L
+~shg.L ~kok.L ~sak.L
+-90 @mu/L low`,'安三'],
+['Цукі-но-ката',1,'Ката кулаків: майже вся з прямих ударів, а ногою бʼєш лише раз.',`-20 @ki/L gby.L gC.R
+40 @ki/L gC.L
+-20 @saL gC.R
+@saR gC.L
+-90 @zeL gG.R
+@zeR gG.L tC.R
+180 @saL/L uch.L gC.R
+@saR ~uch.L
+tC.R gC.L
+@zeL tJ.L
+@zeR tJ.R
+180 @zeL/L ged.L
+shc.L !maeJ.R 90 @ki/L jun.R K|Долоня прикриває, нога бʼє, кулак довершує.
+-180 @ki/R jun.L nks.R|Удар лівою, тоді нукіте в інший бік.
+-180 @ki/R nks.L
+@zeR ~ugb.R
+~hks.R
+tJ.R K gG.L tC.R|Три удари підряд, кіай на першому.
+@saR/L ~msh.R
+@mu/L low`,'突き'],
+['Сокугі Тайкіоку ічі',0,'Той самий шлях, що в Тайкіоку, але працюють ноги. На поворотах кансецу-гері, на кроках мах уперед.',KSO(0),'足技'],['Сокугі Тайкіоку ні',0,'На поворотах йоко-гері в голову, на кроках мае-гері в голову.',KSO(1),'足技'],['Сокугі Тайкіоку сан',0,'На поворотах йоко-гері. З боків махи зсередини назовні, посередині ззовні всередину.',KSO(2),'足技']];
+const kfw=(y,f)=>[Math.cos(y)*f[0]+Math.sin(y)*f[2],-Math.sin(y)*f[0]+Math.cos(y)*f[2]],kaMk=K=>{const l=[{p:st('yoi'),r:[0,-1.5],y:0,n:'Йой',d:'Стань рівно, подивись уперед.',fr:[]}],L=Array.isArray(K[3])?K[3]:K[3].split('\n');let y=0,sp=pk(st('yoi'),Object.keys(REST)),ar=pk(st('yoi'),AK),q=l[0],pf='fR';
+ for(const ln of[...L,'']){const end=!ln;let[ops,nt]=ln.split('|');if(end){const m=((Math.round(y*180/Math.PI)%360)+540)%360-180;ops=`${-m} @yo/${pf==='fL'?'L':'R'} low`}
+  const s={fr:[],n:'',d:''},N=[];let tn=0,hop=null,dT=0,dS=0,ss='',kia=0;
+  const add=(p,o)=>{const a=kfw(q.y,q.p[pf]),h=hop?kfw(y,[hop[0],0,hop[1]]):[0,0],w=[q.r[0]+a[0]+h[0],q.r[1]+a[1]+h[1]],b=kfw(y,p[pf]),f={p,y,pf,w0:[q.r[0]+a[0],q.r[1]+a[1]],w,r:[w[0]-b[0],w[1]-b[1]],hop:!!hop,hold:0,...o},g=pf==='fR'?'fL':'fR',u=kfw(q.y,q.p[g]),v=kfw(y,p[g]);f.g=g;f.mv=Math.hypot(q.r[0]+u[0]-f.r[0]-v[0],q.r[1]+u[1]-f.r[1]-v[1])>.12&&p[g][1]<.2&&q.p[g][1]<.2;hop=null;dT=dS=0;s.fr.push(f);q=f};
+  const flush=()=>(dT||dS)&&add({...sp,...ar},{t:.5});
+  for(const t of ops.trim().split(/\s+/)){let m;
+   if(/^-?\d+$/.test(t)){if(+t){if(dS)flush();y+=+t*Math.PI/180;if(!N.length)tn+=+t;dT=1}}
+   else if(t==='K'){const f=s.fr.at(-1);kia=1;if(!dT&&!dS){f.p={...f.p,m:1};f.k=1}else{flush();s.fr.at(-1).k=1}}
+   else if(t[0]==='^')hop=t.slice(1).split(',').map(Number);
+   else if(m=t.match(/^@(..)([LR]?)(?:\/([LR]))?$/)){if(dS)flush();const c=SC_[m[1]],L_=m[2]==='L';sp=st(c[0]);if(m[2]&&L_===!c[1])sp=mir(sp);sp=pk(sp,Object.keys(REST));for(const k of AK)delete sp[k];sp.lean=0;pf='f'+(m[3]||(m[2]?L_?'R':'L':'R'));dS=1;ss=c[2]+(m[2]?c[0]==='tsuru'?`, підніми ${L_?'ліву':'праву'} ногу`:`, ${L_?'ліва':'права'} нога попереду`:'')}
+   else if(m=t.match(/^!(\w+)\.([LR])(=?)(?:\+(\w+)\.[LR])?$/)){const c=KC[m[1]],L_=m[2]==='L',a=A[c[0]],h=a.findIndex(k=>k[2]),f=k=>{let p=a[k][1];return pk(L_?mir(p):p,LK_)},y0=y;if(c[2]&&!m[3])y+=(L_?-1:1)*Math.PI/2;pf=L_?'fR':'fL';let AR_=ar;if(m[1]==='hiz')AR_=pk(L_?mir(a[h][1]):a[h][1],AK);const mx=(b,x)=>{const o={...sp,...b,...x,lean:x.lean};if(b.head&&!x.head[1])o.head=b.head;return o};
+    add(mx(ar,f(h-1)),{t:.34});if(m[4]){const x=AM[m[4]];AR_=pk(L_?mir(x[1]):x[1],AK)}add(mx(AR_,f(h)),{t:.14,sn:1,h:L_?swq(a[h][2]):a[h][2],hold:.16});ar={...AR_,lean:0};const b=a[h+2]?.[1];add(mx(ar,/hiza/.test(c[0])?f(h):f(h+2)),{t:.2});y=y0;dT=1;N.push(c[1]+(L_?' лівою':' правою')+(m[4]?' і '+NM_[m[4]].toLowerCase():''))}
+   else if(m=t.match(/^(~?)(\w+?)(?:\.([LR]))?$/)){const x=AM[m[2]],L_=m[3]==='L',f=p=>pk(L_?mir(p):p,AK);if(!x)throw t;const S_l=m[1],kn=s.fr.length;if(x[0])add({...sp,...f(x[0])},{t:S_l?.62:dT||dS?(Math.abs(tn)>200?.72:.56):.26});ar=f(x[1]);add({...sp,...ar},x[0]&&!S_l?{t:.15,sn:1,h:L_?swq(x[2]):x[2],hold:.17}:{t:x[0]?1:.55,hold:.1});if(m[2]!=='low')N.push(NM_[m[2]]+(NO.has(m[2])||!m[3]?'':L_?' лівою':' правою'))}else throw t}
+  flush();s.fr.at(-1).hold=0;Object.assign(s,{p:q.p,y:q.y,r:q.r,kia});s.n=end?'Наоре':N.join(', ').replace(/, ./g,x=>x.toLowerCase())||'Крок';if(!N.length&&!end)s.n=ss.split(',')[0];
+  s.d=end?'Стань рівно. Осу!':[TN[tn]||'',ss&&s.n!==ss?ss+'.':'',nt||'',kia?'Кіай!':''].filter(Boolean).join(' ')||'Стій на місці.';l.push(s)}
+ const X_=l.map(s=>s.r[0]),Z_=l.map(s=>s.r[1]),cx=(Math.min(...X_)+Math.max(...X_))/2,cz=(Math.min(...Z_)+Math.max(...Z_))/2;for(const s of l){for(const o of[s,...s.fr]){if(o.c_)continue;o.c_=1;o.r=[o.r[0]-cx,o.r[1]-cz];if(o.w){o.w=[o.w[0]-cx,o.w[1]-cz];o.w0=[o.w0[0]-cx,o.w0[1]-cz]}}}l.z=Math.min(42,92/(Math.max(...X_)-Math.min(...X_)+.001),132/(Math.max(...Z_)-Math.min(...Z_)+.001));return l};
+const kaC_=[],kaSt=n=>kaC_[n]||=kaMk(KA[n]);
+let ka={n:0,i:0,t:99,on:0},kaOn=0;const kaL=()=>kaSt(ka.n),kaW=()=>KA[ka.n][4]||'太極',kaN=()=>kaL().length-2;
+const kaGo=(i,on)=>{ka.i=Math.max(0,Math.min(kaN()+1,i));ka.t=0;ka.on=on;ka.h=-1;const s=kaL()[ka.i];$('word').textContent=kaW();say(s.kia?s.n+'. Кіай!':s.n);if(mode==='kata')render()};
+const kaSet=n=>{ka.n=n;ka.bu=null;kaGo(0,0)};
+function kaEnter(){clip=null;photo('',false,false);$('oops').hidden=true;kaOn=1;const i=KA.findIndex(k=>k[1]===b0().k);ka.n=i<0?ka.n:i;ka.i=0;ka.t=99;ka.on=0;ka.h=99;ka.bu=null;ka.op=0;$('word').textContent=kaW();say('Покажу ката. Повторюй за мною.');azT=ka.bk?Math.PI:.42}
+function kaTick(dt){kaOn=1;if(ka.bu)return buTick(dt);const l=kaL(),s=l[ka.i];ka.t+=dt*speed;let p=s.p,y=s.y,r=s.r,tt=ka.t,q=l[ka.i-1],j=0,run=0;
+ if(q)for(const f of s.fr){if(tt<f.t){const k=cl(tt/f.t),u=f.sn?snap(k):sm(k),lf=Math.sin(k*Math.PI);p=mixP(q.p,f.p,u);p.m=f.p.m||0;y=lerp(q.y,f.y,u);if(f.mv&&!f.hop){const g=f.g;p[g]=[p[g][0]*(1-.3*lf),p[g][1]+.05*lf,p[g][2]]}if(f.hop){p.root=[0,.3*lf,0];p.hip=[p.hip[0],p.hip[1]+.05*lf,p.hip[2]]}const a=kfw(y,p[f.pf]);r=[lerp(f.w0[0],f.w[0],u)-a[0],lerp(f.w0[1],f.w[1],u)-a[1]];if(f.sn&&ka.h<j){ka.h=j;if(!RM&&f.h!=='x'){ka.f=f}if(f.k)navigator.vibrate?.(20)}run=1;break}
+  tt-=f.t;if(tt<f.hold){p=f.p;y=f.y;r=f.r;run=1;break}tt-=f.hold;q=f;j++}
+ if(!run&&ka.on){if(ka.i&&tt>(s.kia?1:.5)){if(ka.i<=kaN())kaGo(ka.i+1,1);else{ka.on=0;(sv.ka||={})[ka.n]=1;save();party=5;render()}}else if(!ka.i&&tt>.7)kaGo(1,1)}
+ pose=p;kuma.set(p,now);kuma.g.position.set(r[0],0,r[1]);kuma.g.rotation.set(0,y,0);kuro.g.visible=false;if(ka.f){kuma.g.updateMatrixWorld(true);hitAt=now;star.position.copy(kuma.fig.localToWorld((kuma.pts[ka.f.h]||kuma.pts.x).clone()));ka.f=null}const d=$('kaD');if(d)d.setAttribute('transform',`translate(${kX(r[0])} ${kY(r[1])}) rotate(${-y*180/Math.PI})`)}
+const kX=x=>100-x*kaL().z,kY=z=>84-z*kaL().z,kC=new T.Vector3();
+function kaCam(sk){const w=cam.aspect,D=ka.bu?w<.8?5:w<1.25?3.9:4.1:w<.8?7.4:w<1.25?5.6:6,el=ka.bu?.14:.3;ka.bu?kC.lerp(kaCam.v.set(0,.82,0),.12):kC.lerp(kaCam.v.set(kuma.g.position.x*.75,.72,kuma.g.position.z*.75),.08);cam.position.set(kC.x+Math.sin(az)*Math.cos(el)*D+sk,kC.y+Math.sin(el)*D,kC.z+Math.cos(az)*Math.cos(el)*D);cam.lookAt(kC.x,kC.y-(innerWidth<=860?.42:.14),kC.z)}kaCam.v=new T.Vector3();
+const kaMap=()=>{const l=kaL(),e=el_('div',{cls:'kam'}),P_=l.slice(1,-1).map(s=>[kX(s.r[0]),kY(s.r[1])]),M0=`M${kX(l[0].r[0]).toFixed(1)} ${kY(l[0].r[1]).toFixed(1)}`,ln=a=>a.map(q=>`L${q[0].toFixed(1)} ${q[1].toFixed(1)}`).join('');e.innerHTML=`<svg viewBox="44 4 112 160" role="img" aria-label="Схема ката, вигляд згори"><path class="a" d="${M0+ln(P_)}"/><path class="b" d="${M0+ln(P_.slice(0,Math.min(P_.length,ka.i)))}"/>${P_.map((q,i)=>`<circle cx="${q[0].toFixed(1)}" cy="${q[1].toFixed(1)}" r="${l[i+1].kia?4:2.600}" class="${i<ka.i?'on':''}"/>`).join('')}<g id="kaD"><circle r="7.500"/><path d="M0-13l5 7H-5z"/></g></svg>`;return e};
+const KGR=[['Тайкіоку',[0,1,2],['Перша','Друга','Третя']],['Пінан',[3,4,5,7,8],['Ічі','Ні','Сан','Йон','Го']],['Інші ката',[6,9,10,11],['Санчін','Гекісай дай','Янцу','Цукі-но-ката']],['Сокугі Тайкіоку',[12,13,14],['Ічі','Ні','Сан']]];
+V_.kata=()=>{const k=KA[ka.n],l=kaL(),s=l[ka.i],dn=sv.ka||{},n=kaN(),E=n+1;return[el_('div',{cls:'kah'},el_('div',{},el_('span',{},k[1]?`Ката на ${k[1]} кю`:'Додаткова ката'),el_('h2',{},k[0])),btn(ka.op?'Закрити':'Усі 15 ката',()=>{ka.op^=1;render()},{ariaExpanded:String(!!ka.op)})),
+ ...(ka.op?[el_('div',{cls:'kag'},...KGR.map(g=>el_('div',{},el_('span',{},g[0]),el_('div',{},...g[1].map((i,j)=>btn(g[2][j]+(dn[i]?' ✓':''),()=>{ka.op=0;kaSet(i)},{press:i===ka.n}))))))]:[]),el_('p',{cls:'lit'},k[2]),
+ ...(BU[ka.n]?[el_('div',{cls:'big two'},btn('Ката',()=>{ka.bu=null;kaGo(0,0);azT=ka.bk?Math.PI:.42;render()},{press:!ka.bu}),btn('Бункай з Куро',()=>buGo(0),{press:!!ka.bu}))]:[]),
+ ...(ka.bu?buView():[el_('div',{cls:'kab'},btn(chL(),()=>kaGo(ka.i-1,0),{ariaLabel:'Попередній рух',disabled:ka.i<1}),btn(ka.on?'Пауза':ka.i>=E?'Ще раз':ka.i?'Продовжити':'Показати ката',()=>{if(ka.on){ka.on=0;render()}else ka.i>=E?kaGo(0,1):ka.i?kaGo(ka.i+1,1):(ka.t=0,ka.on=1,render())},{cls:'dark'}),btn(chR(),()=>kaGo(ka.i+1,0),{ariaLabel:'Наступний рух',disabled:ka.i>=E})),
+ el_('div',{cls:'kaw'},kaMap(),el_('div',{cls:'kas'},el_('span',{},ka.i<1?'Початок':ka.i>=E?'Кінець':`Рух ${ka.i} з ${n}`),el_('b',{},s.n),el_('p',{},s.d))),
  btn(ka.bk?'Дивитись спереду':'Стати за спиною Куми',()=>{ka.bk^=1;azT=ka.bk?Math.PI:.42;render()}),
- el_('p',{cls:'fine'},'Точка на схемі це Кума, стрілка показує, куди він дивиться. Великі точки: кіай. Якщо тренер у залі показує інакше, роби, як тренер.'),
- el_('p',{},'Пінан, Санчін, Гекісай дай, Янцу і Цукі-но-ката Кума покаже пізніше, коли їхні рухи перевірить тренер.')]};
+ el_('p',{cls:'fine'},'Точка на схемі це Кума, стрілка показує, куди він дивиться. Великі точки: кіай. Порядок рухів звірено з навчальними відео Шінкіокушинкай. Якщо тренер у залі показує інакше, роби, як тренер.')])]};
+/* ---------- бункай ---------- */
+const BU={};let buGo,buTick,buView;
 /* ---------- екрани ---------- */
 const HTML=document.documentElement,scrY={};let back=null;
-const scr=()=>HTML.dataset.s,mark=()=>{const n=$('scr');for(const a of n.children)a.hash==='#'+(scr()==='gra'&&!GM(mode)?'rukhy':scr())?a.setAttribute('aria-current','page'):a.removeAttribute('aria-current');ink();sub_()},ink=e=>{const n=$('scr'),a=e||n.querySelector('[aria-current]'),l=innerWidth<=860?0:19;n.style.setProperty('--nw',a?a.offsetWidth-2*l+'px':'0px');if(a)n.style.setProperty('--nx',a.offsetLeft+l+'px')},
+const scr=()=>HTML.dataset.s,mark=()=>{const n=$('scr');for(const a of n.children)a.hash==='#'+(GA?mode:scr()==='gra'&&!GM(mode)?'rukhy':scr())?a.setAttribute('aria-current','page'):a.removeAttribute('aria-current');ink();sub_()},ink=e=>{const n=$('scr'),a=e||n.querySelector('[aria-current]'),l=innerWidth<=860?0:19;n.style.setProperty('--nw',a?a.offsetWidth-2*l+'px':'0px');if(a)n.style.setProperty('--nx',a.offsetLeft+l+'px')},
 open_=(s,y=0,m_)=>{if(s!==scr()){scrY[scr()]=scrollY;const f=()=>{HTML.dataset.s=s;mark();scrollTo({top:y,behavior:'instant'});if(s==='kumite')kEnter();else{const m=mode;if(m==='kumite')kLeave();if(s==='start')sEnter();else if(m==='kumite'||/^(start|day|pass)$/.test(m)||m_)setM(m_||'tech')}};document.startViewTransition&&!RM?document.startViewTransition(f):f()}else{if(m_&&(m_!=='tech'||GM(mode)))setM(m_);scrollTo({top:y,behavior:RM?'instant':'smooth'})}},
-goG=m=>{const h=GM(m)?'#gra':'#rukhy';if(location.hash!==h)history.pushState(null,'',h);open_('gra',0,m)},
+goG=m=>{if(!ONE&&GM(m)!==GA)return out_(m);const h=GA?'#'+m:GM(m)?'#gra':'#rukhy';if(location.hash!==h)history.pushState(null,'',h);open_('gra',0,m)},
 goS=(s,y)=>{if(s!==scr())history.pushState(null,'','#'+s);open_(s,y)};
-$('scr').onclick=e=>{const a=e.target.closest('a');if(!a)return;e.preventDefault();back=null;if(mode==='demo')setM('tech');if(a.hash==='#kyiv')return $('kyiv')?.scrollIntoView({behavior:RM?'instant':'smooth'});a.hash==='#gra'?goG('run'):a.hash==='#rukhy'?goG(/^(build|hit|count|exam)$/.test(mode)?mode:'tech'):goS(a.hash.slice(1))};
-addEventListener('popstate',()=>{const h=location.hash.slice(1)||'start',s=h==='rukhy'?'gra':h;if(s==='gra')return open_(s,scrY[s]||0,h==='gra'?'run':'tech');if(/^(start|poias|kumite|knyha|slovnyk)$/.test(s))open_(s,scrY[s]||0)});
-$('home').onclick=e=>{e.preventDefault();back=null;if(scr()==='start'&&mode!=='start')sEnter();goS('start')};
+$('scr').onclick=e=>{const a=e.target.closest('a');if(!a||!a.hash)return;e.preventDefault();back=null;if(GA)return goG(a.hash.slice(1));if(mode==='demo')setM('tech');if(a.hash==='#kyiv')return $('kyiv')?.scrollIntoView({behavior:RM?'instant':'smooth'});a.hash==='#gra'?goG('run'):a.hash==='#rukhy'?goG(/^(build|hit|count|exam)$/.test(mode)?mode:'tech'):goS(a.hash.slice(1))};
+addEventListener('popstate',()=>{if(GA)return open_('gra',0,/^#(tam|edu)$/.test(location.hash)?location.hash.slice(1):'run');const h=location.hash.slice(1)||'start',s=h==='rukhy'?'gra':h;if(s==='gra')return open_(s,scrY[s]||0,h==='gra'?'run':'tech');if(/^(start|poias|kumite|knyha|slovnyk)$/.test(s))open_(s,scrY[s]||0)});
+$('home').onclick=e=>{e.preventDefault();if(GA)return goG('run');back=null;if(scr()==='start'&&mode!=='start')sEnter();goS('start')};
 $('up').onclick=()=>scrollTo({top:0,behavior:RM?'instant':'smooth'});const tp=document.querySelector('.top'),onS=()=>{$('up').classList.toggle('v',scrollY>500);tp.classList.toggle('sc',scrollY>24)};addEventListener('scroll',onS,{passive:true});onS();addEventListener('resize',()=>ink());if(matchMedia('(hover:hover)').matches){for(const a of $('scr').children)if(a.hash!=='#kyiv')a.onpointerenter=()=>ink(a);$('scr').onpointerleave=()=>ink()}document.fonts?.ready.then(()=>ink());mark();
 $('nG').onclick=()=>{if(!list().length)setB(0);goG('tech')};
 /* ---------- вітання: з чого почати ---------- */
@@ -793,14 +1036,14 @@ function sEnter(){back=null;setM('start');hi_=0;hiNext()}
 const toK=()=>$('kyiv')?.scrollIntoView({behavior:RM?'instant':'smooth'}),day_=()=>{const d=new Date();return d.getFullYear()+'-'+(d.getMonth()+1)+'-'+d.getDate()};
 /* паспорт: усе, що можна зібрати в енциклопедії */
 const LV=[...B.keys()],LK=()=>LV.filter(i=>sv['k'+B[i].k]);
-const PT=()=>[...B.map(b=>b.k).map((k,i)=>[`Іспит на ${k} кю`,!!sv['k'+k],()=>{setB(i);goS('gra');setTimeout(()=>{ex={};setM('exam')},80)}]),...CH.map((c,i)=>[`Розділ «${c[0]}»`,!!sv['r'+i],()=>{goS('knyha');turn(i)}]),['Три ката Тайкіоку до кінця',Object.keys(sv.ka||{}).length>2,()=>{goS('gra');setTimeout(()=>setM('kata'),80)}],['Розбий дошки, 10 рівнів',Object.keys(sv.tam||{}).length>9,()=>goG('tam')],['Шлях Куми, 10 рівнів',Object.keys(RA()).length>9,()=>goG('run')],['Тіньовий клан, 4 суперники',Object.keys(sv.vl||{}).length>3,()=>goG('run')],['Правила куміте',!!sv.rk,()=>{goS('kumite');setTimeout(()=>$('kq').scrollIntoView({behavior:RM?'instant':'smooth',block:'center'}),500)}],['Закрив 9 ударів з 10',(sv.hit||0)>8,()=>{goS('gra');setTimeout(()=>setM('hit'),80)}],['Рахунок до десяти',!!sv.cnt,()=>{goS('gra');setTimeout(()=>{setM('count');play('plank',{az:62})},80)}],['30 слів зі словника',Object.keys(sv.w||{}).length>29,()=>goS('slovnyk')],['Сім завдань дня',(sv.days||0)>6,()=>dGo()]];
+const PT=()=>[...B.map(b=>b.k).map((k,i)=>[`Іспит на ${k} кю`,!!sv['k'+k],()=>{setB(i);goS('gra');setTimeout(()=>{ex={};setM('exam')},80)}]),...CH.map((c,i)=>[`Розділ «${c[0]}»`,!!sv['r'+i],()=>{goS('knyha');turn(i)}]),['Три ката Тайкіоку до кінця',Object.keys(sv.ka||{}).length>2,()=>{goS('gra');setTimeout(()=>setM('kata'),80)}],['Усі 12 ката програми',[...Array(12).keys()].every(i=>sv.ka?.[i]),()=>{goS('gra');setTimeout(()=>setM('kata'),80)}],['Розбий дошки, 10 рівнів',Object.keys(sv.tam||{}).length>9,()=>goG('tam')],['Шлях Куми, 10 рівнів',Object.keys(RA()).length>9,()=>goG('run')],['Тіньовий клан, 4 суперники',Object.keys(sv.vl||{}).length>3,()=>goG('run')],['Правила куміте',!!sv.rk,()=>{goS('kumite');setTimeout(()=>$('kq').scrollIntoView({behavior:RM?'instant':'smooth',block:'center'}),500)}],['Закрив 9 ударів з 10',(sv.hit||0)>8,()=>{goS('gra');setTimeout(()=>setM('hit'),80)}],['Рахунок до десяти',!!sv.cnt,()=>{goS('gra');setTimeout(()=>{setM('count');play('plank',{az:62})},80)}],['30 слів зі словника',Object.keys(sv.w||{}).length>29,()=>goS('slovnyk')],['Сім завдань дня',(sv.days||0)>6,()=>dGo()]];
 V_.start=()=>{const rN=Object.keys(RA()).length,B_=(i,t,s,on,cls='')=>el_('button',{on,cls},i,el_('span',{},t,el_('small',{},s))),ex_=LK().length,was=Math.max(0,LV.findIndex(i=>!sv['k'+B[i].k])),p=PT(),n=p.filter(q=>q[1]).length,did=sv.day===day_(),ar=()=>svg('M7.5 4l6 6-6 6');
- return[el_('div',{cls:'st'},el_('h2',{},'Привіт, я Кума!'),el_('p',{cls:'lead'},'Грай зі мною або вчи карате рухами.'),
- el_('button',{cls:'gm_',on:()=>{goG('run');setTimeout(()=>rStart(rN||sv.tu?rl:TU),420)}},el_('img',{src:'/kuma/img/g-run.webp',alt:'Кума на скейті тікає від вовка, назустріч їде віз',width:1200,height:600}),el_('span',{},'Гра «Шлях Куми»',el_('small',{},rN?`Пройдено ${rN} з 10 рівнів`:'Біжи, стрибай, бий босів')),el_('b',{},svg('M6 3.500l10 6.500-10 6.500z'),rN?'Грати далі':'Грати')),
- el_('div',{cls:'g2'},btn('Навчання',()=>goG('edu')),btn('Усі рівні',()=>goG('run')),btn('Розбий дошки',()=>goG('tam'))),
- B_(ar(),ex_>9?'Забрати диплом':'Вчити рухи',ex_>9?'Усі іспити складено':ex_?`Складено іспитів: ${ex_} з 10. Далі ${B[was].k} кю`:'Стійки, удари й блоки на перший пояс',()=>{if(ex_>9)return setM('pass');setB(was);goG('tech')}),
+ return[el_('div',{cls:'st'},el_('h2',{},'Привіт, я Кума!'),el_('p',{cls:'lead'},'Я показую рухи, ти повторюєш. Обирай, з чого почати.'),
+ el_('button',{cls:'gm_',on:()=>{if(ex_>9)return setM('pass');setB(was);goG('tech')}},el_('img',{src:'/kuma/img/t-maeC.webp',alt:'Кума бʼє мае-гері',width:1456,height:816}),el_('span',{},ex_>9?'Забрати диплом':'Вчити рухи',el_('small',{},ex_>9?'Усі іспити складено':ex_?`Складено іспитів: ${ex_} з 10. Далі ${B[was].k} кю`:'Стійки, удари й блоки на перший пояс')),el_('b',{},ex_?'Далі':'Почати')),
+ el_('div',{cls:'g2'},btn('Ката',()=>goG('kata')),btn('Іспит',()=>{setB(Math.min(9,was));goG('exam')}),btn('Словник',()=>goS('slovnyk'))),
  B_(did?el_('i',{cls:'stamp'},'押'):ar(),'Завдання дня',did?`Сьогодні зроблено. Днів у додзьо: ${sv.days}`:sv.days?`5 питань. Днів у додзьо: ${sv.days}`:'5 питань, щодня нові',()=>dGo()),
  B_(ar(),'Паспорт каратиста',`Печаток ${n} з ${p.length}`,()=>setM('pass')),
+ el_('a',{cls:'gl_',href:'/gra'},el_('span',{},'Гра «Шлях Куми»'),ar()),
  el_('div',{cls:'par'},el_('p',{},'Батькам: це енциклопедія клубу карате Black Bear Dojo. Зали на Шулявці й Сирці, перше дитяче тренування безкоштовне.'),btn('Записати дитину',toK),btn('Про клуб',()=>{goS('knyha');turn(6)})))]};
 /* питання: одна форма для книги, словника, куміте і завдання дня. Перша відповідь у даних правильна */
 const ask=(w,ti,qs,end,hit)=>{let n=0,ok=0;const go=()=>{if(n>=qs.length)return end(ok);const q=qs[n],o=shuf(q.slice(1)),nx=el_('p',{cls:'aw',role:'status'}),bs=o.map(x=>el_('button',{on:e=>{if(w.dataset.a)return;w.dataset.a=1;const g=x===q[1];ok+=g;for(const b of bs){if(b.textContent===q[1])b.classList.add('good');else if(b===e.currentTarget)b.classList.add('bad');b.disabled=true}hit?.(g,q);if(g){nx.textContent='Осу, правильно!';setTimeout(()=>{n++;go()},850)}else nx.append(`Правильно: ${q[1]}. `,btn('Далі',()=>{n++;go()},{cls:'dark'})),nx.scrollIntoView({behavior:RM?'instant':'smooth',block:'nearest'})}},x));delete w.dataset.a;
@@ -999,5 +1242,5 @@ $('q').oninput=dict;dict();chs(0);
 const wN=()=>{const k=sv.w||{},n=W_.filter(w=>k[w.n]).length;$('wn').textContent=n?`Вивчено слів: ${n} з ${W_.length}`:`Слів у словнику: ${W_.length}. Скільки ти вже знаєш?`;for(const w of W_)w.e.classList.toggle('kn',!!k[w.n])};wN();
 $('wb').onclick=()=>{const z=$('wz'),k=sv.w||{},p=dg==='Усі'?W_:W_.filter(w=>w.g===dg),l=[...shuf(p.filter(w=>!k[w.n])),...shuf(p.filter(w=>k[w.n]))].slice(0,10).map(w=>wq(w));z.hidden=false;$('wb').hidden=true;ask(z,dg==='Усі'?'Усі слова':`Слова: ${dg.toLowerCase()}`,l,ok=>{$('wb').hidden=false;$('wb').textContent='Ще 10 слів';if(ok>8)party=5;z.replaceChildren(el_('h3',{},`Правильно ${ok} з ${l.length}`),el_('p',{},ok===l.length?'Усе вірно. Бери інший розділ.':'Слова з помилкою прийдуть ще раз.'))},(g,q)=>{(sv.w||={});g?sv.w[q.w]=1:delete sv.w[q.w];save();wN()});z.scrollIntoView({behavior:RM?'instant':'smooth',block:'center'})};
 {const kz=()=>{const T_=[...new Map(KI.filter(k=>/^(flow|score|flag)$/.test(k[0])).map(k=>[k[1],k])).values()],F_=KI.filter(k=>k[0]==='flag'),oth=(k,l,f)=>shuf([...new Set(l.filter(x=>x[1]!==k[1]).map(f))]).slice(0,3),nm=k=>`${k[1]}: ${k[3].toLowerCase()}`;const q=[...shuf(F_).slice(0,3).map(k=>Object.assign(['Що показує суддя?',nm(k),...oth(k,F_,nm)],{img:'k-'+KPH[k[6]]})),...shuf(T_).slice(0,2).map(k=>[`Що означає «${k[1]}»?`,k[3],...oth(k,T_,x=>x[3])])];ask($('kq'),'Ти суддя: 5 питань',shuf(q),ok=>{if(ok>3){sv.rk=1;save();party=5}$('kq').replaceChildren(el_('h3',{},ok>3?'Печатка судді твоя!':`Правильно ${ok} з 5`),...(ok>3?[el_('i',{cls:'stamp big_'},'押')]:[]),el_('p',{},ok>3?`Правильно ${ok} з 5. Можна дивитись турнір і все розуміти.`:'Для печатки треба чотири. Подивись прапорці ще раз.'),btn('Ще раз',kz))})};kz()}
-window.claude?.hot?.snapshot?.(()=>({bi,mode:mode==='demo'?'tech':mode,cur}));const h0=location.hash,go=d=>{if(sv.bi)bi=Math.max(0,B.findIndex(b=>b.k===sv.bi));if(d?.cur&&Xi[d.cur]){bi=d.bi|0;cur=d.cur}paint();setM('tech');if(d?.bi!=null&&!list().length)setB(d.bi);if(scr()==='gra'&&h0==='#gra')setM('run');if(scr()==='kumite')kEnter();if(scr()==='start')sEnter();requestAnimationFrame(frame)};window.claude?.hot?.ready?window.claude.hot.ready(go):go(window.claude?.hot?.data);
-window.__k={R,REST,kuma,kuro,run:{TU,get q(){return q_},start:(i,h)=>rStart(i,h),act:w=>rAct(w),get s(){return rs},LX,WH,RP,RL,EN,sv,boost:k=>rBoost(k),chase:()=>rChase(),actor:k=>act_(k),VX},tam:{start:i=>tStart(i),pick:tPick,hit:tHit,get s(){return ts},TL},dHand,Cyl:T.CylinderGeometry,Tor:T.TorusGeometry,ka:{go:kaGo,set:kaSet,get s(){return ka},st:kaSt},DATA:{NB,HW,HD,D,B,KI,KT,X,GL,XT,W:W_.map(w=>[w.g,w.n,w.j,w.m]),KPH,MK,BD:[...BD],PH:[...PHN],PHA,CH:CH.map(c=>c[0])},cam,floorG,room,W,PS,pet,star,turn,play,tick,draw,A,setAz:v=>{az=azT=v},show,setM,setB};
+window.claude?.hot?.snapshot?.(()=>({bi,mode:mode==='demo'?'tech':mode,cur}));const h0=location.hash,go=d=>{if(sv.bi)bi=Math.max(0,B.findIndex(b=>b.k===sv.bi));if(d?.cur&&Xi[d.cur]){bi=d.bi|0;cur=d.cur}paint();if(GA)setM(/^#(tam|edu)$/.test(h0)?h0.slice(1):'run');else setM('tech');if(!GA&&d?.bi!=null&&!list().length)setB(d.bi);if(ONE&&scr()==='gra'&&h0==='#gra')setM('run');if(scr()==='kumite')kEnter();if(scr()==='start')sEnter();requestAnimationFrame(frame)};window.claude?.hot?.ready?window.claude.hot.ready(go):go(window.claude?.hot?.data);
+window.__k={R,REST,kuma,kuro,run:{TU,get q(){return q_},start:(i,h)=>rStart(i,h),act:w=>rAct(w),get s(){return rs},LX,WH,RP,RL,EN,sv,boost:k=>rBoost(k),chase:()=>rChase(),actor:k=>act_(k),VX},tam:{start:i=>tStart(i),pick:tPick,hit:tHit,get s(){return ts},TL},dHand,Cyl:T.CylinderGeometry,Tor:T.TorusGeometry,ka:{go:kaGo,set:kaSet,get s(){return ka},st:kaSt,KA,bu:n=>buGo(n)},DATA:{NB,HW,HD,D,B,KI,KT,X,GL,XT,W:W_.map(w=>[w.g,w.n,w.j,w.m]),KPH,MK,BD:[...BD],PH:[...PHN],PHA,CH:CH.map(c=>c[0])},cam,floorG,room,W,PS,pet,star,turn,play,tick,draw,A,setAz:v=>{az=azT=v},show,setM,setB};

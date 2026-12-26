@@ -110,7 +110,7 @@ const Encyclopedia = () => {
             <ChevronRight size={28} className="shrink-0" />
           </a>
           <a
-            href="/encyclopedia/kuma#gra"
+            href="/gra"
             className="mx-auto mb-4 flex max-w-3xl items-center gap-5 overflow-hidden bg-[#050505] text-left text-white transition-colors hover:bg-[#161616]"
           >
             <img src="/kuma/img/g-run.webp" alt="" width={1200} height={600} loading="lazy" className="h-28 w-36 shrink-0 object-cover sm:w-56" />
