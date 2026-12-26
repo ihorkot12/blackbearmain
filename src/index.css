@@ -268,3 +268,6 @@ main[data-bb-tab]:not([data-bb-tab="homework"]) [data-bb-homework-scope-note] { 
 
 /* Графіки: правило max-width для телефону стискало вимірювальний блок recharts до нуля, і графік був порожній. */
 .bb-motion-page .recharts-responsive-container, .bb-motion-page .recharts-responsive-container * { max-width: none !important; }
+
+/* Смуга прокрутки в тон темної теми: на Windows стандартна біла різала меню навпіл. */
+.custom-scrollbar { scrollbar-width: thin; scrollbar-color: rgba(255,255,255,0.18) transparent; }

@@ -97,6 +97,10 @@ export const AdminHome = ({ onOpen, role }: { onOpen: Open; role: string }) => {
         <p className="mt-1 text-zinc-400">{date.charAt(0).toUpperCase() + date.slice(1)}</p>
       </header>
 
+      {coach && home && groups.length === 0 && (
+        <p className="rounded-3xl border border-amber-400/40 bg-amber-400/10 px-5 py-4 text-amber-100">Вам ще не призначили групу, тому учнів тут немає. Попросіть адміністратора обрати вас тренером у розділі «Групи».</p>
+      )}
+
       <CoachRequestsPanel onChanged={load} />
 
       <div className="grid gap-8 xl:grid-cols-2">
