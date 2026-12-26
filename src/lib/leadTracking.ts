@@ -41,6 +41,10 @@ export const getTrackingData = (): Record<string, string> => {
     tracking.fbc = `fb.1.${Math.floor(Date.now() / 1000)}.${fbclid}`;
   }
 
+  // Посилання «приведи друга»: код живе до кінця візиту, навіть якщо людина перейшла на іншу сторінку.
+  const ref = params.get('ref') || sessionStorage.getItem('ref_code') || new URLSearchParams(firstLandingPage.split('?')[1] || '').get('ref');
+  if (ref && /^[0-9a-f]{10}$/.test(ref)) { sessionStorage.setItem('ref_code', ref); tracking.ref_code = ref; }
+
   tracking.landing_page = firstLandingPage;
   tracking.page_url = window.location.href;
   if (document.referrer) tracking.referrer = document.referrer;

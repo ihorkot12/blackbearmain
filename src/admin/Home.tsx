@@ -67,7 +67,13 @@ export const AdminHome = ({ onOpen, role, owner }: { onOpen: Open; role: string;
   const waiting = list(home?.waiting_chats);
   const unmarked = list(home?.unmarked);
   const shortDay = (iso: string) => new Date(`${iso}T12:00:00`).toLocaleDateString('uk-UA', { weekday: 'short', day: 'numeric', month: 'short' });
+  const subs = list(home?.substitutes);
+  const covering = coach ? subs.filter((s) => s.coach_id === home?.coach_id) : [];
+  const covered = subs.filter((s) => !covering.includes(s));
   const todo = [
+    { n: covering.length, title: covering[0]?.date === today ? 'Сьогодні ви замінюєте' : 'Ви замінюєте', text: covering.slice(0, 2).map((s) => `${shortDay(s.date)}: ${s.group_name}`).join(', '), icon: Users, open: () => onOpen('team', 'subs') },
+    { n: coach ? Number(home?.tasks?.n) || 0 : Number(home?.tasks?.late) || 0, title: coach ? 'Завдання від головного тренера' : 'Прострочені завдання тренерам', text: coach ? String(home?.tasks?.title || '') : 'Перевірити, що заважає', icon: ClipboardCheck, open: () => onOpen('team', 'tasks') },
+    { n: covered.length, title: 'Заміни цього тижня', text: covered.slice(0, 2).map((s) => `${shortDay(s.date)}: ${s.group_name}, ${s.coach}`).join('; '), icon: Users, open: () => onOpen('team', 'subs') },
     { n: unmarked.length, title: 'Не відмічені тренування', text: unmarked.slice(0, 2).map((t) => `${shortDay(t.date)}: ${t.group_name}`).join(', '), icon: ClipboardCheck, open: () => onOpen('today', `group:${unmarked[0].group_id}:${unmarked[0].date}`) },
     { n: Number(home?.waiting_count) || 0, title: 'Чати без відповіді', text: waiting.map((c) => c.name).join(', '), icon: MessageSquare, open: () => onOpen('parent_messages') },
     { n: debtors, title: 'Не оплатили місяць', text: 'Прийняти готівку або нагадати', icon: CreditCard, open: () => onOpen('participants', 'filter:unpaid') },

@@ -111,7 +111,7 @@ export async function clubStats(pool: any, year: number, month: number, today: s
   const next = `${keyOf(year, month + 1)}-01`;
   const hasShop = (await pool.query("SELECT to_regclass('shop_orders') IS NOT NULL AS ok")).rows[0].ok;
 
-  const [groupsQ, moneyQ, shopQ, expensesQ, movesQ, countsQ, marksQ, resultsQ, riskQ, readyQ, workQ, trialsQ, cancelledQ, payersQ] = await Promise.all([
+  const [groupsQ, moneyQ, shopQ, expensesQ, movesQ, countsQ, marksQ, resultsQ, riskQ, readyQ, workQ, trialsQ, cancelledQ, payersQ, waitingQ, subsQ, tasksQ] = await Promise.all([
     pool.query('SELECT g.id, g.coach_id, c.name AS coach FROM groups g LEFT JOIN coaches c ON c.id = g.coach_id'),
     pool.query(`SELECT year, month, group_id, COALESCE(type, 'subscription') AS type, SUM(amount)::float AS total FROM ${ALL_PAYMENTS} a WHERE (year * 12 + month) BETWEEN $1 AND $2 GROUP BY 1, 2, 3, 4`,
       [year * 12 + month - 5, year * 12 + month]),
@@ -153,6 +153,9 @@ export async function clubStats(pool: any, year: number, month: number, today: s
     current ? pool.query("SELECT COUNT(*)::int AS n FROM leads WHERE status = 'trial' AND next_date < $1::date", [today]) : { rows: [{ n: 0 }] },
     pool.query('SELECT group_id, COUNT(*)::int AS n FROM training_cancellations WHERE date >= $1::date AND date < $2::date GROUP BY 1', [from, next]),
     pool.query(`SELECT participant_id AS id, array_agg(DISTINCT year * 12 + month) AS m FROM ${ALL_PAYMENTS} a WHERE COALESCE(type, 'subscription') = 'subscription' AND year IS NOT NULL AND month IS NOT NULL GROUP BY 1`),
+    pool.query("SELECT wait_group_id AS group_id, COUNT(*)::int AS n FROM leads WHERE status = 'waiting' AND wait_group_id IS NOT NULL GROUP BY 1"),
+    pool.query('SELECT coach_id, COUNT(*)::int AS n FROM training_substitutes WHERE date >= $1::date AND date < $2::date AND date <= $3::date GROUP BY 1', [from, next, today]),
+    pool.query("SELECT COUNT(*)::int AS n FROM coach_tasks WHERE done_at IS NULL AND due_date < $1::date", [today]),
   ]);
 
   const coachOf = new Map<number, number>(groupsQ.rows.map((g: any) => [n(g.id), n(g.coach_id)]));
@@ -199,6 +202,7 @@ export async function clubStats(pool: any, year: number, month: number, today: s
       belts: movesQ.rows.filter((m: any) => m.kind === 'belt' && n(m.group_id) === id).length,
       medals: resultsQ.rows.filter((r: any) => n(r.group_id) === id && /^\s*[123](?!\d)/.test(String(r.result || ''))).length,
       starts: resultsQ.rows.filter((r: any) => n(r.group_id) === id && !['seminar', 'certification', 'club_event'].includes(r.type)).length,
+      waiting: waitingQ.rows.find((r: any) => n(r.group_id) === id)?.n || 0,
       cancelled: cancelledQ.rows.find((r: any) => n(r.group_id) === id)?.n || 0,
       income_before: moneyQ.rows.filter((r: any) => n(r.group_id) === id && keyOf(n(r.year), n(r.month)) === before).reduce((t: number, r: any) => t + n(r.total), 0),
     };
@@ -210,7 +214,7 @@ export async function clubStats(pool: any, year: number, month: number, today: s
   return {
     months, income_types: types, expenses, since, per_group: perGroup,
     joined: movesQ.rows.filter((m: any) => m.kind === 'in'), left: movesQ.rows.filter((m: any) => m.kind === 'out'), belts: movesQ.rows.filter((m: any) => m.kind === 'belt'),
-    results: resultsQ.rows, risk: riskQ.rows, ready, belt_rules: Object.keys(rules).length > 0, homework_waiting: workQ.rows[0].n, trials_late: trialsQ.rows[0].n,
+    results: resultsQ.rows, risk: riskQ.rows, ready, belt_rules: Object.keys(rules).length > 0, homework_waiting: workQ.rows[0].n, trials_late: trialsQ.rows[0].n, substitutes: subsQ.rows, tasks_late: tasksQ.rows[0].n,
   };
 }
 

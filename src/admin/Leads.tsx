@@ -7,11 +7,12 @@ import { toDateInputValue } from './scheduleMatch';
 const headers = () => ({ 'Content-Type': 'application/json', Authorization: `Bearer ${localStorage.getItem('admin_token') || ''}` });
 const STATES: Array<[string, string, string]> = [
   ['new', 'Нова', 'bg-[#C8102E] text-white'], ['contacted', 'Подзвонили', 'bg-white/15 text-white'], ['trial', 'Пробне', 'bg-amber-400 text-black'],
-  ['converted', 'Учень', 'bg-emerald-600 text-white'], ['rejected', 'Відмова', 'bg-white/10 text-zinc-400'],
+  ['waiting', 'Черга', 'bg-sky-600 text-white'], ['converted', 'Учень', 'bg-emerald-600 text-white'], ['rejected', 'Відмова', 'bg-white/10 text-zinc-400'],
 ];
 const stateOf = (lead: any) => (lead.status === 'lost' ? 'rejected' : STATES.some(([k]) => k === lead.status) ? lead.status : 'new');
 const day = (iso: string) => new Date(iso.length === 10 ? `${iso}T12:00:00` : iso).toLocaleDateString('uk-UA', { day: 'numeric', month: 'short' });
 const from = (lead: any) => {
+  if (lead.referrer) return `порадила родина: ${lead.referrer}`;
   const s = String(lead.source || '').toLowerCase();
   if (s.includes('meta')) return 'реклама Instagram і Facebook';
   if (lead.utm_campaign) return `реклама: ${lead.utm_campaign}`;
@@ -110,6 +111,7 @@ export const Leads = () => {
                 <button type="button" onClick={() => { setOpen(lead); setChild(null); }} className="min-w-0 flex-1 py-1 text-left">
                   <span className="flex items-center gap-2"><span className="truncate text-lg font-bold">{lead.name}</span><span className={`shrink-0 rounded-full px-2.5 py-0.5 text-xs font-bold ${tone}`}>{label}</span></span>
                   <span className="mt-0.5 block text-sm text-zinc-400">{[day(lead.created_at), lead.age_group, lead.location, from(lead)].filter(Boolean).join(', ')}</span>
+                  {stateOf(lead) === 'waiting' && <span className="mt-0.5 block text-sm font-semibold text-sky-300">{lead.wait_group ? `Чекає місця: ${lead.wait_group}` : 'Оберіть групу, у яку чекає'}</span>}
                   {lead.next_date && <span className={`mt-0.5 block text-sm font-semibold ${due ? 'text-amber-300' : 'text-zinc-300'}`}>{stateOf(lead) === 'trial' ? 'Пробне' : 'Подзвонити'} {lead.next_date === today ? 'сьогодні' : day(lead.next_date)}</span>}
                   {lead.note && <span className="mt-0.5 line-clamp-2 block text-sm text-zinc-300">{lead.note}</span>}
                 </button>
@@ -133,11 +135,12 @@ export const Leads = () => {
                 <a href={`tel:${String(open.phone || '').replace(/[^\d+]/g, '')}`} onClick={() => { if (stateOf(open) === 'new') save(open, { status: 'contacted' }); }} className="mt-5 flex h-14 items-center justify-center gap-3 rounded-2xl bg-white text-lg font-bold text-black"><Phone size={20} />{open.phone}</a>
                 <p className="mt-5 text-sm font-semibold text-zinc-300">Що зараз</p>
                 <div className="mt-2 flex flex-wrap gap-2">{STATES.filter(([k]) => k !== 'converted').map(([k, n, tone]) => <button key={k} type="button" aria-pressed={stateOf(open) === k} onClick={() => save(open, { status: k }, `Стан: ${n.toLowerCase()}`)} className={`min-h-12 rounded-full px-5 font-semibold ${stateOf(open) === k ? tone : 'border border-white/15 text-zinc-300'}`}>{n}</button>)}</div>
+                {stateOf(open) === 'waiting' && <label className="mt-5 block text-sm font-semibold text-zinc-300">У яку групу чекає<select value={open.wait_group_id || ''} onChange={async (e) => { const g = groups.find((x) => String(x.id) === e.target.value); if (await save(open, { wait_group_id: e.target.value }, 'Записано в чергу')) { const patch = { wait_group: g?.name || null }; setOpen((o: any) => ({ ...o, ...patch })); setLeads((l) => (l || []).map((x) => (x.id === open.id ? { ...x, ...patch } : x))); } }} className={field}><option value="">Оберіть групу</option>{groups.map((g) => <option key={g.id} value={g.id}>{g.name}</option>)}</select></label>}
                 <label className="mt-5 block text-sm font-semibold text-zinc-300">{stateOf(open) === 'trial' ? 'Коли пробне' : 'Коли подзвонити ще'}<input type="date" value={open.next_date || ''} onChange={(e) => save(open, { next_date: e.target.value })} className={field} /></label>
                 <label className="mt-4 block text-sm font-semibold text-zinc-300">Нотатка<textarea defaultValue={open.note || ''} onBlur={(e) => { if ((e.target.value.trim() || null) !== (open.note || null)) save(open, { note: e.target.value }, 'Нотатку збережено'); }} rows={3} placeholder="Дитині 6 років, хоче у вівторок" className={`${field} h-auto py-3`} /></label>
                 <label className="mt-4 block text-sm font-semibold text-zinc-300">Тренер<select value={open.assigned_coach_id || ''} onChange={(e) => save(open, { assigned_coach_id: e.target.value }, 'Тренера обрано')} className={field}><option value="">Не обрано</option>{coaches.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select></label>
                 {stateOf(open) === 'converted' ? <p className="mt-6 rounded-2xl bg-emerald-600/20 px-4 py-3 text-emerald-200">Уже учень клубу</p>
-                  : <button type="button" onClick={() => setChild({ name: '', age: '', group_id: groups[0]?.id || '', adult: false })} className="mt-6 h-14 w-full rounded-2xl bg-[#C8102E] font-bold">Зробити учнем</button>}
+                  : <button type="button" onClick={() => setChild({ name: '', age: '', group_id: open.wait_group_id || groups[0]?.id || '', adult: false })} className="mt-6 h-14 w-full rounded-2xl bg-[#C8102E] font-bold">Зробити учнем</button>}
                 <button type="button" onClick={() => remove(open)} className="mt-2 h-12 w-full rounded-2xl font-semibold text-zinc-400">Видалити заявку</button>
               </>
             ) : (

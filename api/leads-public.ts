@@ -86,6 +86,7 @@ async function ensureLeadSchema() {
     ALTER TABLE leads ADD COLUMN IF NOT EXISTS user_agent TEXT;
     ALTER TABLE leads ADD COLUMN IF NOT EXISTS preferred_days TEXT;
     ALTER TABLE leads ADD COLUMN IF NOT EXISTS preferred_time TEXT;
+    ALTER TABLE leads ADD COLUMN IF NOT EXISTS referrer_id INTEGER;
     CREATE INDEX IF NOT EXISTS leads_created_at_idx ON leads (created_at DESC);
 
     CREATE TABLE IF NOT EXISTS settings (
@@ -304,6 +305,10 @@ export default async function handler(req: any, res: any) {
         return res.status(429).json({ error: 'Забагато заявок. Спробуйте за кілька хвилин.' });
       }
 
+      // «Приведи друга»: код з посилання батьків. Невідомий код заявку не зупиняє.
+      const refCode = /^[0-9a-f]{10}$/.test(String(body.ref_code || '')) ? String(body.ref_code) : null;
+      const referrer = refCode ? (await pool.query('SELECT id FROM participants WHERE ref_code = $1', [refCode]).catch(() => null))?.rows[0]?.id || null : null;
+
       await pool.query(
         `INSERT INTO leads (
           name,
@@ -314,9 +319,10 @@ export default async function handler(req: any, res: any) {
           preferred_time,
           client_ip,
           user_agent,
+          referrer_id,
           ${leadColumns.join(', ')}
         ) VALUES (
-          $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21
+          $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22
         )`,
         [
           name,
@@ -327,6 +333,7 @@ export default async function handler(req: any, res: any) {
           capped(body.preferred_time, 120),
           ip,
           userAgent,
+          referrer,
           ...leadColumns.map((column) =>
             capped(body[column], column.endsWith('_page') || column === 'page_url' || column === 'referrer' ? 500 : 200)
           ),

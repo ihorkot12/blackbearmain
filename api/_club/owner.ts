@@ -25,7 +25,7 @@ export const OWNER_SCHEMA = `
   ALTER TABLE leads ADD COLUMN IF NOT EXISTS note TEXT;
   ALTER TABLE leads ADD COLUMN IF NOT EXISTS next_date DATE;
 `;
-const LEAD_STATUSES = ['new', 'contacted', 'trial', 'converted', 'rejected'];
+const LEAD_STATUSES = ['new', 'contacted', 'trial', 'waiting', 'converted', 'rejected'];
 
 export function registerOwner({ app, pool, requireOwner, requireOffice, requireStaff, logAuditAction }: Deps) {
   const route = (label: string, run: (req: express.Request, res: express.Response) => Promise<any>): express.RequestHandler => async (req, res) => {
@@ -38,12 +38,8 @@ export function registerOwner({ app, pool, requireOwner, requireOffice, requireS
     logAuditAction((req as any).user?.id || null, (req as any).user?.role || 'admin', text, kind, id, details);
 
   // ---------- Звіт клубу ----------
-  app.get('/api/admin/club-report', requireOwner, route('club report', async (req, res) => {
+  const report = async (year: number, month: number) => {
     const today = kyivToday();
-    const asked = /^(\d{4})-(\d{2})$/.exec(String(req.query.month || ''));
-    const year = asked ? Number(asked[1]) : today.year;
-    const month = asked ? Number(asked[2]) : today.month;
-    if (month < 1 || month > 12 || year < 2020 || year > today.year + 1) return res.status(400).json({ error: 'Невірний місяць' });
     const current = year === today.year && month === today.month;
     const from = `${year}-${String(month).padStart(2, '0')}-01`;
     const prev = month === 1 ? { year: year - 1, month: 12 } : { year, month: month - 1 };
@@ -113,7 +109,7 @@ export function registerOwner({ app, pool, requireOwner, requireOffice, requireS
     const sum = (key: string) => list.reduce((total, g) => total + (Number(g[key]) || 0), 0);
     const income = money.rows.reduce((t: number, r: any) => t + Number(r.total), 0);
     const cash = money.rows.reduce((t: number, r: any) => t + Number(r.cash), 0);
-    res.json({
+    return {
       month: `${year}-${String(month).padStart(2, '0')}`, current, groups: list, stats: { ...stats, per_group: undefined },
       totals: {
         income, cash, card: income - cash, previous: Number(before.rows[0].total) || 0, debt: sum('debt'),
@@ -121,7 +117,15 @@ export function registerOwner({ app, pool, requireOwner, requireOffice, requireS
         unmarked: unmarked.length, without_group: coachless.rows[0].n, joined: stats.joined.length, left: stats.left.length,
         leads: leads.rows[0].total, leads_students: leads.rows[0].students, leads_untouched: leads.rows[0].untouched,
       },
-    });
+    };
+  };
+  app.get('/api/admin/club-report', requireOwner, route('club report', async (req, res) => {
+    const today = kyivToday();
+    const asked = /^(\d{4})-(\d{2})$/.exec(String(req.query.month || ''));
+    const year = asked ? Number(asked[1]) : today.year;
+    const month = asked ? Number(asked[2]) : today.month;
+    if (month < 1 || month > 12 || year < 2020 || year > today.year + 1) return res.status(400).json({ error: 'Невірний місяць' });
+    res.json(await report(year, month));
   }));
 
   registerStats({ app, pool, requireOwner, route, log });
@@ -141,6 +145,7 @@ export function registerOwner({ app, pool, requireOwner, requireOffice, requireS
     if (b.value !== undefined) put('value', Number(b.value) || 0);
     if (b.assigned_coach_id !== undefined) put('assigned_coach_id', Number(b.assigned_coach_id) || null);
     if (b.converted_participant_id !== undefined) put('converted_participant_id', Number(b.converted_participant_id) || null);
+    if (b.wait_group_id !== undefined) put('wait_group_id', Number(b.wait_group_id) || null);
     if (b.note !== undefined) put('note', String(b.note || '').trim().slice(0, 1000) || null);
     if (b.next_date !== undefined) put('next_date', /^\d{4}-\d{2}-\d{2}/.test(String(b.next_date || '')) ? String(b.next_date).slice(0, 10) : null);
     if (!set.length) return res.json({ success: true });
@@ -167,4 +172,5 @@ export function registerOwner({ app, pool, requireOwner, requireOffice, requireS
     if (n) log(req, `Очищено: ${title.toLowerCase()} (${n})`, 'trash', null);
     res.json({ success: true, deleted: n });
   }));
+  return report;
 }

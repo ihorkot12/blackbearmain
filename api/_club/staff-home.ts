@@ -56,7 +56,7 @@ export function registerStaffHome({ app, pool, requireStaff, canAccessParticipan
     if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || Number.isNaN(Date.parse(date))) return res.status(400).json({ error: 'Невірна дата' });
     const coachId = coachScope(req);
     await ensureTrainingSchema(pool);
-    const [groups, fresh, waiting, unmarked, cancelled] = await Promise.all([
+    const [groups, fresh, waiting, unmarked, cancelled, subs, tasks] = await Promise.all([
       pool.query(
         `SELECT g.id, g.name, g.location_id, g.coach_id, g.capacity, l.name AS location_name,
                 COUNT(p.id)::int AS total, COUNT(a.participant_id)::int AS marked,
@@ -71,9 +71,13 @@ export function registerStaffHome({ app, pool, requireStaff, canAccessParticipan
       chats(coachId),
       unmarkedTrainings(pool, coachId, shiftDate(date, -UNMARKED_DAYS), shiftDate(date, -1)),
       pool.query('SELECT group_id, reason FROM training_cancellations WHERE date = $1::date', [date]),
+      pool.query(
+        `SELECT s.id, s.group_id, to_char(s.date, 'YYYY-MM-DD') AS date, g.name AS group_name, c.name AS coach, s.coach_id FROM training_substitutes s JOIN groups g ON g.id = s.group_id JOIN coaches c ON c.id = s.coach_id
+          WHERE s.date BETWEEN $2::date AND $2::date + 7 AND ($1::int IS NULL OR s.coach_id = $1 OR g.coach_id = $1) ORDER BY s.date, g.id`, [coachId, date]),
+      pool.query('SELECT COUNT(*)::int AS n, COUNT(*) FILTER (WHERE due_date < $2::date)::int AS late, MIN(title) AS title FROM coach_tasks WHERE done_at IS NULL AND ($1::int IS NULL OR coach_id = $1)', [coachId, date]),
     ]);
     const reasons = new Map(cancelled.rows.map((c: any) => [Number(c.group_id), CANCEL_REASONS[c.reason] || CANCEL_REASONS.other]));
-    res.json({ unmarked, groups: groups.rows.map((g: any) => ({ ...g, cancelled: reasons.get(Number(g.id)) || null })), new_registrations: fresh.rows[0].n, waiting_chats: waiting.filter((c: any) => c.waiting).slice(0, 3), waiting_count: waiting.filter((c: any) => c.waiting).length });
+    res.json({ coach_id: coachId, substitutes: subs.rows, tasks: tasks.rows[0], unmarked, groups: groups.rows.map((g: any) => ({ ...g, cancelled: reasons.get(Number(g.id)) || null })), new_registrations: fresh.rows[0].n, waiting_chats: waiting.filter((c: any) => c.waiting).slice(0, 3), waiting_count: waiting.filter((c: any) => c.waiting).length });
   }));
 
   // ---------- «Заняття не було» ----------

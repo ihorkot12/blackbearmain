@@ -44,6 +44,7 @@ import { AttendanceHistory, PaymentsList, ScheduleList, nextTrainingOf, training
 import { CoachLine, ParentMessages } from './club/ParentMessages';
 import { PayMonth } from './club/PayMonth';
 import { EventList, NextEvent, useClubEvents } from './club/ClubEvents';
+import { ReferralCard, SurveyCard, useEventAnswers } from './club/ParentExtras';
 import { AbsenceCard, IllnessCard, useClubRequests } from './club/ParentRequests';
 import { ParentTabBar } from './components/ParentTabBar';
 import { BeltIcon } from './components/BeltIcon';
@@ -473,6 +474,7 @@ const ParentPanel = () => {
 
   const { data: clubRequests, reload: reloadClubRequests } = useClubRequests(participant?.id);
   const clubEvents = useClubEvents(participant?.id);
+  const eventAnswers = useEventAnswers(participant?.id);
   const cashPending = clubRequests?.cash?.status === 'pending';
 
   const handleLogout = async () => {
@@ -1037,6 +1039,8 @@ const ParentPanel = () => {
                 <p className="text-zinc-500 font-medium max-w-2xl">Торкніться дитини, щоб відкрити її кабінет.</p>
               </header>
 
+              <ReferralCard />
+
               <div className="grid gap-6">
                 {children.map(child => {
                   const childFrozen = isAttendanceFreezeActive(child);
@@ -1145,6 +1149,7 @@ const ParentPanel = () => {
           )}
 
           {activeTab === 'overview' && <PushPrompt tokenKey="parent_token" />}
+          {activeTab === 'overview' && !isChildMode && <div className="mb-6 empty:hidden"><SurveyCard /></div>}
           {activeTab === 'overview' && (
             <div className="space-y-10">
               <header className="space-y-5">
@@ -1324,7 +1329,7 @@ const ParentPanel = () => {
             </div>
           )}
 
-          {activeTab === 'schedule' && <ScheduleList items={schedule} fallbackGroup={participant?.group_name} cancelled={cancelled} coach={coachContact} onChat={() => switchParentTab('messages')} events={<EventList events={clubEvents} />} />}
+          {activeTab === 'schedule' && <ScheduleList items={schedule} fallbackGroup={participant?.group_name} cancelled={cancelled} coach={coachContact} onChat={() => switchParentTab('messages')} events={<EventList events={clubEvents} answers={isChildMode ? { ...eventAnswers, of: () => null } : eventAnswers} />} />}
 
           {activeTab === 'attendance' && <AttendanceHistory records={attendance} />}
 

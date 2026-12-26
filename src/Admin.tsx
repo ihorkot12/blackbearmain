@@ -27,6 +27,9 @@ import { ParticipantCards } from './admin/ParticipantCards';
 import { AccessDialog, StudentCard, makeParentPassword } from './admin/StudentCard';
 import { Trash } from './admin/Trash';
 import { ClubReport } from './admin/ClubReport';
+import { Join } from './admin/Join';
+import { Journey } from './admin/Journey';
+import { Team } from './admin/Team';
 import { Leads } from './admin/Leads';
 import { Journal, Notifications, Registrations } from './admin/Journals';
 import { clearMarks, dropMarks, keepMarks, pendingFor, usePendingMarks } from './admin/pendingMarks';
@@ -335,7 +338,7 @@ export const LoginPage = () => {
 
 const ADMIN_LAUNCH_TABS = new Set([
   'dashboard', 'today', 'attendance', 'parent_messages', 'homework', 'participants', 'groups', 'schedule', 'events', 'registrations', 'rating', 'rank_management',
-  'crm', 'report', 'leads', 'shop', 'shingi', 'manual', 'notifications', 'content', 'coaches', 'locations', 'admin_users', 'audit_logs', 'trash', 'settings'
+  'team', 'journey', 'join', 'crm', 'report', 'leads', 'shop', 'shingi', 'manual', 'notifications', 'content', 'coaches', 'locations', 'admin_users', 'audit_logs', 'trash', 'settings'
 ]);
 
 const getAdminLaunchParams = () => {
@@ -473,7 +476,7 @@ export const AdminPage = () => {
         setAuthChecked(true);
         
         // If coach and activeTab is restricted, switch to first allowed tab
-        if (data.role === 'coach' && ['leads', 'registrations', 'content', 'coaches', 'locations', 'settings', 'admin_users', 'notifications', 'audit_logs', 'trash', 'report'].includes(activeTab)) {
+        if (data.role === 'coach' && ['leads', 'registrations', 'content', 'coaches', 'locations', 'settings', 'admin_users', 'notifications', 'audit_logs', 'trash', 'report', 'join'].includes(activeTab)) {
           setActiveTab('today');
         }
       } catch (e) {
@@ -487,7 +490,7 @@ export const AdminPage = () => {
   useTabHistory(activeTab, setActiveTab, ADMIN_LAUNCH_TABS, 'dashboard', () => setIsMobileMenuOpen(false));
 
   const handleQuickAction = (tab: string, action?: string) => {
-    if (role === 'coach' && ['leads', 'registrations', 'content', 'coaches', 'locations', 'settings', 'admin_users', 'notifications', 'audit_logs', 'trash', 'report'].includes(tab)) {
+    if (role === 'coach' && ['leads', 'registrations', 'content', 'coaches', 'locations', 'settings', 'admin_users', 'notifications', 'audit_logs', 'trash', 'report', 'join'].includes(tab)) {
       setInitialAction(null);
       setActiveTab('today');
       setIsMobileMenuOpen(false);
@@ -570,13 +573,16 @@ export const AdminPage = () => {
         { id: 'attendance', label: 'Відмітка', icon: Calendar, roles: ['admin', 'coach'] },
         { id: 'parent_messages', label: 'Чати', icon: MessageSquare, roles: ['admin', 'coach'] },
         { id: 'homework', label: 'Домашні завдання', icon: FileText, roles: ['admin', 'coach'] },
+        { id: 'team', label: 'Тренерська', icon: Users, roles: ['admin', 'coach'] },
       ]
     },
     {
       title: 'Учні',
       items: [
         { id: 'participants', label: 'Учні', icon: UserCheck, roles: ['admin', 'coach'] },
+        { id: 'journey', label: 'Шлях учня', icon: TrendingUp, roles: ['admin', 'coach'] },
         { id: 'registrations', label: 'Реєстрації', icon: UserPlus, roles: ['admin'] },
+        { id: 'join', label: 'Реєстрація клубу', icon: UserCheck, roles: ['admin'] },
         { id: 'groups', label: 'Групи', icon: Users, roles: ['admin', 'coach'] },
         { id: 'schedule', label: 'Розклад', icon: Clock, roles: ['admin', 'coach'] },
         { id: 'events', label: 'Події', icon: Star, roles: ['admin', 'coach'] },
@@ -902,6 +908,9 @@ export const AdminPage = () => {
               {activeTab === 'shop' && role === 'admin' && <AdminShop />}
               {activeTab === 'content' && <ContentEditor initialAction={initialAction} onActionComplete={() => setInitialAction(null)} />}
               {activeTab === 'audit_logs' && <Journal />}
+              {activeTab === 'team' && <Team role={role} initialAction={initialAction} onActionComplete={() => setInitialAction(null)} />}
+              {activeTab === 'journey' && <Journey />}
+              {activeTab === 'join' && role === 'admin' && <Join />}
               {activeTab === 'report' && isOwner && <ClubReport onOpen={handleQuickAction} />}
               {activeTab === 'trash' && role === 'admin' && <Trash />}
       {activeTab === 'leads' && <Leads />}

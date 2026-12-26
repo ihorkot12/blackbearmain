@@ -15,11 +15,7 @@ type Deps = {
   logAuditAction: (...args: any[]) => any;
 };
 
-const schemaReady = new WeakMap<object, Promise<void>>();
-function ensureEventSchema(pool: any): Promise<void> {
-  let ready = schemaReady.get(pool);
-  if (!ready) {
-    ready = pool.query(`
+export const EVENTS_SCHEMA = `
       CREATE TABLE IF NOT EXISTS club_events (
         id SERIAL PRIMARY KEY,
         kind TEXT NOT NULL,
@@ -38,7 +34,12 @@ function ensureEventSchema(pool: any): Promise<void> {
         created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
       );
       CREATE INDEX IF NOT EXISTS idx_club_events_date ON club_events(date);
-    `).then(() => undefined);
+`;
+const schemaReady = new WeakMap<object, Promise<void>>();
+function ensureEventSchema(pool: any): Promise<void> {
+  let ready = schemaReady.get(pool);
+  if (!ready) {
+    ready = pool.query(EVENTS_SCHEMA).then(() => undefined);
     ready!.catch(() => schemaReady.delete(pool));
     schemaReady.set(pool, ready!);
   }

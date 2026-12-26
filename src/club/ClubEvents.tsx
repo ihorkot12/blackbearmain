@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { ChevronRight, MapPin } from 'lucide-react';
+import { EventAnswer, type EventAnswers } from './ParentExtras';
 import { eventMonth, eventWeekday, eventWhen } from '../../api/_shared/club-events';
 
 export type ClubEvent = { id: number | string; kind: string; label: string; title: string; date: string; end_date: string | null; time: string | null; place: string | null; description: string | null; price_uah: number | null; deadline: string | null; children?: string[]; url?: string; open?: boolean; group_ids?: number[]; notified?: boolean; editable?: boolean };
@@ -47,7 +48,7 @@ export const NextEvent = ({ events: { today, events }, onOpen }: { events: { tod
   );
 };
 
-export const EventList = ({ events: { today, events } }: { events: { today: string; events: ClubEvent[] } }) => {
+export const EventList = ({ events: { today, events }, answers }: { events: { today: string; events: ClubEvent[] }; answers: EventAnswers }) => {
   if (!events.length) return null;
   return (
     <section>
@@ -68,6 +69,7 @@ export const EventList = ({ events: { today, events } }: { events: { today: stri
                   {e.deadline && <span className={e.deadline < today ? 'text-zinc-500' : 'text-amber-300'}>{e.deadline < today ? 'Запис закрито' : `Записатися до ${eventWhen({ date: e.deadline })}`}</span>}
                 </div>
               )}
+              {!e.url && <EventAnswer id={e.id} answers={answers} price={e.price_uah} />}
               {e.url && <a href={e.url} className="mt-3 inline-flex min-h-11 items-center rounded-full border border-white/20 px-5 text-sm font-semibold">{e.open ? 'Записатися' : 'Докладніше'}</a>}
             </div>
           </li>

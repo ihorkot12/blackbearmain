@@ -7,6 +7,9 @@ import crypto from 'crypto';
 import pkg from 'pg';
 import compression from 'compression';
 import { OWNER_SCHEMA, registerOwner } from './_club/owner.js';
+import { TEAM_SCHEMA, LESSON_SEED, registerTeam } from './_club/team.js';
+import { JOURNEY_SCHEMA, registerJourney } from './_club/journey.js';
+import { GROWTH_SCHEMA, registerGrowth, sendMonthlyOwnerReport } from './_club/growth.js';
 import { ALL_PAYMENTS, STATS_BACKFILL, STATS_SCHEMA } from './_club/owner-stats.js';
 import { checkPassword, digitsOf, ensureSecuritySchema, issuedBefore, loginFailed, loginPassed, loginWait, parentSessionAlive, phoneOwners, restoreRecord, trashLeads, trashParticipant, uaPhone } from './_shared/security.js';
 import helmet from 'helmet';
@@ -29,7 +32,7 @@ import { getVapidKeys, savePushSubscription, deletePushSubscription, sendPushToP
 import { registerParticipantTools } from './_admin/participant-tools.js';
 import { registerPaymentsAndAbsence } from './_club/payments-absence.js';
 import { registerStaffHome } from './_club/staff-home.js';
-import { registerClubEvents } from './_club/events.js';
+import { EVENTS_SCHEMA, registerClubEvents } from './_club/events.js';
 import { MISSED_SINCE_LAST, UNMARKED_DAYS, hasUnmarkedSince, shiftDate, unmarkedTrainings } from './_shared/trainings.js';
 import { rolloverMonth } from './_shared/billing.js';
 import { AGE_GROUPS, getAgeBlocks } from './_homeworkAgeBlocks.js';
@@ -739,6 +742,11 @@ async function initDb() {
     await schemaStep(OWNER_SCHEMA);
     await schemaStep(STATS_SCHEMA);
     await schemaStep(STATS_BACKFILL);
+    await schemaStep(EVENTS_SCHEMA);
+    await schemaStep(TEAM_SCHEMA);
+    await schemaStep(LESSON_SEED);
+    await schemaStep(JOURNEY_SCHEMA);
+    await schemaStep(GROWTH_SCHEMA);
 
     // Seed initial admin if empty
     const adminRes = await client.query("SELECT COUNT(*) as count FROM admin_users");
@@ -3188,7 +3196,8 @@ async function startServer() {
         console.warn('Health reminders failed:', error);
         return { healthReminders: 0 };
       });
-      res.json({ success: true, ...result, ...health, rollover });
+      const owner = await sendMonthlyOwnerReport(pool, clubReport, (chat, text) => sendCoachTelegramBotMessage(chat, text)).catch((error: any) => { console.error('Owner report failed:', error?.message); return 'failed'; });
+      res.json({ success: true, ...result, ...health, rollover, owner });
     } catch (e) {
       console.error('Failed to send coach digest:', e);
       res.status(500).json({ error: "Failed to send coach digest" });
@@ -3372,7 +3381,7 @@ async function startServer() {
     const user = (req as any).user;
     try {
       // Limit to 100 most recent leads to save bandwidth/quota
-      let query = "SELECT *, to_char(next_date, 'YYYY-MM-DD') AS next_date FROM leads";
+      let query = "SELECT leads.*, to_char(next_date, 'YYYY-MM-DD') AS next_date, (SELECT name FROM participants WHERE id = leads.referrer_id) AS referrer, (SELECT name FROM groups WHERE id = leads.wait_group_id) AS wait_group FROM leads";
       const params: any[] = [];
 
       if (user.role === 'coach' && user.coach_id) {
@@ -4749,7 +4758,15 @@ async function startServer() {
     sendAdminTelegram: (text) => sendTelegramMessage(text),
     sendCoachTelegram: (chatId, text) => sendCoachTelegramBotMessage(chatId, text),
   });
-  registerOwner({ app, pool, requireOwner, requireOffice, requireStaff, logAuditAction });
+  const clubReport = registerOwner({ app, pool, requireOwner, requireOffice, requireStaff, logAuditAction });
+  const clubDeps = {
+    app, pool, requireStaff, requireOffice, requireOwner, getParentParticipantId, getParentFamilyParticipantIds, canAccessParticipant, logAuditAction,
+    notifyParent: (id: number, type: string, message: string) => notifyParent(id, type, message, undefined, true),
+    sendCoach: (chatId: string, text: string) => sendCoachTelegramBotMessage(chatId, text),
+  };
+  registerTeam(clubDeps);
+  registerJourney(clubDeps);
+  registerGrowth({ ...clubDeps, report: clubReport });
   registerStaffHome({ app, pool, requireStaff, canAccessParticipant, logAuditAction, notifyParent: (id, type, message) => notifyParent(id, type, message, undefined, true) });
   registerClubEvents({ app, pool, requireStaff, getParentParticipantId, getParentFamilyParticipantIds, logAuditAction, notifyParent: (id, type, message) => notifyParent(id, type, message, undefined, true) });
   registerDocumentsAndHealth({ app, pool, requireStaff, requireAdmin, getParentParticipantId, getParentFamilyParticipantIds, notifyParent: (id, type, message) => notifyParent(id, type, message), logAuditAction });

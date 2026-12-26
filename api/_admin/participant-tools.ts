@@ -17,7 +17,7 @@ type Deps = {
 
 export const BELT_REQUIREMENTS_KEY = 'belt_training_requirements';
 
-const BELT_FLOW = [
+export const BELT_FLOW: string[] = [
   'Білий',
   'Оранжевий',
   'Оранжевий зі сріблястою смужкою',
@@ -332,6 +332,11 @@ export function registerParticipantTools(deps: Deps) {
         );
       }
 
+      // Той самий захід, етап чи опитування в обох записах: лишаємо запис основного.
+      for (const [table, key] of [['event_entries', 'event_id'], ['student_steps', 'step'], ['survey_answers', 'survey_id']]) {
+        await client.query(`DELETE FROM ${table} s WHERE s.participant_id = $2 AND EXISTS (SELECT 1 FROM ${table} p WHERE p.participant_id = $1 AND p.${key} = s.${key})`, [primaryId, secondaryId]);
+      }
+
       // 2) Доступи другого запису, що збігаються з основним входом першого, — зайві.
       if (primary.parent_login) {
         await client.query(
@@ -349,7 +354,7 @@ export function registerParticipantTools(deps: Deps) {
       const refs = await client.query(
         `SELECT table_name, column_name FROM information_schema.columns
           WHERE table_schema = 'public'
-            AND column_name IN ('participant_id', 'converted_participant_id')
+            AND column_name IN ('participant_id', 'converted_participant_id', 'referrer_id')
             AND table_name <> 'participants'`
       );
       const moved: Record<string, number> = {};

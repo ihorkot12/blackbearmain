@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Pencil, Plus, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
+import { EventEntries } from './EventEntries';
 import { EVENT_KINDS, eventWhen } from '../../api/_shared/club-events';
 import { EventDate, type ClubEvent } from '../club/ClubEvents';
 
@@ -17,6 +18,7 @@ export const EventsManager = () => {
   const [notify, setNotify] = useState(true);
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
+  const [people, setPeople] = useState<number | null>(null);
 
   const load = useCallback(async () => {
     const res = await fetch('/api/admin/club-events', { headers: headers() }).catch(() => null);
@@ -54,6 +56,7 @@ export const EventsManager = () => {
     if (window.confirm(`Видалити «${e.title}»?${e.notified && ahead ? ' Батьки отримають повідомлення, що подію скасовано.' : ''}`)) send(`/api/admin/club-events/${e.id}`, 'DELETE');
   };
 
+  if (people !== null) return <EventEntries id={people} onBack={() => setPeople(null)} />;
   if (!data) return failed
     ? <div className="rounded-3xl border border-white/10 bg-zinc-900/50 p-6"><p className="font-semibold">Події не завантажились</p><button type="button" onClick={load} className="mt-3 min-h-11 rounded-xl border border-white/15 px-5 text-sm font-semibold">Спробувати ще раз</button></div>
     : <p className="text-zinc-400">Завантажуємо</p>;
@@ -70,6 +73,7 @@ export const EventsManager = () => {
         {e.place && <div className="text-sm text-zinc-400">{e.place}</div>}
         <div className="text-sm text-zinc-400">{e.url ? 'Налаштовується в розділі SHIN GI' : `${e.group_ids?.length ? e.group_ids.map((id) => names.get(id) || 'інша група').join(', ') : 'Увесь клуб'}${e.notified ? '. Батькам написано' : ''}`}</div>
       </div>
+      {!e.url && <button type="button" onClick={() => { setPeople(Number(e.id)); window.scrollTo({ top: 0 }); }} className="order-last min-h-11 w-full rounded-xl bg-white px-5 font-bold text-black sm:order-none sm:w-auto">Учасники</button>}
       {e.editable && (
         <div className="flex shrink-0 gap-2">
           <button type="button" aria-label={`Змінити: ${e.title}`} onClick={() => edit(e)} className="grid h-11 w-11 place-items-center rounded-xl border border-white/15"><Pencil size={17} /></button>

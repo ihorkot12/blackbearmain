@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { ChevronLeft, ChevronRight, Download, Phone, RefreshCw } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Download, Phone, RefreshCw, Send } from 'lucide-react';
 import { toast } from 'sonner';
 import { plural } from './RatingScreen';
 import { toDateInputValue } from './scheduleMatch';
+import { GrowthTab, SurveyTab } from './reportGrowth';
 import { Expenses, KINDS, MonthBars, REASONS, box, monthTitle, reportHeaders, uah } from './reportParts';
 
 const shift = (key: string, by: number) => { const [y, m] = key.split('-').map(Number); const d = new Date(y, m - 1 + by, 15); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`; };
@@ -10,7 +11,7 @@ const day = (iso: string) => new Date(`${iso}T12:00:00`).toLocaleDateString('uk-
 const share = (a: number, b: number) => (b ? Math.round((a / b) * 100) : null);
 const INCOME: Record<string, string> = { subscription: 'Абонементи', exam: 'Атестації', equipment: 'Екіпірування', other: 'Інше', shop: 'Магазин' };
 const RESULT_TYPES: Record<string, string> = { seminar: 'семінар', certification: 'атестація', club_event: 'клубна подія' };
-const TABS = [['main', 'Огляд'], ['money', 'Гроші'], ['students', 'Учні'], ['groups', 'Тренери й групи'], ['wins', 'Успіхи']] as const;
+const TABS = [['main', 'Огляд'], ['money', 'Гроші'], ['students', 'Учні'], ['groups', 'Тренери й групи'], ['wins', 'Успіхи'], ['growth', 'Набір'], ['survey', 'Батьки']] as const;
 type Hint = { text: string; tip: string; open: () => void };
 
 /** Кабінет власника: гроші, рух учнів, результати тренерів і груп, успіхи й підказки за місяць. */
@@ -49,7 +50,7 @@ export const ClubReport = ({ onOpen }: { onOpen: (tab: string, action?: string) 
     }
     return [...map.values()].map((c) => {
       const pay = (s?.expenses || []).filter((e: any) => e.kind === 'salary' && c.id && e.coach_id === c.id);
-      return { ...c, salary: pay.length ? pay.reduce((x: number, e: any) => x + e.sum, 0) : null };
+      return { ...c, substitutes: (s?.substitutes || []).find((x: any) => x.coach_id === c.id)?.n || 0, salary: pay.length ? pay.reduce((x: number, e: any) => x + e.sum, 0) : null };
     }).sort((a, b) => b.students - a.students);
   }, [data]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -62,6 +63,8 @@ export const ClubReport = ({ onOpen }: { onOpen: (tab: string, action?: string) 
       add(t.unpaid, `${plural(t.unpaid, 'учень не оплатив', 'учні не оплатили', 'учнів не оплатили')}${t.debt ? `, це ${uah(t.debt)}` : ''}`, 'Надішліть нагадування зі списку.', () => onOpen('participants', 'filter:unpaid'));
       add(s.risk.length, `${plural(s.risk.length, 'учень не був', 'учні не були', 'учнів не були')} два тижні й довше`, 'Так зазвичай починають кидати. Подзвоніть батькам.', () => setTab('students'));
       add(t.unmarked, `${plural(t.unmarked, 'тренування не відмічене', 'тренування не відмічені', 'тренувань не відмічено')} за тиждень`, 'Без відміток відвідуваність у звіті неточна.', () => onOpen('today'));
+      for (const g of groups) add(g.waiting && g.capacity > g.students, `«${g.name}»: є місце, у черзі ${g.waiting}`, 'Подзвоніть першому в черзі.', () => onOpen('leads'));
+      add(s.tasks_late, `${plural(s.tasks_late, 'завдання тренерам прострочене', 'завдання тренерам прострочені', 'завдань тренерам прострочено')}`, 'Перевірте, що заважає.', () => onOpen('team', 'tasks'));
       add(t.without_group, `${plural(t.without_group, 'учень', 'учні', 'учнів')} без групи`, 'Їх не бачить жоден тренер.', () => onOpen('participants', 'group:none'));
       const lost = groups.filter((g) => !g.coach);
       add(lost.length, `Без тренера: ${lost.map((g) => g.name).join(', ')}`, 'Призначте тренера, інакше групу ніхто не веде.', () => onOpen('groups'));
@@ -87,6 +90,14 @@ export const ClubReport = ({ onOpen }: { onOpen: (tab: string, action?: string) 
     setData((d: any) => ({ ...d, stats: { ...d.stats, left: d.stats.left.map((m: any) => (m.id === id ? { ...m, reason: reason || null } : m)) } }));
   };
 
+  const [sending, setSending] = useState(false);
+  const telegram = async () => {
+    setSending(true);
+    const res = await fetch('/api/admin/club-report/telegram', { method: 'POST', headers: { ...reportHeaders(), 'Content-Type': 'application/json' }, body: JSON.stringify({ month }) }).catch(() => null);
+    const out = await res?.json().catch(() => ({}));
+    setSending(false);
+    if (res?.ok) toast.success('Звіт у вашому Telegram'); else toast.error(out?.error || 'Немає звʼязку');
+  };
   const download = () => {
     const cell = (v: any) => { const x = String(v ?? '').replace(/"/g, '""'); return `"${/^[=+\-@]/.test(x) && !/^-?\d+([.,]\d+)?$/.test(x) ? `'${x}` : x}"`; };
     const rows: any[][] = [
@@ -124,6 +135,7 @@ export const ClubReport = ({ onOpen }: { onOpen: (tab: string, action?: string) 
             <span className="min-w-36 text-center font-semibold">{monthTitle(month)}</span>
             <button type="button" aria-label="Наступний місяць" disabled={month >= now} onClick={() => setMonth(shift(month, 1))} className="flex h-12 w-12 items-center justify-center disabled:opacity-30"><ChevronRight size={20} /></button>
           </div>
+          <button type="button" aria-label="Надіслати звіт мені в Telegram" title="Надіслати звіт мені в Telegram" disabled={!data || sending} onClick={telegram} className="flex h-12 w-12 items-center justify-center rounded-2xl border border-white/10 disabled:opacity-40"><Send size={18} /></button>
           <button type="button" aria-label="Завантажити звіт таблицею" title="Завантажити звіт таблицею" disabled={!data} onClick={download} className="flex h-12 w-12 items-center justify-center rounded-2xl border border-white/10 disabled:opacity-40"><Download size={19} /></button>
         </div>
       </header>
@@ -217,7 +229,7 @@ export const ClubReport = ({ onOpen }: { onOpen: (tab: string, action?: string) 
               {coaches.map((c) => (
                 <li key={c.id || 0} className={`${box} p-5`}>
                   <div className="flex items-baseline justify-between gap-3"><h4 className="min-w-0 truncate text-lg font-bold">{c.name}</h4><span className="shrink-0 font-bold tabular-nums">{uah(c.income)}</span></div>
-                  <p className="text-sm text-zinc-400">{[plural(c.groups, 'група', 'групи', 'груп'), c.salary !== null && `зарплата ${uah(c.salary)}, клубу лишається ${uah(c.income - c.salary)}`].filter(Boolean).join(', ')}</p>
+                  <p className="text-sm text-zinc-400">{[plural(c.groups, 'група', 'групи', 'груп'), c.substitutes > 0 && `замін провів: ${c.substitutes}`, c.salary !== null && `зарплата ${uah(c.salary)}, клубу лишається ${uah(c.income - c.salary)}`].filter(Boolean).join(', ')}</p>
                   {facts([['Учнів', c.students], ['Ходять', visits(c), (share(c.present, c.seen) ?? 100) < 60], ['Оплатили', c.paid + c.unpaid ? `${c.paid} з ${c.paid + c.unpaid}` : 'немає'], ['Додалось', c.joined], ['Пішло', last.left === null ? '—' : c.left, c.left > c.joined], ['Тренувань', c.trainings], ['Нові пояси', c.belts], ['Медалі', c.medals], ['Скасовано', c.cancelled]])}
                   {(c.debt > 0 || c.unmarked > 0) && <p className="mt-3 text-sm text-amber-200">{[c.debt > 0 && `Борг ${uah(c.debt)}`, c.unmarked > 0 && `не відмічено тренувань: ${c.unmarked}`].filter(Boolean).join(', ')}</p>}
                 </li>
@@ -241,6 +253,8 @@ export const ClubReport = ({ onOpen }: { onOpen: (tab: string, action?: string) 
         </>
       )}
 
+      {tab === 'growth' && <GrowthTab onOpen={onOpen} />}
+      {tab === 'survey' && <SurveyTab />}
       {data && tab === 'wins' && (
         <>
           <section className={grid}>
