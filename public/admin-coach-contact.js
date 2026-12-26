@@ -1,4 +1,7 @@
 (() => {
+  // Скрипт підключений і в index.html, і завантажувачем порталу: другий запуск зайвий.
+  if (window.__bbCoachContact) return;
+  window.__bbCoachContact = true;
   const PANEL_ID = 'bb-admin-coach-contact-panel';
   const STYLE_ID = 'bb-admin-coach-contact-style';
   const ADMIN_PATH = '/admin';
@@ -358,6 +361,8 @@
       console.error('Coach contact load failed:', error);
     }
 
+    // Поки дані вантажились, екран міг змінитись або блок уже вставив інший виклик.
+    if (state.loading || !header.isConnected || document.getElementById(PANEL_ID)) return;
     const panel = buildPanel();
     parent.insertBefore(panel, header.nextSibling);
   }
