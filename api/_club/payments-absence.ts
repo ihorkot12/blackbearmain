@@ -1,5 +1,6 @@
 import type express from 'express';
 import { sendPushToStaffOf } from '../_shared/web-push.js';
+import { CANCEL_REASONS, ensureTrainingSchema } from '../_shared/trainings.js';
 import {
   MIN_ILLNESS_DAYS, createCashClaim, ensureBillingSchema, getMonthlyDue, kyivToday, monthLabel, reviewCashClaim, reviewIllness,
 } from '../_shared/billing.js';
@@ -64,7 +65,8 @@ export function registerPaymentsAndAbsence({ app, pool, requireStaff, getParentP
     const family = await familyIds(req);
     if (!family) return res.status(401).json({ error: 'Not logged in as parent' });
     const today = kyivToday();
-    const [due, cash, absences, illness] = await Promise.all([
+    await ensureTrainingSchema(pool);
+    const [due, cash, absences, illness, cancelled] = await Promise.all([
       getMonthlyDue(pool, family.me, today),
       pool.query(
         `SELECT c.id, c.amount, c.status, c.created_at FROM cash_payment_claims c
@@ -75,8 +77,11 @@ export function registerPaymentsAndAbsence({ app, pool, requireStaff, getParentP
       pool.query(
         `SELECT id, to_char(date_from, 'YYYY-MM-DD') AS date_from, to_char(date_to, 'YYYY-MM-DD') AS date_to, status, amount, apply_month, apply_year
            FROM illness_requests WHERE participant_id = $1 ORDER BY id DESC LIMIT 5`, [family.me]),
+      pool.query(
+        `SELECT to_char(c.date, 'YYYY-MM-DD') AS date, c.reason FROM training_cancellations c JOIN participants p ON p.group_id = c.group_id
+          WHERE p.id = $1 AND c.date >= $2::date ORDER BY c.date`, [family.me, today.date]),
     ]);
-    res.json({ today: today.date, due, cash: cash.rows[0] || null, absences: absences.rows, illness: illness.rows });
+    res.json({ today: today.date, due, cash: cash.rows[0] || null, absences: absences.rows, illness: illness.rows, cancelled: cancelled.rows.map((c: any) => ({ date: c.date, reason: CANCEL_REASONS[c.reason] || CANCEL_REASONS.other })) });
   }));
 
   app.post('/api/parent/payments/cash', route('cash claim', async (req, res) => {

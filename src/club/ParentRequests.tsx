@@ -13,7 +13,7 @@ const dayLabel = (iso: string, today?: string) =>
   iso === today ? 'Сьогодні' : parseDay(iso).toLocaleDateString('uk-UA', { weekday: 'short', day: 'numeric', month: 'long' });
 const shortDate = (iso: string) => iso.split('-').reverse().slice(0, 2).join('.');
 
-export type ClubRequests = { today: string; due: any; cash: any; absences: any[]; illness: any[] };
+export type ClubRequests = { today: string; due: any; cash: any; absences: any[]; illness: any[]; cancelled?: { date: string; reason: string }[] };
 
 /** Стан прохань поточної дитини: готівка на підтвердженні, попередження про пропуск, довідки. */
 export const useClubRequests = (participantId?: number | null) => {
@@ -42,7 +42,8 @@ export const AbsenceCard = ({ schedule, requests, reload }: { schedule: any[]; r
   const [saving, setSaving] = useState(false);
   if (!requests) return null;
   const warned = new Set(requests.absences.map((a) => a.date));
-  const days = nextTrainingDates(schedule, requests.today, 4).filter((d) => !warned.has(d));
+  const off = new Set((requests.cancelled || []).map((c) => c.date));
+  const days = nextTrainingDates(schedule, requests.today, 6).filter((d) => !warned.has(d) && !off.has(d)).slice(0, 4);
   const chosen = date && !warned.has(date) ? date : days[0] || '';
 
   const submit = async (reason: string) => {

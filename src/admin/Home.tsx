@@ -65,7 +65,10 @@ export const AdminHome = ({ onOpen, role }: { onOpen: Open; role: string }) => {
   const away = list(stats?.churnRisk);
   const leads = list(stats?.recentLeads);
   const waiting = list(home?.waiting_chats);
+  const unmarked = list(home?.unmarked);
+  const shortDay = (iso: string) => new Date(`${iso}T12:00:00`).toLocaleDateString('uk-UA', { weekday: 'short', day: 'numeric', month: 'short' });
   const todo = [
+    { n: unmarked.length, title: 'Не відмічені тренування', text: unmarked.slice(0, 2).map((t) => `${shortDay(t.date)}: ${t.group_name}`).join(', '), icon: ClipboardCheck, open: () => onOpen('today', `group:${unmarked[0].group_id}:${unmarked[0].date}`) },
     { n: Number(home?.waiting_count) || 0, title: 'Чати без відповіді', text: waiting.map((c) => c.name).join(', '), icon: MessageSquare, open: () => onOpen('parent_messages') },
     { n: debtors, title: 'Не оплатили місяць', text: 'Прийняти готівку або нагадати', icon: CreditCard, open: () => onOpen('participants', 'filter:unpaid') },
     { n: coach ? 0 : Number(totals.new_leads) || 0, title: 'Нові заявки', text: 'Подзвонити і записати на пробне', icon: UserPlus, open: () => onOpen('leads') },
@@ -112,8 +115,8 @@ export const AdminHome = ({ onOpen, role }: { onOpen: Open; role: string }) => {
                         <span className="block truncate font-bold">{g.name}</span>
                         <span className="block truncate text-sm text-zinc-400">{[e.location_name || g.location_name, plural(g.total, 'учень', 'учні', 'учнів')].filter(Boolean).join(', ')}</span>
                       </span>
-                      <span className={`shrink-0 text-sm font-semibold ${done ? 'text-emerald-400' : g.marked ? 'text-amber-300' : 'text-white'}`}>
-                        {done ? `Було ${g.present}` : g.marked ? `${g.marked} з ${g.total}` : 'Відмітити'}
+                      <span className={`shrink-0 text-sm font-semibold ${g.cancelled ? 'text-zinc-400' : done ? 'text-emerald-400' : g.marked ? 'text-amber-300' : 'text-white'}`}>
+                        {g.cancelled ? 'Не було' : done ? `Було ${g.present}` : g.marked ? `${g.marked} з ${g.total}` : 'Відмітити'}
                       </span>
                       <ChevronRight size={18} className="shrink-0 text-zinc-600" />
                     </button>
@@ -167,7 +170,7 @@ export const AdminHome = ({ onOpen, role }: { onOpen: Open; role: string }) => {
 
       <div className="grid gap-8 xl:grid-cols-2">
         <Section title="Давно не були">
-          {away.length === 0 ? <p className={`${card} px-5 py-6 text-zinc-400`}>Усі тренувались протягом двох тижнів.</p> : (
+          {away.length === 0 ? <p className={`${card} px-5 py-6 text-zinc-400`}>За відмітками довгих пропусків немає.</p> : (
             <ul className={`${card} divide-y divide-white/10 overflow-hidden`}>
               {away.map((p) => (
                 <li key={p.id} className="flex min-h-16 items-center gap-3 px-5 py-2">

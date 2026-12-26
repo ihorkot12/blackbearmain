@@ -26,6 +26,7 @@ import { getVapidKeys, savePushSubscription, deletePushSubscription, sendPushToP
 import { registerParticipantTools } from './_admin/participant-tools.js';
 import { registerPaymentsAndAbsence } from './_club/payments-absence.js';
 import { registerStaffHome } from './_club/staff-home.js';
+import { MISSED_SINCE_LAST, UNMARKED_DAYS, hasUnmarkedSince, shiftDate, unmarkedTrainings } from './_shared/trainings.js';
 import { rolloverMonth } from './_shared/billing.js';
 import { AGE_GROUPS, getAgeBlocks } from './_homeworkAgeBlocks.js';
 import { addPoints, eventPoints, getMonthlyWinners, getRating, homeworkPoints, inTransaction, periodRange, POINT_RULES, saveAttendance, setReferencePoints, setTotalPoints, type RatingPeriod } from './_shared/points.js';
@@ -2359,7 +2360,7 @@ async function startServer() {
         ${excludeActiveAttendanceFreezeSql('p')}
         GROUP BY p.id, p.name, g.name, p.last_attendance_date, p.created_at
         HAVING
-          COALESCE(CURRENT_DATE - COALESCE(p.last_attendance_date, p.created_at::date), 999) >= 14
+          (COALESCE(CURRENT_DATE - COALESCE(p.last_attendance_date, p.created_at::date), 999) >= 14 AND ${MISSED_SINCE_LAST})
           OR COUNT(a.id) FILTER (
             WHERE a.status = 'absent'
             AND a.date >= CURRENT_DATE - INTERVAL '30 days'
@@ -2608,10 +2609,13 @@ async function startServer() {
               AND COALESCE(p.status, 'active') IN ('active', 'new')
               ${excludeActiveAttendanceFreezeSql('p')}
               AND COALESCE(CURRENT_DATE - COALESCE(p.last_attendance_date, p.created_at::date), 999) >= 14
+              AND ${MISSED_SINCE_LAST}
             `, [coach.id])
           : Promise.resolve({ rows: [{ count: 0 }] } as any)
       ]);
 
+      const unmarked = await unmarkedTrainings(pool, coach.id, shiftDate(date, -UNMARKED_DAYS), shiftDate(date, -1))
+        .catch((error: any) => { console.warn('Unmarked trainings failed:', error?.message); return []; });
       const debtors = debtorsResult.rows || [];
       const debtorCount = debtors.length;
       const absenceCount = Number(absenceResult.rows[0]?.count || 0);
@@ -2621,7 +2625,7 @@ async function startServer() {
         birthdaysIn3Days.length > 0 ||
         birthdaysIn7Days.length > 0 ||
         birthdaysThisMonth.length > 0;
-      const shouldSend = hasTraining || hasBirthdayReminders || (includePayments && debtorCount > 0) || (includeAbsence && absenceCount > 0);
+      const shouldSend = hasTraining || unmarked.length > 0 || hasBirthdayReminders || (includePayments && debtorCount > 0) || (includeAbsence && absenceCount > 0);
       if (!shouldSend) continue;
 
       let text = `<b>Ранкова картка тренера</b>\n${formatCoachDate(date)}\n\n`;
@@ -2635,6 +2639,13 @@ async function startServer() {
         });
         const unmarkedTotal = groups.reduce((sum: number, group: any) => sum + Number(group.unmarked_count || 0), 0);
         text += `Без відмітки сьогодні: ${unmarkedTotal}\n\n`;
+      }
+
+      if (unmarked.length > 0) {
+        text += `<b>Не відмічено за тиждень</b>\n`;
+        unmarked.slice(0, 10).forEach((t) => { text += `• ${formatCoachDate(t.date)}, ${escapeTelegramHtml(t.group_name)}\n`; });
+        if (unmarked.length > 10) text += `• +${unmarked.length - 10} ще\n`;
+        text += `Відмітьте або натисніть «Заняття не було» в адмінці. До того часу батькам про пропуски не пишемо.\n\n`;
       }
 
       if (birthdaysToday.length > 0) {
@@ -4677,7 +4688,7 @@ async function startServer() {
     sendAdminTelegram: (text) => sendTelegramMessage(text),
     sendCoachTelegram: (chatId, text) => sendCoachTelegramBotMessage(chatId, text),
   });
-  registerStaffHome({ app, pool, requireStaff, canAccessParticipant });
+  registerStaffHome({ app, pool, requireStaff, canAccessParticipant, logAuditAction, notifyParent: (id, type, message) => notifyParent(id, type, message, undefined, true) });
   registerDocumentsAndHealth({ app, pool, requireStaff, requireAdmin, getParentParticipantId, getParentFamilyParticipantIds, notifyParent: (id, type, message) => notifyParent(id, type, message), logAuditAction });
 
   // Видалення акаунта з мобільного додатка (App Store 5.1.1(v)): запит фіксується і йде адміну в Telegram.
@@ -7108,7 +7119,7 @@ ${isHashed ? '\n<i>Примітка: Ваш пароль зашифровано.
           JOIN participants p ON p.id = a.participant_id
           WHERE NOT ${activeAttendanceFreezeSql('p')}
         )
-        SELECT participant_id, COUNT(*) as absent_count
+        SELECT participant_id, COUNT(*) as absent_count, to_char(MIN(date), 'YYYY-MM-DD') as since
         FROM recent_attendance
         WHERE rn <= 2 AND status = 'absent'
         GROUP BY participant_id
@@ -7121,7 +7132,8 @@ ${isHashed ? '\n<i>Примітка: Ваш пароль зашифровано.
           "SELECT 1 FROM notifications WHERE participant_id = $1 AND type = 'absence' AND created_at > CURRENT_TIMESTAMP - INTERVAL '7 days'",
           [row.participant_id]
         );
-        if (exists.rowCount === 0) {
+        // Між пропусками або після них є невідмічене заняття: дитина могла бути, тому батьків не турбуємо.
+        if (exists.rowCount === 0 && !(await hasUnmarkedSince(pool, Number(row.participant_id), row.since, shiftDate(getKyivDateString(), -1)))) {
           await pool.query(
             "INSERT INTO notifications (participant_id, type, message) VALUES ($1, 'absence', 'Ваша дитина пропустила 2 тренування поспіль. Будь ласка, підтвердіть причину відсутності.')",
             [row.participant_id]
@@ -7140,6 +7152,7 @@ ${isHashed ? '\n<i>Примітка: Ваш пароль зашифровано.
           p.last_attendance_date < CURRENT_DATE - INTERVAL '14 days'
           OR (p.last_attendance_date IS NULL AND p.created_at < CURRENT_TIMESTAMP - INTERVAL '14 days')
         )
+        AND ${MISSED_SINCE_LAST}
       `);
 
       for (const row of churnResult.rows) {
@@ -7236,6 +7249,7 @@ ${isHashed ? '\n<i>Примітка: Ваш пароль зашифровано.
           WHERE p.status = 'active'
           ${excludeActiveAttendanceFreezeSql('p')}
           AND (p.last_attendance_date < CURRENT_DATE - INTERVAL '14 days' OR p.last_attendance_date IS NULL)
+          AND ${MISSED_SINCE_LAST}
           ${user.role === 'coach' ? 'AND g.coach_id = $1' : ''}
           ORDER BY p.last_attendance_date ASC NULLS FIRST
           LIMIT 5
@@ -8205,6 +8219,19 @@ ${isHashed ? '\n<i>Примітка: Ваш пароль зашифровано.
         [participantId]
       );
       res.json(result.rows);
+    } catch (e) {
+      res.status(500).json({ error: "Server error" });
+    }
+  });
+
+  // Батьки відкрили сповіщення: лічильник на дзвіночку гасне.
+  app.post("/api/parent/notifications/read", async (req, res) => {
+    if (!pool) return res.status(500).json({ error: "Database not configured" });
+    const participantId = await getParentParticipantId(req);
+    if (!participantId) return res.status(401).json({ error: "Not logged in as parent" });
+    try {
+      await pool.query("UPDATE notifications SET is_read = TRUE WHERE participant_id = $1 AND NOT COALESCE(is_read, FALSE)", [participantId]);
+      res.json({ success: true });
     } catch (e) {
       res.status(500).json({ error: "Server error" });
     }

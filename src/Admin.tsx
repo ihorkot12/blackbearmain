@@ -27,6 +27,7 @@ import { RatingScreen } from './admin/RatingScreen';
 import { CoachRequestsPanel, useAbsences } from './admin/CoachRequests';
 import { AdminHome } from './admin/Home';
 import { Chats } from './admin/Chats';
+import { TrainingCancelled } from './admin/TrainingCancelled';
 import { useTabHistory } from './lib/useTabHistory';
 import { toDateInputValue, toDateOnlyValue, isAttendanceFreezeActive, formatAttendanceFreezeLabel, shiftDateInputValue, getWeekdayLabelFromInput, scheduleMatchesDay, scheduleMatchesGroup } from './admin/scheduleMatch';
 import { toast, Toaster } from 'sonner';
@@ -3638,7 +3639,9 @@ const TodayTraining = ({ initialAction, onActionComplete }: { initialAction?: st
   // з головної відкривають одразу потрібну групу
   useEffect(() => {
     if (loading || !initialAction) return;
-    if (initialAction.startsWith('group:')) setSelectedGroupId(initialAction.slice(6));
+    const [, groupId, day] = initialAction.match(/^group:(\d+)(?::(\d{4}-\d{2}-\d{2}))?$/) || [];
+    if (groupId) setSelectedGroupId(groupId);
+    if (day) setDate(day);
     onActionComplete?.();
   }, [loading, initialAction]);
 
@@ -3813,6 +3816,7 @@ const TodayTraining = ({ initialAction, onActionComplete }: { initialAction?: st
         })}
       </div>
 
+      <TrainingCancelled groupId={Number(selectedGroupId) || null} date={date} total={groupParticipants.length} marked={markedCount} onChanged={fetchData}>
       <div className="flex min-h-12 items-center justify-between gap-3">
         <p className="text-[15px] text-zinc-300">
           <span className="font-bold text-white">Є {presentCount} з {groupParticipants.length}</span>
@@ -3916,6 +3920,7 @@ const TodayTraining = ({ initialAction, onActionComplete }: { initialAction?: st
           </div>
         )}
       </div>
+      </TrainingCancelled>
     </div>
   );
 };

@@ -1,4 +1,6 @@
-import { CalendarCheck, Clock, MapPin, Receipt } from 'lucide-react';
+import { useState } from 'react';
+import { CalendarCheck, Clock, MapPin, Navigation, Receipt } from 'lucide-react';
+import { CoachLine, type CoachContact } from './ParentMessages';
 
 /** Прості списки кабінету батьків: один рядок — одна подія, без таблиць, що не влазять у телефон. */
 
@@ -24,7 +26,31 @@ const monthKey = (value: any) => {
   return Number.isNaN(d.getTime()) ? '' : `${d.getFullYear()}-${d.getMonth()}`;
 };
 
+const DAY_FILL: Record<string, string> = { present: 'bg-emerald-600 text-white', late: 'bg-amber-400 text-black', excused: 'bg-sky-500 text-white', absent: 'bg-[#C8102E] text-white' };
+
+/** Місяць однією сіткою: видно всі тренування одразу, без довгого списку. */
+const MonthGrid = ({ items }: { items: any[] }) => {
+  const first = new Date(items[0].date);
+  const year = first.getFullYear(), month = first.getMonth();
+  const lead = (new Date(year, month, 1).getDay() + 6) % 7;
+  const days = new Date(year, month + 1, 0).getDate();
+  const byDay = new Map(items.map((r) => [new Date(r.date).getDate(), r]));
+  return (
+    <div className="grid grid-cols-7 gap-y-1.5 rounded-3xl border border-white/10 bg-zinc-900/50 px-3 py-4 text-center">
+      {['пн', 'вт', 'ср', 'чт', 'пт', 'сб', 'нд'].map((d) => <span key={d} className="pb-1 text-xs text-zinc-500">{d}</span>)}
+      {Array.from({ length: lead }, (_, i) => <span key={`x${i}`} />)}
+      {Array.from({ length: days }, (_, i) => {
+        const record = byDay.get(i + 1);
+        return (
+          <span key={i} aria-label={record ? `${i + 1}: ${(ATTENDANCE[record.status] || ATTENDANCE.absent).label}` : undefined} className={`mx-auto flex h-9 w-9 items-center justify-center rounded-full text-sm tabular-nums ${record ? `font-bold ${DAY_FILL[record.status] || DAY_FILL.absent}` : 'text-zinc-600'}`}>{i + 1}</span>
+        );
+      })}
+    </div>
+  );
+};
+
 export const AttendanceHistory = ({ records }: { records: any[] }) => {
+  const [all, setAll] = useState(false);
   const months: { key: string; title: string; items: any[] }[] = [];
   for (const record of records) {
     const key = monthKey(record.date);
@@ -41,29 +67,23 @@ export const AttendanceHistory = ({ records }: { records: any[] }) => {
     <div className="space-y-6">
       <h2 className="text-3xl font-black tracking-tight">Відвідуваність</h2>
       {records.length === 0 && <Empty icon={CalendarCheck} title="Відміток ще немає" text="З'являться після першого тренування, яке відмітить тренер." />}
-      {months.map((month) => (
+      {records.length > 0 && (
+        <div className="flex flex-wrap gap-x-4 gap-y-1 px-1 text-sm text-zinc-300">
+          {Object.entries(ATTENDANCE).filter(([key]) => records.some((x) => x.status === key)).map(([key, v]) => <span key={key} className="flex items-center gap-2"><span className={`h-2.5 w-2.5 rounded-full ${v.dot}`} />{v.label}</span>)}
+        </div>
+      )}
+      <div className="grid gap-6 lg:grid-cols-2">
+      {months.slice(0, all ? undefined : 2).map((month) => (
         <section key={month.key || 'none'}>
           <div className="mb-2 flex items-baseline justify-between gap-3 px-1">
             <h3 className="text-base font-bold">{month.title}</h3>
             <span className="text-sm text-zinc-400">{month.items.filter(wasAtTraining).length} з {month.items.length} тренувань</span>
           </div>
-          <ul className="divide-y divide-white/10 overflow-hidden rounded-3xl border border-white/10 bg-zinc-900/50">
-            {month.items.map((record, i) => {
-              const state = ATTENDANCE[record.status] || ATTENDANCE.absent;
-              return (
-                <li key={i} className="flex min-h-14 items-center gap-3 px-5 py-3">
-                  <span className={`h-2.5 w-2.5 shrink-0 rounded-full ${state.dot}`} />
-                  <div className="min-w-0 flex-1">
-                    <div className="font-semibold">{new Date(record.date).toLocaleDateString('uk-UA', { day: 'numeric', month: 'long', weekday: 'short' })}</div>
-                    {record.note && <div className="text-sm text-zinc-500">{record.note}</div>}
-                  </div>
-                  <span className={`shrink-0 text-sm font-semibold ${state.tone}`}>{state.label}</span>
-                </li>
-              );
-            })}
-          </ul>
+          {month.key && <MonthGrid items={month.items} />}
         </section>
       ))}
+      </div>
+      {months.length > 2 && !all && <button type="button" onClick={() => setAll(true)} className="min-h-12 w-full rounded-2xl border border-white/15 text-[15px] font-semibold text-zinc-200">Попередні місяці</button>}
     </div>
   );
 };
@@ -79,18 +99,6 @@ const dayIndex = (value: any) => {
 const clock = (now: Date) => `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
 const endedBy = (item: any, time: string) => String(item.end_time || item.start_time || '').padStart(5, '0') <= time;
 
-/** Найближче заняття від поточного моменту, а не перший рядок розкладу. */
-export const nextTrainingEntry = (items: any[], now = new Date()) => {
-  const time = clock(now);
-  const wait = (item: any) => {
-    const index = dayIndex(item.day_of_week);
-    if (index < 0) return 99;
-    const days = (index - now.getDay() + 7) % 7;
-    return days === 0 && endedBy(item, time) ? 7 : days;
-  };
-  return [...(items || [])].sort((a, b) => wait(a) - wait(b) || String(a.start_time).padStart(5, '0').localeCompare(String(b.start_time).padStart(5, '0')))[0];
-};
-
 /** Дати найближчих занять за розкладом, у форматі РРРР-ММ-ДД. */
 export const nextTrainingDates = (items: any[], today: string, count: number, now = new Date()): string[] => {
   const days = new Set((items || []).map((i) => dayIndex(i.day_of_week)));
@@ -105,8 +113,39 @@ export const nextTrainingDates = (items: any[], today: string, count: number, no
   return out;
 };
 
-export const ScheduleList = ({ items, fallbackGroup }: { items: any[]; fallbackGroup?: string }) => {
+export type Cancelled = { date: string; reason: string };
+const parseIso = (iso: string) => { const [y, m, d] = iso.split('-').map(Number); return new Date(y, m - 1, d); };
+const isoToday = (now = new Date()) => `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+/** «Сьогодні», «Завтра» або «Понеділок, 28 грудня». */
+export const trainingDayLabel = (iso: string, today = isoToday()) => {
+  const left = Math.round((parseIso(iso).getTime() - parseIso(today).getTime()) / 86400000);
+  if (left === 0) return 'Сьогодні';
+  if (left === 1) return 'Завтра';
+  return `${FULL_DAYS[parseIso(iso).getDay()]}, ${parseIso(iso).toLocaleDateString('uk-UA', { day: 'numeric', month: 'long' })}`;
+};
+
+/** Найближче заняття від поточного моменту, яке не скасовано. */
+export const nextTrainingOf = (items: any[], cancelled: Cancelled[], today = isoToday(), now = new Date()) => {
+  const off = new Set(cancelled.map((c) => c.date));
+  const date = nextTrainingDates(items, today, 12, now).find((d) => !off.has(d));
+  if (!date) return null;
+  const time = clock(now);
+  const entry = [...items]
+    .filter((i) => dayIndex(i.day_of_week) === parseIso(date).getDay() && !(date === today && endedBy(i, time)))
+    .sort((a, b) => String(a.start_time).padStart(5, '0').localeCompare(String(b.start_time).padStart(5, '0')))[0];
+  return entry ? { date, entry } : null;
+};
+
+const mapUrl = (item: any) => {
+  const link = String(item.location_map_link || '').trim();
+  if (/^https?:\/\//.test(link)) return link;
+  const address = String(item.location_address || '').trim();
+  return address ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${address}, Київ`)}` : '';
+};
+
+export const ScheduleList = ({ items, fallbackGroup, cancelled, coach, onChat }: { items: any[]; fallbackGroup?: string; cancelled: Cancelled[]; coach: CoachContact; onChat: () => void }) => {
   const today = new Date().getDay();
+  const places = [...new Map(items.filter((i) => i.location_name).map((i) => [i.location_name, i])).values()];
   return (
     <div className="space-y-6">
       <h2 className="text-3xl font-black tracking-tight">Розклад</h2>
@@ -117,6 +156,7 @@ export const ScheduleList = ({ items, fallbackGroup }: { items: any[]; fallbackG
           {items.map((item, i) => {
             const index = dayIndex(item.day_of_week);
             const isToday = index === today;
+            const off = cancelled.find((c) => parseIso(c.date).getDay() === index);
             return (
               <li key={i} className="flex items-start gap-4 px-5 py-4">
                 <div className="min-w-0 flex-1">
@@ -125,13 +165,9 @@ export const ScheduleList = ({ items, fallbackGroup }: { items: any[]; fallbackG
                     {isToday && <span className="rounded-full bg-white px-2.5 py-0.5 text-xs font-bold text-black">Сьогодні</span>}
                   </div>
                   <div className="mt-0.5 text-sm text-zinc-400">
-                    {[item.group_name || fallbackGroup, item.coach_name && `тренер ${item.coach_name}`].filter(Boolean).join(', ')}
+                    {[item.group_name || fallbackGroup, places.length > 1 && item.location_name].filter(Boolean).join(', ')}
                   </div>
-                  {item.location_name && (
-                    <div className="mt-1 flex items-center gap-1.5 text-sm text-zinc-400">
-                      <MapPin size={14} className="shrink-0" /> {item.location_name}
-                    </div>
-                  )}
+                  {off && <div className="mt-1 text-sm font-semibold text-amber-300">{trainingDayLabel(off.date)} не буде: {off.reason.toLowerCase()}</div>}
                 </div>
                 <div className="shrink-0 whitespace-nowrap text-right text-lg font-bold tabular-nums">
                   {item.start_time}
@@ -142,6 +178,17 @@ export const ScheduleList = ({ items, fallbackGroup }: { items: any[]; fallbackG
           })}
         </ul>
       )}
+      {places.map((place: any) => (
+        <div key={place.location_name} className="flex items-center gap-3 rounded-3xl border border-white/10 bg-zinc-900/50 px-5 py-4">
+          <MapPin size={20} strokeWidth={1.8} className="shrink-0 text-zinc-400" />
+          <div className="min-w-0 flex-1">
+            <div className="font-bold">{place.location_name}</div>
+            {place.location_address && <div className="text-sm text-zinc-400">{place.location_address}</div>}
+          </div>
+          {mapUrl(place) && <a href={mapUrl(place)} target="_blank" rel="noopener noreferrer" className="flex h-11 shrink-0 items-center gap-2 rounded-full border border-white/15 px-4 text-sm font-semibold hover:border-white/40"><Navigation size={16} />Маршрут</a>}
+        </div>
+      ))}
+      <div className="rounded-3xl border border-white/10 bg-zinc-900/50 px-5 py-4"><CoachLine coach={coach} onChat={onChat} /></div>
     </div>
   );
 };

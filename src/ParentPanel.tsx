@@ -25,7 +25,8 @@ import { Send,
   BookOpen,
   ClipboardCheck,
   Plus,
-  Trash2
+  Trash2,
+  CalendarX
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { ClubEmblem } from './components/ClubEmblem';
@@ -36,7 +37,8 @@ import KarateManual from './KarateManual';
 import { HomeworkParentDiary } from './HomeworkModules';
 import { homePath } from './lib/appMode';
 import { plural, scoreParts } from './admin/RatingScreen';
-import { AttendanceHistory, PaymentsList, ScheduleList, nextTrainingEntry, wasAtTraining } from './club/ParentLists';
+import { AttendanceHistory, PaymentsList, ScheduleList, nextTrainingOf, trainingDayLabel, wasAtTraining } from './club/ParentLists';
+import { CoachLine, ParentMessages } from './club/ParentMessages';
 import { AbsenceCard, CashPendingNote, IllnessCard, useClubRequests } from './club/ParentRequests';
 import { ParentTabBar } from './components/ParentTabBar';
 import { BeltIcon } from './components/BeltIcon';
@@ -123,12 +125,6 @@ const getNextBeltName = (belt?: string) => {
   if (currentIndex >= 0 && currentIndex < BELT_FLOW.length - 1) return BELT_FLOW[currentIndex + 1];
   if (currentIndex === BELT_FLOW.length - 1) return 'підтвердження рівня';
   return 'наступний пояс';
-};
-
-const formatTrainingTime = (entry?: any) => {
-  if (!entry) return 'Розклад ще не призначено';
-  const time = [entry.start_time, entry.end_time].filter(Boolean).join('–');
-  return [entry.day_of_week, time].filter(Boolean).join(', ');
 };
 
 const getParentAuthHeaders = () => {
@@ -226,7 +222,8 @@ const ParentPanel = () => {
   // ===== NEW STATE: Belt Progress, Attendance Streak =====
   const [beltProgress, setBeltProgress] = useState<any[] | null>(null);
   const [attendanceStreak, setAttendanceStreak] = useState<any[]>([]);
-  const [coachMessage, setCoachMessage] = useState('');
+  // з пуша «?tab=notifications» відкриваємо новини клубу, інакше чат
+  const [messagesView, setMessagesView] = useState<'chat' | 'club'>(() => (new URLSearchParams(window.location.search).get('tab') === 'notifications' ? 'club' : 'chat'));
   const [messages, setMessages] = useState<any[]>([]);
   const [botUsername, setBotUsername] = useState('BlackBearDojoBot');
   const [familyAccesses, setFamilyAccesses] = useState<any[]>([]);
@@ -340,25 +337,18 @@ const ParentPanel = () => {
     }
   };
 
-  const handleSendMessage = async () => {
-    if (!coachMessage.trim()) return;
+  const handleSendMessage = async (content: string): Promise<boolean> => {
     try {
       const res = await parentFetch('/api/messages', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          participant_id: participant.id,
-          content: coachMessage,
-          sender_type: 'parent'
-        })
+        body: JSON.stringify({ participant_id: participant.id, content, sender_type: 'parent' })
       });
-      if (res.ok) {
-        toast.success('Повідомлення надіслано!');
-        setCoachMessage('');
-        fetchMessages();
-      }
+      if (!res.ok) return false;
+      await fetchMessages();
+      return true;
     } catch (e) {
-      toast.error('Не вдалося надіслати повідомлення');
+      return false;
     }
   };
 
@@ -587,6 +577,8 @@ const ParentPanel = () => {
   const currentSkillChecklist = normalizeSkillChecklist(participant?.skill_checklist);
   const isAdultMember = participant?.member_type === 'adult';
   const switchParentTab = (tab: string) => {
+    if (tab === 'notifications') setMessagesView('club');
+    if (tab === 'messages') setMessagesView('chat');
     setActiveTab(tab === 'notifications' ? 'messages' : tab);
     setIsMobileMenuOpen(false);
     window.scrollTo({ top: 0 });
@@ -609,6 +601,17 @@ const ParentPanel = () => {
         : homeworkDueText
     : 'немає активних завдань';
   const unreadNotificationsCount = notifications.filter(n => !n.is_read).length;
+  // Відкрили новини клубу — вони прочитані; крапка біля нових лишається до виходу з екрана.
+  const readingClub = activeTab === 'messages' && messagesView === 'club' && !isChildMode;
+  useEffect(() => {
+    if (!readingClub || unreadNotificationsCount === 0) return;
+    parentFetch('/api/parent/notifications/read', { method: 'POST' })
+      .then(res => { if (res.ok) setNotifications(current => current.map(n => n.is_read ? n : { ...n, is_read: true, fresh: true })); })
+      .catch(() => { /* спробуємо при наступному відкритті */ });
+  }, [readingClub, unreadNotificationsCount]);
+  useEffect(() => {
+    if (!readingClub) setNotifications(current => current.some(n => n.fresh) ? current.map(n => ({ ...n, fresh: false })) : current);
+  }, [readingClub]);
   const currentBeltScale = beltScale.find(item => Number(item.id) === Number(participant?.id)) || null;
   const importantNotifications = notifications
     .filter(n => !n.is_read || isHomeworkNotification(n) || ['payment', 'announcement'].includes(String(n.type || '')))
@@ -632,9 +635,14 @@ const ParentPanel = () => {
   const manualCardText = isAdultMember
     ? 'Нормативи, техніка, словник і підготовка до пояса'
     : 'Нормативи, техніка і пояснення для учня та сімʼї';
-  const nextTraining = nextTrainingEntry(schedule);
-  const nextTrainingText = formatTrainingTime(nextTraining);
+  const cancelled = clubRequests?.cancelled || [];
+  const nextUp = nextTrainingOf(schedule, cancelled, clubRequests?.today);
+  const nextTraining = nextUp?.entry;
+  const nextTrainingText = nextUp ? `${trainingDayLabel(nextUp.date, clubRequests?.today).split(',')[0]}, ${nextTraining.start_time}` : 'Розклад ще не призначено';
+  // скасоване показуємо, лише якщо воно ближче за тиждень
+  const soonCancelled = cancelled.filter((c) => (Date.parse(c.date) - Date.parse(clubRequests!.today)) / 86400000 <= 7);
   const nextTrainingMeta = [
+    nextUp && trainingDayLabel(nextUp.date, clubRequests?.today).split(', ')[1],
     nextTraining?.group_name || participant?.group_name,
     nextTraining?.location_name,
     nextTraining?.coach_name ? `тренер: ${nextTraining.coach_name}` : ''
@@ -652,6 +660,7 @@ const ParentPanel = () => {
   const coachPhone = String(participant?.coach_phone || '').trim();
   const coachPhoneHref = coachPhone ? `tel:${coachPhone.replace(/[^\d+]/g, '')}` : '';
   const coachTelegramUsername = String(participant?.coach_telegram_username || '').replace(/^@+/, '').trim();
+  const coachContact = { name: participant?.coach_name || schedule[0]?.coach_name || '', phone: coachPhone, telegram: coachTelegramUsername };
 
   if (loading) {
     return (
@@ -869,7 +878,7 @@ const ParentPanel = () => {
         {isMobileMenuOpen ? (
           <button type="button" onClick={() => setIsMobileMenuOpen(false)} aria-label="Закрити меню" className="flex h-11 w-11 items-center justify-center rounded-xl text-zinc-300"><X size={22} /></button>
         ) : (
-          <button type="button" onClick={() => switchParentTab('messages')} aria-label={unreadNotificationsCount > 0 ? `Повідомлення, нових: ${unreadNotificationsCount}` : 'Повідомлення'} className="relative flex h-11 w-11 items-center justify-center rounded-xl text-zinc-300">
+          <button type="button" onClick={() => switchParentTab('notifications')} aria-label={unreadNotificationsCount > 0 ? `Повідомлення, нових: ${unreadNotificationsCount}` : 'Повідомлення'} className="relative flex h-11 w-11 items-center justify-center rounded-xl text-zinc-300">
             <Bell size={22} />
             {unreadNotificationsCount > 0 && <span className="absolute right-0.5 top-0.5 flex h-5 min-w-5 items-center justify-center rounded-full bg-[#C8102E] px-1 text-[11px] font-bold text-white">{unreadNotificationsCount > 9 ? '9+' : unreadNotificationsCount}</span>}
           </button>
@@ -1010,7 +1019,8 @@ const ParentPanel = () => {
           </div>
           <div className="flex items-center gap-6">
             <button 
-              onClick={() => setActiveTab('messages')}
+              onClick={() => switchParentTab('notifications')}
+              aria-label="Від клубу"
               className="relative p-3 bg-white/5 rounded-xl text-zinc-400 hover:text-white transition-colors group"
             >
               <Bell size={20} />
@@ -1217,6 +1227,12 @@ const ParentPanel = () => {
                   </div>
                   <ChevronRight className="ml-auto shrink-0 text-zinc-400" size={20} />
                 </button>
+                {soonCancelled.map(c => (
+                  <div key={c.date} role="status" className="flex items-center gap-4 rounded-3xl border border-amber-500/40 bg-amber-500/[0.08] px-5 py-4">
+                    <CalendarX size={22} className="shrink-0 text-amber-300" />
+                    <span className="min-w-0"><span className="block font-bold">{trainingDayLabel(c.date, clubRequests?.today)} тренування не буде</span><span className="block text-sm text-zinc-300">{c.reason}</span></span>
+                  </div>
+                ))}
                 {isPaymentDue && (
                   <button type="button" onClick={() => switchParentTab('payments')} className={`flex min-h-16 w-full items-center gap-4 rounded-3xl border px-5 py-4 text-left ${cashPending ? 'border-amber-500/40 bg-amber-500/[0.07]' : 'border-[#C8102E]/60 bg-[#C8102E]/15'}`}>
                     <CreditCard size={22} className={`shrink-0 ${cashPending ? 'text-amber-300' : 'text-[#ff4d63]'}`} />
@@ -1238,7 +1254,8 @@ const ParentPanel = () => {
               <div className="divide-y divide-white/10 overflow-hidden rounded-3xl border border-white/10 bg-zinc-900/50">
                 {[
                   { title: 'Домашні завдання', text: urgentHomework?.title || homeworkStatusText, icon: ClipboardCheck, onClick: () => switchParentTab('homework'), count: homeworkNeedsAction.length },
-                  { title: 'Повідомлення', text: firstImportantNotification?.message || 'Від тренера і клубу', icon: Bell, onClick: openImportantNotification, count: unreadNotificationsCount },
+                  { title: 'Написати тренеру', text: 'Питання, прохання, запізнення', icon: MessageSquare, onClick: () => switchParentTab('messages'), count: 0 },
+                  { title: 'Від клубу', text: firstImportantNotification?.message || 'Новини й сповіщення', icon: Bell, onClick: openImportantNotification, count: unreadNotificationsCount },
                   { title: 'Методичка', text: manualCardText, icon: BookOpen, onClick: () => switchParentTab('manual'), count: 0 },
                   { title: 'Кіокушин з Кумою', text: 'Рухи, ката і бункай: вчити вдома', icon: Zap, onClick: () => { window.location.href = KUMA_URL; }, count: 0 },
                 ].map(row => (
@@ -1323,7 +1340,7 @@ const ParentPanel = () => {
             </div>
           )}
 
-          {activeTab === 'schedule' && <ScheduleList items={schedule} fallbackGroup={participant?.group_name} />}
+          {activeTab === 'schedule' && <ScheduleList items={schedule} fallbackGroup={participant?.group_name} cancelled={cancelled} coach={coachContact} onChat={() => switchParentTab('messages')} />}
 
           {activeTab === 'attendance' && <AttendanceHistory records={attendance} />}
 
@@ -1508,21 +1525,25 @@ const ParentPanel = () => {
                       {isAttendanceFrozen ? formatAttendanceFreezeLabel(participant) : participant?.payment_status === 'paid' ? 'Все оплачено' : cashPending ? 'Чекає підтвердження' : 'Потрібна оплата'}
                     </div>
                   </div>
-                  <div className={cashPending && isPaymentDue ? 'hidden' : 'flex flex-col-reverse gap-3 sm:flex-row-reverse sm:items-center sm:justify-end'}>
-                    <button type="button" data-bb-mono-pay="true" className="px-8 py-4 bg-red-600 text-white rounded-2xl font-black uppercase tracking-widest text-xs hover:bg-red-700 transition-all shadow-lg shadow-red-600/20">
-                      Оплатити онлайн
-                    </button>
-                    {isPaymentDue && !cashPending && (
-                      <button
-                        type="button"
-                        onClick={handleMarkCashPayment}
-                        disabled={isMarkingCashPayment}
-                        className="px-6 py-4 bg-white/10 text-white rounded-2xl font-black uppercase tracking-widest text-xs hover:bg-white/15 transition-all border border-white/10 disabled:opacity-50 disabled:cursor-not-allowed"
-                      >
-                        {isMarkingCashPayment ? 'Надсилаємо...' : 'Оплатили готівкою'}
+                  {/* Оплачено — кнопка картки схована, щоб не заплатили двічі */}
+                  <details open={isPaymentDue || undefined} className={isPaymentDue ? '' : 'group'}>
+                    <summary className={isPaymentDue ? 'hidden' : 'flex min-h-11 cursor-pointer list-none items-center justify-center rounded-2xl border border-white/15 px-5 text-[15px] font-semibold text-zinc-200 group-open:mb-4 [&::-webkit-details-marker]:hidden'}>Доплатити за цей місяць</summary>
+                    <div className={cashPending && isPaymentDue ? 'hidden' : 'flex flex-col-reverse gap-3 sm:flex-row-reverse sm:items-center sm:justify-end'}>
+                      <button type="button" data-bb-mono-pay="true" className="px-8 py-4 bg-red-600 text-white rounded-2xl font-black uppercase tracking-widest text-xs hover:bg-red-700 transition-all shadow-lg shadow-red-600/20">
+                        Оплатити онлайн
                       </button>
-                    )}
-                  </div>
+                      {isPaymentDue && !cashPending && (
+                        <button
+                          type="button"
+                          onClick={handleMarkCashPayment}
+                          disabled={isMarkingCashPayment}
+                          className="px-6 py-4 bg-white/10 text-white rounded-2xl font-black uppercase tracking-widest text-xs hover:bg-white/15 transition-all border border-white/10 disabled:opacity-50 disabled:cursor-not-allowed"
+                        >
+                          {isMarkingCashPayment ? 'Надсилаємо...' : 'Оплатили готівкою'}
+                        </button>
+                      )}
+                    </div>
+                  </details>
                 </div>
 
                 {isAttendanceFrozen && (
@@ -1540,42 +1561,9 @@ const ParentPanel = () => {
                 {isPaymentDue && <CashPendingNote cash={clubRequests?.cash} />}
 
                 {isPaymentDue && !cashPending && (
-                  <div className="bg-red-600/10 border border-red-600/20 rounded-[2rem] p-6">
-                    <div className="flex flex-col gap-5 lg:flex-row lg:items-start lg:justify-between">
-                      <div className="flex items-start gap-4">
-                        <div className="mt-1 flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-red-600/20 text-red-500">
-                          <AlertCircle size={20} />
-                        </div>
-                        <div>
-                          <div className="text-[10px] font-black uppercase tracking-widest text-red-400 mb-2">Нагадування про оплату</div>
-                          <h3 className="text-xl font-black uppercase tracking-tight text-white">Оплата за {currentPaymentMonth} до 5 числа</h3>
-                          <p className="mt-3 max-w-2xl text-sm leading-6 text-zinc-300">
-                            Віддали готівку на тренуванні? Натисніть «Оплатили готівкою», і тренер підтвердить. Якщо вже оплатили, а статус не змінився, зверніться до {coachContactText}.
-                          </p>
-                          <div className="mt-3 space-y-1 text-sm font-bold text-zinc-200">
-                            {coachPhone && <div>Телефон: {coachPhone}</div>}
-                            {coachTelegramUsername && <div>Telegram: @{coachTelegramUsername}</div>}
-                            {!coachPhone && !coachTelegramUsername && <div>Контакти тренера можна уточнити через повідомлення в кабінеті.</div>}
-                          </div>
-                        </div>
-                      </div>
-                      <div className="flex flex-wrap gap-3 lg:justify-end">
-                        {coachPhoneHref && (
-                          <a href={coachPhoneHref} className="inline-flex items-center justify-center rounded-2xl bg-white/10 px-5 py-3 text-xs font-black uppercase tracking-widest text-white transition-colors hover:bg-white/15">
-                            Подзвонити
-                          </a>
-                        )}
-                        {coachTelegramUsername && (
-                          <a href={`https://t.me/${coachTelegramUsername}`} target="_blank" rel="noopener noreferrer" className="inline-flex items-center justify-center rounded-2xl bg-blue-600 px-5 py-3 text-xs font-black uppercase tracking-widest text-white transition-colors hover:bg-blue-700">
-                            Telegram
-                          </a>
-                        )}
-                        <button type="button" onClick={() => switchParentTab('messages')} className="inline-flex items-center justify-center gap-2 rounded-2xl border border-white/10 px-5 py-3 text-xs font-black uppercase tracking-widest text-zinc-200 transition-colors hover:bg-white/10">
-                          <MessageSquare size={16} />
-                          Повідомлення
-                        </button>
-                      </div>
-                    </div>
+                  <div className="space-y-4 rounded-3xl border border-white/10 bg-zinc-900/50 p-5">
+                    <p className="text-[15px] leading-relaxed text-zinc-300">Оплата за {currentPaymentMonth}: до 5 числа. Віддали готівку на тренуванні? Натисніть «Оплатили готівкою», тренер підтвердить. Оплатили, а статус не змінився? Напишіть тренеру.</p>
+                    <CoachLine coach={coachContact} onChat={() => switchParentTab('messages')} />
                   </div>
                 )}
                 
@@ -1587,143 +1575,20 @@ const ParentPanel = () => {
           )}
 
           {activeTab === 'messages' && (
-            <div className="space-y-4">
-              <div className="flex items-end justify-between gap-4">
-                <h2 className="text-3xl font-black tracking-tight">Повідомлення</h2>
-                {notifications.length > 4 && (
-                  <button type="button" onClick={() => setShowAllNotifications(v => !v)} className="text-sm font-semibold text-zinc-400 hover:text-white">
-                    {showAllNotifications ? 'Згорнути' : `Усі (${notifications.length})`}
-                  </button>
-                )}
-              </div>
-              <p className="text-sm text-zinc-500 -mt-2">Від клубу: оплата, відвідування, домашні, оголошення. Нижче — чат з тренером.</p>
-              <div className="space-y-3">
-                {notifications.length > 0 ? (showAllNotifications ? notifications : notifications.slice(0, 4)).map((n, i) => (
-                  <motion.button
-                    type="button"
-                    key={i}
-                    onClick={() => handleNotificationClick(n)}
-                    initial={{ opacity: 0, x: -20 }}
-                    animate={{ opacity: 1, x: 0 }}
-                    transition={{ delay: i * 0.05 }}
-                    className={`w-full bg-zinc-900/30 p-4 rounded-3xl border border-white/10 flex items-start gap-4 group text-left transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-red-500/50 ${isHomeworkNotification(n) ? 'hover:bg-white/[0.04] cursor-pointer' : 'cursor-default'}`}
-                  >
-                    <div className={`w-12 h-12 rounded-2xl flex items-center justify-center shrink-0 ${
-                      n.type === 'attendance' ? 'bg-orange-500/10 text-orange-500' :
-                      n.type === 'payment' ? 'bg-green-500/10 text-green-500' :
-                      n.type === 'achievement' ? 'bg-yellow-500/10 text-yellow-500' :
-                      'bg-red-600/10 text-red-600'
-                    }`}>
-                      {n.type === 'attendance' ? <Calendar size={24} /> :
-                       n.type === 'payment' ? <CreditCard size={24} /> :
-                       n.type === 'achievement' ? <Trophy size={24} /> :
-                       <AlertCircle size={24} />}
-                    </div>
-                    <div className="flex-1">
-                      <div className="flex items-center justify-between mb-2">
-                        <span className={`text-[10px] font-black uppercase tracking-widest ${
-                          n.type === 'attendance' ? 'text-orange-500' :
-                          n.type === 'payment' ? 'text-green-500' :
-                          n.type === 'achievement' ? 'text-yellow-500' :
-                          'text-red-500'
-                        }`}>
-                          {n.type === 'attendance' ? 'Відвідуваність' :
-                           n.type === 'payment' ? 'Оплата' :
-                           n.type === 'achievement' ? 'Досягнення' :
-                           'Повідомлення'}
-                        </span>
-                        <span className="text-[10px] text-zinc-600 font-bold uppercase tracking-widest">
-                          {new Date(n.created_at).toLocaleString('uk-UA', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}
-                        </span>
-                      </div>
-                      <p className="text-zinc-300 text-sm leading-relaxed">{n.message}</p>
-                    </div>
-                  </motion.button>
-                )) : (
-                  <div className="p-8 text-center bg-zinc-900/20 rounded-3xl border border-dashed border-white/5">
-                    <AlertCircle size={48} className="mx-auto text-zinc-700 mb-4 opacity-20" />
-                    <p className="text-zinc-500 text-sm">Сповіщень від клубу поки немає</p>
-                  </div>
-                )}
-              </div>
-            </div>
-          )}
-
-          {activeTab === 'messages' && (
-            <div className="space-y-8">
-              <h3 className="mt-4 text-xl font-bold tracking-tight">Чат з тренером</h3>
-              
-              <div className="grid lg:grid-cols-3 gap-8">
-                <div className="lg:col-span-2 space-y-6">
-                  <div className="flex flex-col rounded-3xl border border-white/10 bg-zinc-900/50 p-4 lg:p-6">
-                    <div className="max-h-[420px] min-h-24 overflow-y-auto space-y-3 custom-scrollbar">
-                      {messages.length === 0 ? (
-                        <div className="flex min-h-24 items-center justify-center text-center text-sm text-zinc-500">
-                          Напишіть перше повідомлення: питання або причину пропуску.
-                        </div>
-                      ) : (
-                        messages.map((msg, i) => (
-                          <div key={i} className={`flex ${msg.sender_type === 'parent' ? 'justify-end' : 'justify-start'}`}>
-                            <div className={`max-w-[80%] p-4 rounded-2xl text-sm ${
-                              msg.sender_type === 'parent' 
-                              ? 'bg-red-600 text-white rounded-tr-none' 
-                              : 'bg-white/5 text-zinc-300 rounded-tl-none border border-white/5'
-                            }`}>
-                              <p>{msg.content}</p>
-                              <div className={`text-xs mt-1 ${
-                                msg.sender_type === 'parent' ? 'text-white/70' : 'text-zinc-500'
-                              }`}>
-                                {new Date(msg.created_at).toLocaleString('uk-UA', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}
-                              </div>
-                            </div>
-                          </div>
-                        ))
-                      )}
-                    </div>
-                    
-                    <div className="mt-4 flex gap-2">
-                      <input 
-                        type="text"
-                        value={coachMessage}
-                        onChange={(e) => setCoachMessage(e.target.value)}
-                        onKeyDown={(e) => e.key === 'Enter' && handleSendMessage()}
-                        placeholder="Напишіть тренеру..."
-                        className="min-w-0 flex-1 bg-black/40 border border-white/10 rounded-xl px-4 py-3 text-base focus:outline-none focus:border-red-600/50 transition-all"
-                      />
-                      <button 
-                        onClick={handleSendMessage}
-                        aria-label="Надіслати повідомлення"
-                        className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-red-600 text-white transition-colors hover:bg-red-700"
-                      >
-                        <Send size={20} />
-                      </button>
-                    </div>
-                  </div>
-                </div>
-
-                <div className="lg:col-span-1 space-y-6">
-                  <h3 className="text-xl font-black uppercase tracking-tight">Оголошення</h3>
-                  <div className="space-y-4 max-h-[500px] overflow-y-auto pr-2">
-                    {announcements.map(ann => (
-                      <div key={ann.id} className="bg-zinc-900/50 p-5 rounded-3xl border border-white/10">
-                        <div className="flex items-center justify-between mb-2">
-                          <div className="font-bold text-sm truncate">{ann.title}</div>
-                          <div className="shrink-0 text-xs text-zinc-500">{new Date(ann.created_at).toLocaleDateString('uk-UA', { day: 'numeric', month: 'long' })}</div>
-                        </div>
-                        <p className="whitespace-pre-line text-[15px] leading-relaxed text-zinc-300">
-                          {ann.content}
-                        </p>
-                      </div>
-                    ))}
-                    {announcements.length === 0 && (
-                      <div className="p-12 text-center bg-zinc-900/20 rounded-3xl border border-dashed border-white/5 text-zinc-500 text-xs">
-                        Оголошень немає
-                      </div>
-                    )}
-                  </div>
-                </div>
-              </div>
-            </div>
+            <ParentMessages
+              view={messagesView}
+              onView={setMessagesView}
+              messages={messages}
+              onSend={handleSendMessage}
+              notifications={notifications}
+              announcements={announcements}
+              unread={unreadNotificationsCount}
+              coach={coachContact}
+              onOpen={(notification, tab) => {
+                if (isHomeworkNotification(notification)) { handleNotificationClick(notification); return; }
+                if (tab === 'chat') setMessagesView('chat'); else if (tab) switchParentTab(tab);
+              }}
+            />
           )}
 
           {/* BELT PROGRESS SECTION REMOVED FROM HERE */}

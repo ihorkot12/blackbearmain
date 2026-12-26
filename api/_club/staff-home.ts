@@ -1,5 +1,7 @@
 import type express from 'express';
-import { getMonthlyDue } from '../_shared/billing.js';
+import { getMonthlyDue, kyivToday } from '../_shared/billing.js';
+import { CANCEL_REASONS, UNMARKED_DAYS, ensureTrainingSchema, shiftDate, unmarkedTrainings } from '../_shared/trainings.js';
+import { saveAttendance } from '../_shared/points.js';
 
 // Головна адмінки, список чатів і точна сума абонемента.
 
@@ -8,9 +10,11 @@ type Deps = {
   pool: any;
   requireStaff: express.RequestHandler;
   canAccessParticipant: (user: any, participantId: any) => Promise<boolean>;
+  notifyParent: (participantId: number, type: string, message: string) => Promise<any>;
+  logAuditAction: (...args: any[]) => any;
 };
 
-export function registerStaffHome({ app, pool, requireStaff, canAccessParticipant }: Deps) {
+export function registerStaffHome({ app, pool, requireStaff, canAccessParticipant, notifyParent, logAuditAction }: Deps) {
   // Тренер без прив'язки до картки тренера не бачить нічиїх учнів.
   const coachScope = (req: express.Request): number | null => {
     const user = (req as any).user;
@@ -51,7 +55,8 @@ export function registerStaffHome({ app, pool, requireStaff, canAccessParticipan
     const date = String(req.query.date || '');
     if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || Number.isNaN(Date.parse(date))) return res.status(400).json({ error: 'Невірна дата' });
     const coachId = coachScope(req);
-    const [groups, fresh, waiting] = await Promise.all([
+    await ensureTrainingSchema(pool);
+    const [groups, fresh, waiting, unmarked, cancelled] = await Promise.all([
       pool.query(
         `SELECT g.id, g.name, g.location_id, g.coach_id, g.capacity, l.name AS location_name,
                 COUNT(p.id)::int AS total, COUNT(a.participant_id)::int AS marked,
@@ -64,8 +69,74 @@ export function registerStaffHome({ app, pool, requireStaff, canAccessParticipan
           GROUP BY g.id, l.name ORDER BY g.order_index, g.id`, [coachId, date]),
       pool.query(`SELECT COUNT(*)::int AS n FROM participants p LEFT JOIN groups g ON g.id = p.group_id WHERE p.status = 'new' AND ($1::int IS NULL OR g.coach_id = $1)`, [coachId]),
       chats(coachId),
+      unmarkedTrainings(pool, coachId, shiftDate(date, -UNMARKED_DAYS), shiftDate(date, -1)),
+      pool.query('SELECT group_id, reason FROM training_cancellations WHERE date = $1::date', [date]),
     ]);
-    res.json({ groups: groups.rows, new_registrations: fresh.rows[0].n, waiting_chats: waiting.filter((c: any) => c.waiting).slice(0, 3), waiting_count: waiting.filter((c: any) => c.waiting).length });
+    const reasons = new Map(cancelled.rows.map((c: any) => [Number(c.group_id), CANCEL_REASONS[c.reason] || CANCEL_REASONS.other]));
+    res.json({ unmarked, groups: groups.rows.map((g: any) => ({ ...g, cancelled: reasons.get(Number(g.id)) || null })), new_registrations: fresh.rows[0].n, waiting_chats: waiting.filter((c: any) => c.waiting).slice(0, 3), waiting_count: waiting.filter((c: any) => c.waiting).length });
+  }));
+
+  // ---------- «Заняття не було» ----------
+  const isDate = (v: any) => /^\d{4}-\d{2}-\d{2}$/.test(String(v)) && !Number.isNaN(Date.parse(String(v)));
+  const uaDay = (iso: string) => new Date(`${iso}T12:00:00Z`).toLocaleDateString('uk-UA', { day: 'numeric', month: 'long', timeZone: 'UTC' });
+  const ownGroup = async (req: express.Request, id: number) =>
+    (await pool.query('SELECT id, name FROM groups WHERE id = $1 AND ($2::int IS NULL OR coach_id = $2)', [id, coachScope(req)])).rows[0] || null;
+  const tellGroup = async (groupId: number, message: string) => {
+    const people = await pool.query(`SELECT id FROM participants WHERE group_id = $1 AND COALESCE(status, 'active') IN ('active', 'new')`, [groupId]);
+    await Promise.allSettled(people.rows.map((p: any) => notifyParent(Number(p.id), 'announcement', message)));
+    return people.rows.length;
+  };
+
+  app.get('/api/admin/trainings/cancelled', requireStaff, route('cancelled trainings', async (req, res) => {
+    if (!isDate(req.query.date)) return res.status(400).json({ error: 'Невірна дата' });
+    await ensureTrainingSchema(pool);
+    const r = await pool.query('SELECT group_id, reason, notified FROM training_cancellations WHERE date = $1::date', [req.query.date]);
+    res.json(r.rows.map((c: any) => ({ ...c, label: CANCEL_REASONS[c.reason] || CANCEL_REASONS.other })));
+  }));
+
+  app.post('/api/admin/trainings/cancel', requireStaff, route('cancel training', async (req, res) => {
+    const { date, reason, notify } = req.body || {};
+    const group = await ownGroup(req, Number(req.body?.group_id) || 0);
+    if (!group) return res.status(403).json({ error: 'Немає доступу до групи' });
+    const today = kyivToday().date;
+    if (!isDate(date) || date > shiftDate(today, 60) || date < shiftDate(today, -60)) return res.status(400).json({ error: 'Оберіть день у межах двох місяців' });
+    if (!Object.hasOwn(CANCEL_REASONS, String(reason))) return res.status(400).json({ error: 'Оберіть причину' });
+    await ensureTrainingSchema(pool);
+    const db = await pool.connect();
+    try {
+      await db.query('BEGIN');
+      const marks = await db.query(
+        'SELECT a.participant_id, a.status FROM attendance a JOIN participants p ON p.id = a.participant_id WHERE p.group_id = $1 AND a.date = $2::date ORDER BY a.participant_id', [group.id, date]);
+      if (marks.rows.some((m: any) => m.status === 'present' || m.status === 'late')) {
+        await db.query('ROLLBACK');
+        return res.status(409).json({ error: 'У групі вже є присутні. Спершу зніміть ці відмітки' });
+      }
+      // Заняття не було, отже й пропусків за цей день немає.
+      for (const m of marks.rows) await saveAttendance(db, { participantId: Number(m.participant_id), date, status: null });
+      await db.query(
+        `INSERT INTO training_cancellations (group_id, date, reason, notified, created_by) VALUES ($1, $2, $3, $4, $5)
+         ON CONFLICT (group_id, date) DO UPDATE SET reason = EXCLUDED.reason, notified = training_cancellations.notified OR EXCLUDED.notified`,
+        [group.id, date, reason, notify === true && date >= today, (req as any).user?.id || null]);
+      await db.query('COMMIT');
+    } catch (error) { await db.query('ROLLBACK').catch(() => {}); throw error; } finally { db.release(); }
+    const told = notify === true && date >= today
+      ? await tellGroup(group.id, `${date === today ? 'Сьогодні' : uaDay(date)} тренування групи «${group.name}» не буде. ${reason === 'other' ? 'Деталі уточніть у тренера.' : `Причина: ${CANCEL_REASONS[reason].toLowerCase()}.`}`)
+      : 0;
+    logAuditAction((req as any).user?.id || null, (req as any).user?.role || 'coach', `Заняття не було: ${group.name}`, 'training', group.id, { date, reason, told });
+    res.json({ success: true, told });
+  }));
+
+  app.delete('/api/admin/trainings/cancel', requireStaff, route('restore training', async (req, res) => {
+    const date = String(req.query.date || '');
+    const group = await ownGroup(req, Number(req.query.group_id) || 0);
+    if (!group || !isDate(date)) return res.status(403).json({ error: 'Немає доступу до групи' });
+    await ensureTrainingSchema(pool);
+    const r = await pool.query('DELETE FROM training_cancellations WHERE group_id = $1 AND date = $2::date RETURNING notified', [group.id, date]);
+    const today = kyivToday().date;
+    // Хто отримав «не буде», має дізнатися, що заняття все-таки є.
+    const told = r.rows[0]?.notified && date >= today ? await tellGroup(group.id, `${date === today ? 'Сьогодні' : uaDay(date)} тренування групи «${group.name}» буде за розкладом.`) : 0;
+    logAuditAction((req as any).user?.id || null, (req as any).user?.role || 'coach', `Повернуто заняття: ${group.name}`, 'training', group.id, { date, told });
+    res.json({ success: true, told });
   }));
 
   /** Скільки платить саме цей учень цього місяця: зі знижкою на сімʼю, УБД і перенесенням за хворобу. */
