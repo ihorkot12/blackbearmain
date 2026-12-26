@@ -1,164 +1,40 @@
-# Black Bear Dojo — мобільний додаток (усі ролі)
+# Black Bear Dojo: мобільний додаток
 
-Стан на 18.12.2026: один додаток для батьків, тренерів і адміна.
+Один додаток для батьків, тренерів, менеджера й адміна. Оболонка Capacitor відкриває живий сайт
+`https://shin-karate.kyiv.ua/app`, тому зміни сайту потрапляють у додаток одразу, без нової збірки.
+Нова збірка потрібна лише після змін в `ios/`, `android/`, `mobile-shell/`, `capacitor.config.ts` або плагінах.
 
-- Назва: Black Bear Dojo
-- Bundle ID / applicationId: `ua.kyiv.shinkarate.app` (раніше `ua.kyiv.shinkarate.admin`)
-- Старт: `https://shin-karate.kyiv.ua/app` — є збережений вхід → `/parent` або `/admin`, немає → вибір ролі
-- Видалення акаунта в додатку: `/account/delete` → `POST /api/account/delete-request` (таблиця `account_deletion_requests` + повідомлення адміну в Telegram, виконати за 30 днів)
-- Офлайн: `public/sw.js` + `public/offline.html`; в iOS service worker працює через App-Bound Domains (`WKAppBoundDomains` в Info.plist)
-- PWA: маніфест `/manifest.webmanifest`, start_url `/app`
+- Bundle ID / applicationId: `ua.kyiv.shinkarate.app`
+- Схема посилань: `blackbeardojo://open?to=/parent` (лише екрани зі списку в `safePath`, `src/native/bridge.ts`)
+- Видалення акаунта: `/account/delete`
+- Політика: `/privacy`
 
-## Збірка в TestFlight без Mac
+## Що є в додатку понад сайт
 
-GitHub Actions → iOS Cloud Build → Run workflow → режим `testflight-api-key`.
-Секрети репозиторію: `APPLE_TEAM_ID`, `APP_STORE_CONNECT_KEY_ID`, `APP_STORE_CONNECT_ISSUER_ID`, `APP_STORE_CONNECT_PRIVATE_KEY` (вміст .p8; ключ з роллю Admin).
-Перед першим запуском у App Store Connect має існувати застосунок з Bundle ID `ua.kyiv.shinkarate.app`.
+| Функція | Код |
+| --- | --- |
+| Вхід за Face ID, відбитком або кодом телефона | `src/native/AppLock.tsx` |
+| Сповіщення від клубу (APNs, FCM) | `api/_shared/native-push.ts`, `/api/push/native` |
+| Нагадування за 2 години до тренування, без інтернету | `planReminders` у `src/native/bridge.ts` |
+| Оплата monobank поверх кабінету і повернення | `openPayment`, `public/app-return.html` |
+| Екран «Немає зв'язку» | `mobile-shell/index.html` |
+| Рекламні пікселі вимкнені | `src/App.tsx` |
 
----
+## Збірки в GitHub Actions
 
-# Black Bear Admin Mobile App
+- **Android Build**: тестовий APK, запуск на емуляторі зі знімками (`android-screens`). З секретами `ANDROID_KEYSTORE_BASE64`,
+  `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD` ще й підписаний AAB для Google Play.
+- **iOS Cloud Build**: `simulator-check` збирає і відкриває додаток у симуляторі (`iphone-screens`);
+  `testflight-api-key` підписує і відправляє в TestFlight. Секрети: `APPLE_TEAM_ID`, `APP_STORE_CONNECT_KEY_ID`,
+  `APP_STORE_CONNECT_ISSUER_ID`, `APP_STORE_CONNECT_PRIVATE_KEY` (ключ з роллю Admin). Застосунок з нашим Bundle ID має вже
+  існувати в App Store Connect.
 
-This project includes a Capacitor app shell for iOS and Android.
+## Ключі сповіщень (Vercel, Environment Variables)
 
-## Current test mode
+Без ключів перемикач «Сповіщення від клубу» в додатку не показується.
 
-The app loads the live admin panel:
+- iPhone: `APNS_KEY_ID`, `APNS_TEAM_ID`, `APNS_PRIVATE_KEY` (вміст .p8 з увімкненою службою APNs).
+- Android: `FCM_SERVICE_ACCOUNT` (JSON сервісного акаунта Firebase) і файл `android/app/google-services.json`.
+  Обидва додавати разом: якщо сервер готовий, а файлу в збірці немає, реєстрація на телефоні впаде.
 
-```text
-https://shin-karate.kyiv.ua/admin
-```
-
-This keeps all admin functions in one place: participants, attendance, payments, achievements, CRM, imports, leads, and settings stay synced with the deployed website.
-
-## Recommended path
-
-Use Capacitor as the main path. The app shell is already in the repo and points to the live admin panel, so the website, admin, parent portal, Telegram notifications, CRM, payments, attendance, achievements, and database stay in one system.
-
-Use Median only as a paid fallback if we need iOS publishing without a Mac/Xcode machine or want managed App Store / Google Play help. Do not build a separate native app from scratch now; that would duplicate logic and create two products to maintain.
-
-## Fast iPhone test path
-
-The site is also configured as an installable web app:
-
-- manifest start URL: `/admin`
-- iPhone home-screen title: `Black Bear Admin`
-- iPhone icon: `/apple-touch-icon.png`
-- Android/PWA icon: `/icon-192.png` and `/icon-512.png`
-- standalone display mode
-- iPhone safe-area viewport enabled
-
-On an iPhone, open `https://shin-karate.kyiv.ua/admin` in Safari, tap Share, then Add to Home Screen. This gives an app-like icon immediately while the native IPA/App Store route is prepared.
-
-## Current preflight status
-
-Checked on Windows:
-
-```text
-OK  Capacitor config
-OK  Android project
-OK  iOS project
-OK  Web build output
-NO  Java runtime
-NO  Java compiler
-NO  Android SDK
-SKIP Xcode
-```
-
-Capacitor sync passed:
-
-```bash
-node_modules\.bin\cap.cmd sync
-```
-
-That means the iOS and Android projects are synced with the latest web build, but local Android builds need JDK 17+ and Android SDK, and local iOS builds require macOS with Xcode.
-
-## Commands
-
-```bash
-npm run mobile:preflight
-npm run mobile:sync
-npm run mobile:android
-npm run mobile:ios
-```
-
-`mobile:android` opens Android Studio after syncing.
-
-`mobile:ios` opens Xcode after syncing. Building iOS requires macOS with Xcode or a cloud build/publishing service.
-
-## Preflight before building
-
-`npm run mobile:sync` must pass first. It builds the web app and copies the current admin shell into both native projects.
-
-Run this first:
-
-```bash
-npm run mobile:preflight
-```
-
-Android local build requirements:
-
-```powershell
-java -version
-$env:JAVA_HOME
-cd android
-.\gradlew.bat assembleDebug
-```
-
-Use JDK 17+ and Android Studio/SDK. If `JAVA_HOME` is missing, Gradle stops before it can test the project.
-
-iOS local build requirements:
-
-```bash
-npm run mobile:sync
-npm run mobile:ios
-```
-
-iOS packaging requires macOS with Xcode. On Windows, use Median or another cloud build service if we want to publish without a Mac.
-
-## GitHub Actions iOS cloud build
-
-Manual workflow:
-
-```text
-.github/workflows/ios-cloud-build.yml
-```
-
-Use `simulator-check` first. It runs on a GitHub macOS runner, builds the web app, syncs Capacitor, and compiles the iOS simulator app without Apple signing.
-
-Use `signed-archive` only after adding Apple Developer / App Store Connect secrets to GitHub:
-
-```text
-APPLE_TEAM_ID
-IOS_DISTRIBUTION_CERTIFICATE_BASE64
-IOS_DISTRIBUTION_CERTIFICATE_PASSWORD
-IOS_PROVISIONING_PROFILE_BASE64
-APP_STORE_CONNECT_KEY_ID
-APP_STORE_CONNECT_ISSUER_ID
-APP_STORE_CONNECT_PRIVATE_KEY
-IOS_BUILD_KEYCHAIN_PASSWORD
-```
-
-The signed workflow exports an IPA and uploads it to TestFlight. Do not commit real Apple keys, certificates, provisioning profiles, passwords, or demo account credentials.
-
-## Store note
-
-For internal testing, the live web admin shell is the fastest path.
-
-For App Store / Google Play submission, review risk is lower if the app includes native app polish: branded icon, splash screen, offline screen, biometric lock, push notifications, and app-specific navigation. Median can be used later if we want managed builds and publishing support.
-
-## AI Studio commands
-
-Use these exact prompts when asking AI Studio to help with design or mobile polish:
-
-```text
-Ти дизайнер Black Bear Dojo Admin. Не змінюй архітектуру, базу, API, логіку ролей, авторизацію, CRM, платежі, відвідування, рейтинги, досягнення і Telegram-сповіщення. Працюй тільки з UX/UI поліруванням адмінки й мобільної оболонки.
-
-Задача: перевірити адмінку як mobile-first app screen для тренера/адміна. Зберегти чорний/червоний стиль Black Bear, не робити landing page, не додавати зайві тексти. Покращити тільки дрібні речі: читабельність, кнопки, відступи, стани loading/error/empty, щоб усе нормально влазило на iPhone.
-
-Обов'язково не ламати: /admin login, швидкі дії, учасники, групи, відвідування, платежі, рейтинги, досягнення, повідомлення батьків, імпорт учнів, кнопка "Повідомити про баг".
-```
-
-```text
-Підготуй Black Bear Admin як webview mobile app через Capacitor. Зберегти одну базу і живий бекенд https://shin-karate.kyiv.ua. Додаток має відкривати /admin, не дублювати логіку нативно. Перевірити конфіг iOS/Android, app name, app id, splash/background, safe-area на iPhone, viewport, touch targets. Не переписувати сайт з нуля.
-```
+Ключі, паролі й тестові акаунти в репозиторій не записувати.
