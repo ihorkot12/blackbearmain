@@ -214,9 +214,9 @@ export async function clubStats(pool: any, year: number, month: number, today: s
   };
 }
 
-type Deps = { app: express.Express; pool: any; requireOffice: express.RequestHandler; route: (label: string, run: (req: express.Request, res: express.Response) => Promise<any>) => express.RequestHandler; log: (req: express.Request, text: string, kind: string, id: number | null, details?: any) => any };
+type Deps = { app: express.Express; pool: any; requireOwner: express.RequestHandler; route: (label: string, run: (req: express.Request, res: express.Response) => Promise<any>) => express.RequestHandler; log: (req: express.Request, text: string, kind: string, id: number | null, details?: any) => any };
 
-export function registerStats({ app, pool, requireOffice, route, log }: Deps) {
+export function registerStats({ app, pool, requireOwner, route, log }: Deps) {
   const prevKey = (key: string) => keyOf(Number(key.slice(0, 4)), Number(key.slice(5)) - 1);
   const read = (b: any): { error?: string; month?: string; values?: any[] } => {
     const month = String(b?.month || '');
@@ -236,7 +236,7 @@ export function registerStats({ app, pool, requireOffice, route, log }: Deps) {
   const author = (req: express.Request) => String((req as any).user?.name || (req as any).user?.login || '');
   const find = async (id: any) => (await pool.query("SELECT id, monthly, kind, title, to_char(month, 'YYYY-MM') AS month, to_char(until, 'YYYY-MM') AS until FROM club_expenses WHERE id = $1", [Number(id) || 0])).rows[0];
 
-  app.post('/api/admin/expenses', requireOffice, route('expense add', async (req, res) => {
+  app.post('/api/admin/expenses', requireOwner, route('expense add', async (req, res) => {
     const e = read(req.body);
     if (e.error) return res.status(400).json({ error: e.error });
     const { rows } = await insert(pool, e.month!, null, e.values!, author(req));
@@ -244,7 +244,7 @@ export function registerStats({ app, pool, requireOffice, route, log }: Deps) {
     res.json({ success: true, id: rows[0].id });
   }));
   // Щомісячна витрата змінюється з обраного місяця: минулі місяці лишаються як були.
-  app.put('/api/admin/expenses/:id', requireOffice, route('expense edit', async (req, res) => {
+  app.put('/api/admin/expenses/:id', requireOwner, route('expense edit', async (req, res) => {
     const e = read(req.body);
     if (e.error) return res.status(400).json({ error: e.error });
     const old = await find(req.params.id);
@@ -261,7 +261,7 @@ export function registerStats({ app, pool, requireOffice, route, log }: Deps) {
     log(req, 'Змінено витрату', 'expense', old.id, { month: e.month, kind: req.body.kind });
     res.json({ success: true });
   }));
-  app.delete('/api/admin/expenses/:id', requireOffice, route('expense delete', async (req, res) => {
+  app.delete('/api/admin/expenses/:id', requireOwner, route('expense delete', async (req, res) => {
     const month = String(req.query.month || '');
     const old = await find(req.params.id);
     if (!old || !/^20\d{2}-(0[1-9]|1[0-2])$/.test(month)) return res.status(404).json({ error: 'Витрату не знайдено' });
@@ -270,7 +270,7 @@ export function registerStats({ app, pool, requireOffice, route, log }: Deps) {
     log(req, 'Прибрано витрату', 'expense', old.id, { month, kind: old.kind });
     res.json({ success: true });
   }));
-  app.put('/api/admin/student-moves/:id', requireOffice, route('leave reason', async (req, res) => {
+  app.put('/api/admin/student-moves/:id', requireOwner, route('leave reason', async (req, res) => {
     const reason = req.body?.reason || null;
     if (reason && !REASONS.includes(reason)) return res.status(400).json({ error: 'Невідома причина' });
     const saved = await pool.query("UPDATE student_moves SET reason = $2 WHERE id = $1 AND kind = 'out'", [Number(req.params.id) || 0, reason]);

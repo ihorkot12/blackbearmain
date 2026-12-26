@@ -355,6 +355,7 @@ export const AdminPage = () => {
   const launchParams = getAdminLaunchParams();
   const [activeTab, setActiveTab] = useState(launchParams.tab);
   const [mustChange, setMustChange] = useState(false);
+  const [isOwner, setIsOwner] = useState(false);
   const [passwordOpen, setPasswordOpen] = useState(false);
   const [initialAction, setInitialAction] = useState<string | null>(launchParams.action);
   const mainContentRef = useRef<HTMLElement | null>(null);
@@ -467,6 +468,8 @@ export const AdminPage = () => {
         setUserName(data.name || 'Адміністратор');
         setCoachId(data.coach_id || null);
         setMustChange(data.must_change_password === true);
+        setIsOwner(data.is_owner === true);
+        if (!data.is_owner && activeTab === 'report') setActiveTab('dashboard');
         setAuthChecked(true);
         
         // If coach and activeTab is restricted, switch to first allowed tab
@@ -609,7 +612,7 @@ export const AdminPage = () => {
 
   const visibleGroups = menuGroups.map(group => ({
     ...group,
-    items: group.items.filter(item => item.roles.includes(role))
+    items: group.items.filter(item => item.roles.includes(role) && (item.id !== 'report' || isOwner))
   })).filter(group => group.items.length > 0);
 
   if (!authChecked) return (
@@ -874,7 +877,7 @@ export const AdminPage = () => {
             <div className="hidden items-center gap-4 lg:flex">
               <div className="text-right">
                 <p className="text-sm font-black uppercase tracking-tight">{userName}</p>
-                <p className="text-[10px] text-zinc-500 font-bold uppercase tracking-widest">{role === 'admin' ? 'Головний тренер' : 'Тренер'}</p>
+                <p className="text-[10px] text-zinc-500 font-bold uppercase tracking-widest">{isOwner ? 'Головний тренер' : role === 'admin' ? 'Адміністратор' : 'Тренер'}</p>
               </div>
               <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-red-600 to-red-900 flex items-center justify-center text-white font-black text-xl shadow-lg shadow-red-600/20">
                 {userName.charAt(0)}
@@ -894,12 +897,12 @@ export const AdminPage = () => {
               className="bb-motion-page"
             >
               {activeTab === 'dashboard' && <PushPrompt tokenKey="admin_token" />}
-              {activeTab === 'dashboard' && <AdminHome onOpen={handleQuickAction} role={role} />}
+              {activeTab === 'dashboard' && <AdminHome onOpen={handleQuickAction} role={role} owner={isOwner} />}
               {activeTab === 'shingi' && role === 'admin' && <AdminShinGi />}
               {activeTab === 'shop' && role === 'admin' && <AdminShop />}
               {activeTab === 'content' && <ContentEditor initialAction={initialAction} onActionComplete={() => setInitialAction(null)} />}
               {activeTab === 'audit_logs' && <Journal />}
-              {activeTab === 'report' && role === 'admin' && <ClubReport onOpen={handleQuickAction} />}
+              {activeTab === 'report' && isOwner && <ClubReport onOpen={handleQuickAction} />}
               {activeTab === 'trash' && role === 'admin' && <Trash />}
       {activeTab === 'leads' && <Leads />}
               {activeTab === 'crm' && <CRMFinance role={role} coachId={coachId} initialAction={initialAction} onActionComplete={() => setInitialAction(null)} />}
@@ -2066,11 +2069,11 @@ const AdminUsersEditor = () => {
           <li key={user.id} className="flex items-center gap-2 py-3 pl-5 pr-3">
             <div className="min-w-0 flex-1">
               <p className="truncate font-bold">{user.name || user.login}</p>
-              <p className="truncate text-sm text-zinc-400">{[user.role === 'admin' ? 'адміністратор' : 'тренер', user.login].join(', ')}</p>
+              <p className="truncate text-sm text-zinc-400">{[user.is_owner ? 'головний тренер' : user.role === 'admin' ? 'адміністратор' : 'тренер', user.login].join(', ')}</p>
               {user.role === 'coach' && !user.coach_id && <p className="text-sm font-semibold text-amber-300">Не привʼязаний: не бачить учнів</p>}
             </div>
             <button type="button" aria-label={`Змінити: ${user.name}`} onClick={() => { setEditingUser(user); setFormData({ ...user, coach_id: user.coach_id || '', password: '' }); setShowModal(true); }} className="flex h-12 w-12 items-center justify-center rounded-2xl border border-white/10 text-zinc-300"><Edit2 size={18} /></button>
-            <button type="button" aria-label={`Видалити: ${user.name}`} onClick={() => setConfirmDelete({ id: user.id, name: user.name })} className="flex h-12 w-12 items-center justify-center rounded-2xl border border-white/10 text-zinc-400"><Trash2 size={18} /></button>
+            {!user.is_owner && <button type="button" aria-label={`Видалити: ${user.name}`} onClick={() => setConfirmDelete({ id: user.id, name: user.name })} className="flex h-12 w-12 items-center justify-center rounded-2xl border border-white/10 text-zinc-400"><Trash2 size={18} /></button>}
           </li>
         ))}
       </ul>
@@ -2108,7 +2111,7 @@ const AdminUsersEditor = () => {
                     user.role === 'parent' ? 'bg-green-600/10 text-green-500' :
                     'bg-blue-600/10 text-blue-500'
                   }`}>
-                    {user.role === 'admin' ? 'Адмін' : 
+                    {user.is_owner ? 'Головний тренер' : user.role === 'admin' ? 'Адмін' : 
                      user.role === 'parent' ? 'Батьки' : 
                      'Тренер'}
                   </span>
@@ -2125,12 +2128,12 @@ const AdminUsersEditor = () => {
                     >
                       <Edit2 size={16} />
                     </button>
-                    <button 
+                    {!user.is_owner && <button 
                       onClick={() => setConfirmDelete({ id: user.id, name: user.name })}
                       className="p-3 bg-white/5 rounded-xl text-zinc-400 hover:text-red-500 hover:bg-red-600/10 transition-all"
                     >
                       <Trash2 size={16} />
-                    </button>
+                    </button>}
                   </div>
                 </td>
               </tr>

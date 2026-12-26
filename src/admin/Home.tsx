@@ -24,7 +24,7 @@ const Section = ({ title, more, onMore, children }: { title: string; more?: stri
 );
 
 /** Головна тренера: спочатку сьогоднішні заняття і те, що чекає рішення, потім цифри. */
-export const AdminHome = ({ onOpen, role }: { onOpen: Open; role: string }) => {
+export const AdminHome = ({ onOpen, role, owner }: { onOpen: Open; role: string; owner: boolean }) => {
   const coach = role === 'coach';
   const today = toDateInputValue();
   const [home, setHome] = useState<any>(null);
@@ -103,7 +103,7 @@ export const AdminHome = ({ onOpen, role }: { onOpen: Open; role: string }) => {
 
       <CoachRequestsPanel onChanged={load} />
 
-      {!coach && (
+      {owner && (
         <button type="button" onClick={() => onOpen('report')} className="flex min-h-16 w-full items-center justify-between gap-4 rounded-3xl bg-white px-5 py-3 text-left text-black">
           <span><span className="block text-lg font-bold">Звіт клубу</span><span className="block text-sm text-zinc-600">Прибуток, учні, тренери, успіхи й підказки</span></span>
           <ChevronRight size={22} className="shrink-0" />

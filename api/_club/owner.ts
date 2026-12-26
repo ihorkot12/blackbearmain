@@ -9,12 +9,15 @@ import { inTransaction } from '../_shared/points.js';
 type Deps = {
   app: express.Express;
   pool: any;
+  requireOwner: express.RequestHandler;
   requireOffice: express.RequestHandler;
   requireStaff: express.RequestHandler;
   logAuditAction: (...args: any[]) => any;
 };
 
 export const OWNER_SCHEMA = `
+  ALTER TABLE admin_users ADD COLUMN IF NOT EXISTS is_owner BOOLEAN NOT NULL DEFAULT FALSE;
+  CREATE UNIQUE INDEX IF NOT EXISTS admin_users_one_owner_idx ON admin_users (is_owner) WHERE is_owner;
   ALTER TABLE leads ADD COLUMN IF NOT EXISTS source TEXT;
   ALTER TABLE leads ADD COLUMN IF NOT EXISTS utm_campaign TEXT;
   ALTER TABLE leads ADD COLUMN IF NOT EXISTS preferred_days TEXT;
@@ -24,7 +27,7 @@ export const OWNER_SCHEMA = `
 `;
 const LEAD_STATUSES = ['new', 'contacted', 'trial', 'converted', 'rejected'];
 
-export function registerOwner({ app, pool, requireOffice, requireStaff, logAuditAction }: Deps) {
+export function registerOwner({ app, pool, requireOwner, requireOffice, requireStaff, logAuditAction }: Deps) {
   const route = (label: string, run: (req: express.Request, res: express.Response) => Promise<any>): express.RequestHandler => async (req, res) => {
     try { await run(req, res); } catch (error) {
       console.error(`${label} failed:`, error);
@@ -35,7 +38,7 @@ export function registerOwner({ app, pool, requireOffice, requireStaff, logAudit
     logAuditAction((req as any).user?.id || null, (req as any).user?.role || 'admin', text, kind, id, details);
 
   // ---------- Звіт клубу ----------
-  app.get('/api/admin/club-report', requireOffice, route('club report', async (req, res) => {
+  app.get('/api/admin/club-report', requireOwner, route('club report', async (req, res) => {
     const today = kyivToday();
     const asked = /^(\d{4})-(\d{2})$/.exec(String(req.query.month || ''));
     const year = asked ? Number(asked[1]) : today.year;
@@ -121,7 +124,7 @@ export function registerOwner({ app, pool, requireOffice, requireStaff, logAudit
     });
   }));
 
-  registerStats({ app, pool, requireOffice, route, log });
+  registerStats({ app, pool, requireOwner, route, log });
 
   // ---------- Заявки ----------
   app.put('/api/leads/:id', requireOffice, route('lead save', async (req, res) => {

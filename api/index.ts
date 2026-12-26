@@ -755,6 +755,12 @@ async function initDb() {
       }
     }
 
+    // Власник клубу один: його акаунт відкриває «Звіт клубу», інші адміністратори цього не бачать і його акаунт не змінюють.
+    await client.query(`UPDATE admin_users SET is_owner = TRUE WHERE NOT EXISTS (SELECT 1 FROM admin_users WHERE is_owner)
+      AND id = (SELECT id FROM admin_users WHERE role = 'admin' ORDER BY LOWER(TRIM(login)) = LOWER($1) DESC, id LIMIT 1)`, [(process.env.ADMIN_LOGIN || 'ihorkot12').trim()]);
+    await client.query(`UPDATE admin_users a SET coach_id = c.id FROM coaches c WHERE a.is_owner AND a.coach_id IS NULL
+      AND LOWER(TRIM(a.name)) IN (LOWER(TRIM(c.name)), LOWER(SPLIT_PART(TRIM(c.name), ' ', 2) || ' ' || SPLIT_PART(TRIM(c.name), ' ', 1)))`);
+
     // Seed initial groups if empty
     const groupRes = await client.query("SELECT COUNT(*) as count FROM groups");
     if (parseInt(groupRes.rows[0].count) === 0) {
@@ -1176,6 +1182,22 @@ async function startServer() {
       if ((req as any).user?.role === 'coach') return res.status(403).json({ error: 'Це може лише адміністратор' });
       next();
     });
+  };
+
+  // Кабінет власника: лише акаунт головного тренера. Роль «адміністратор» сюди не пускає.
+  const requireOwner = (req: express.Request, res: express.Response, next: express.NextFunction) => {
+    requireOffice(req, res, () => {
+      if ((req as any).user?.is_owner !== true) return res.status(403).json({ error: 'Цей розділ бачить лише головний тренер' });
+      next();
+    });
+  };
+  // Інакше інший адміністратор міг би поставити власнику новий пароль і зайти замість нього.
+  const guardOwnerAccount = async (req: express.Request, res: express.Response, next: express.NextFunction) => {
+    try {
+      const target = await pool.query('SELECT is_owner FROM admin_users WHERE id = $1', [Number(req.params.id) || 0]);
+      if (target.rows[0]?.is_owner && (req as any).user?.is_owner !== true) return res.status(403).json({ error: 'Акаунт головного тренера змінює лише він сам' });
+      next();
+    } catch (e) { console.error('Owner guard failed:', e); res.status(500).json({ error: 'Не вдалося перевірити права' }); }
   };
 
   const getParentParticipantId = async (req: express.Request): Promise<number | null> => {
@@ -4591,6 +4613,7 @@ async function startServer() {
       role: user?.role || 'admin',
       name: user?.name,
       coach_id: user?.coach_id || null,
+      is_owner: user?.is_owner === true,
       must_change_password: user?.password_weak === true
     });
   });
@@ -4599,7 +4622,7 @@ async function startServer() {
   app.get("/api/admin/users", requireStaff, async (req, res) => {
     if ((req as any).user.role !== 'admin') return res.status(403).json({ error: "Forbidden" });
     try {
-      const result = await pool.query("SELECT id, login, role, name, coach_id FROM admin_users ORDER BY id ASC");
+      const result = await pool.query("SELECT id, login, role, name, coach_id, is_owner FROM admin_users ORDER BY id ASC");
       res.json(result.rows);
     } catch (e) {
       res.status(500).json({ error: "Failed to fetch admin users" });
@@ -4634,7 +4657,7 @@ async function startServer() {
     } catch (e) { staffError(res, e); }
   });
 
-  app.put("/api/admin/users/:id", requireAdmin, async (req, res) => {
+  app.put("/api/admin/users/:id", requireAdmin, guardOwnerAccount, async (req, res) => {
     const id = Number(req.params.id) || 0;
     const form = staffForm(req.body);
     if ('error' in form) return res.status(400).json({ error: form.error });
@@ -4649,7 +4672,7 @@ async function startServer() {
     } catch (e) { staffError(res, e); }
   });
 
-  app.delete("/api/admin/users/:id", requireAdmin, async (req, res) => {
+  app.delete("/api/admin/users/:id", requireAdmin, guardOwnerAccount, async (req, res) => {
     const id = Number(req.params.id) || 0;
     if (id === Number((req as any).user?.id)) return res.status(409).json({ error: 'Свій акаунт видалити не можна' });
     try {
@@ -4726,7 +4749,7 @@ async function startServer() {
     sendAdminTelegram: (text) => sendTelegramMessage(text),
     sendCoachTelegram: (chatId, text) => sendCoachTelegramBotMessage(chatId, text),
   });
-  registerOwner({ app, pool, requireOffice, requireStaff, logAuditAction });
+  registerOwner({ app, pool, requireOwner, requireOffice, requireStaff, logAuditAction });
   registerStaffHome({ app, pool, requireStaff, canAccessParticipant, logAuditAction, notifyParent: (id, type, message) => notifyParent(id, type, message, undefined, true) });
   registerClubEvents({ app, pool, requireStaff, getParentParticipantId, getParentFamilyParticipantIds, logAuditAction, notifyParent: (id, type, message) => notifyParent(id, type, message, undefined, true) });
   registerDocumentsAndHealth({ app, pool, requireStaff, requireAdmin, getParentParticipantId, getParentFamilyParticipantIds, notifyParent: (id, type, message) => notifyParent(id, type, message), logAuditAction });
@@ -7798,66 +7821,6 @@ async function startServer() {
     } catch (e) {
       console.error('Failed to send message:', e);
       res.status(500).json({ error: "Failed to send message" });
-    }
-  });
-
-  // Admin Users Management
-  app.get("/api/admin/users", requireAdmin, async (req, res) => {
-    if (!pool) return res.json([]);
-    try {
-      const result = await pool.query("SELECT id, login, role, name, coach_id FROM admin_users ORDER BY name ASC");
-      res.json(result.rows);
-    } catch (e) {
-      res.status(500).json({ error: "Failed to fetch users" });
-    }
-  });
-
-  app.post("/api/admin/users", requireAdmin, async (req, res) => {
-    if (!pool) return res.status(500).json({ error: "DB error" });
-    const { login, password, role, name, coach_id } = req.body;
-    try {
-      const hashedPassword = await bcrypt.hash(password, 10);
-      const result = await pool.query(
-        "INSERT INTO admin_users (login, password, role, name, coach_id) VALUES ($1, $2, $3, $4, $5) RETURNING id",
-        [login, hashedPassword, role, name, coach_id || null]
-      );
-      res.json(result.rows[0]);
-    } catch (e) {
-      res.status(500).json({ error: "Failed to create user" });
-    }
-  });
-
-  app.put("/api/admin/users/:id", requireAdmin, async (req, res) => {
-    if (!pool) return res.status(500).json({ error: "DB error" });
-    const { login, password, role, name, coach_id } = req.body;
-    const { id } = req.params;
-    try {
-      if (password) {
-        const hashedPassword = await bcrypt.hash(password, 10);
-        await pool.query(
-          "UPDATE admin_users SET login = $1, password = $2, role = $3, name = $4, coach_id = $5 WHERE id = $6",
-          [login, hashedPassword, role, name, coach_id || null, id]
-        );
-      } else {
-        await pool.query(
-          "UPDATE admin_users SET login = $1, role = $2, name = $3, coach_id = $4 WHERE id = $5",
-          [login, role, name, coach_id || null, id]
-        );
-      }
-      res.json({ success: true });
-    } catch (e) {
-      res.status(500).json({ error: "Failed to update user" });
-    }
-  });
-
-  app.delete("/api/admin/users/:id", requireAdmin, async (req, res) => {
-    if (!pool) return res.status(500).json({ error: "DB error" });
-    const { id } = req.params;
-    try {
-      await pool.query("DELETE FROM admin_users WHERE id = $1", [id]);
-      res.json({ success: true });
-    } catch (e) {
-      res.status(500).json({ error: "Failed to delete user" });
     }
   });
 
