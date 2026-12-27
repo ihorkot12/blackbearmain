@@ -144,6 +144,41 @@ const ProductForm = ({ draft, onClose, onSaved }: { draft: Draft; onClose: () =>
   );
 };
 
+// Шеврон і вишивка імені на доґі: порожнє поле означає «ціну називає тренер»
+const DogiPrices = () => {
+  const [v, setV] = useState<{ patch: string; name: string } | null>(null);
+  const [note, setNote] = useState('');
+  useEffect(() => {
+    fetch('/api/shop/dogi').then((r) => r.json()).then((d) => setV({ patch: d.extras?.patch?.toString() ?? '', name: d.extras?.name?.toString() ?? '' })).catch(() => setNote('Не вдалося завантажити ціни'));
+  }, []);
+  const save = async () => {
+    if (!v) return;
+    setNote('Зберігаємо…');
+    const res = await fetch('/api/admin/shop/dogi', { method: 'PUT', headers: authHeaders(), body: JSON.stringify(v) });
+    const data = await res.json().catch(() => ({}));
+    setNote(res.ok ? 'Збережено' : data.error || 'Не вдалося зберегти');
+  };
+  return (
+    <div className="rounded-2xl border border-white/10 bg-zinc-950 p-4">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="font-bold">Доґі на сторінці мерчу</p>
+        <a href="/merch" target="_blank" rel="noreferrer" className="text-sm text-zinc-400 underline underline-offset-4">Відкрити сторінку</a>
+      </div>
+      <p className="mt-1 text-sm text-zinc-500">Ціни кімоно й пояса вже стоять. Тут додай ціну шеврона і вишивки. Порожнє поле: ціну називає тренер.</p>
+      <div className="mt-3 grid gap-3 sm:grid-cols-[1fr_1fr_auto]">
+        {(['patch', 'name'] as const).map((k) => (
+          <label key={k} className="text-xs text-zinc-500">
+            {k === 'patch' ? 'Шеврон, грн' : 'Вишивка імені, грн'}
+            <input className={`${field} mt-1`} inputMode="numeric" value={v?.[k] ?? ''} disabled={!v} onChange={(e) => setV((x) => x && { ...x, [k]: e.target.value.replace(/\D/g, '') })} />
+          </label>
+        ))}
+        <button onClick={save} disabled={!v} className="min-h-11 self-end rounded-xl bg-white px-5 text-sm font-bold text-black disabled:opacity-50">Зберегти</button>
+      </div>
+      {note && <p className="mt-2 text-sm text-zinc-400" role="status">{note}</p>}
+    </div>
+  );
+};
+
 export const AdminShop = () => {
   const [tab, setTab] = useState<'orders' | 'products'>('orders');
   const [products, setProducts] = useState<ShopProduct[]>([]);
@@ -210,6 +245,8 @@ export const AdminShop = () => {
 
       {loading && <div className="h-32 rounded-2xl bg-zinc-900 animate-pulse" />}
 
+      {tab === 'products' && <DogiPrices />}
+
       {!loading && tab === 'products' && (
         products.length === 0 ? (
           <div className="py-16 text-center rounded-2xl border border-dashed border-white/10">
@@ -263,6 +300,7 @@ export const AdminShop = () => {
                     {o.delivery === 'nova_poshta' ? `Нова пошта: ${o.np_city}, ${o.np_branch}` : 'Самовивіз у клубі'}
                     {o.comment ? `. ${o.comment}` : ''}
                   </p>
+                  {o.options && <p className="text-sm text-zinc-300">{o.options}</p>}
                   <p className="text-xs text-zinc-600 mt-1">{new Date(o.created_at).toLocaleString('uk-UA')}</p>
                 </div>
                 <select

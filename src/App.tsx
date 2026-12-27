@@ -25,6 +25,7 @@ const AppEntry = lazy(() => import('./AppEntry'));
 const AccountDelete = lazy(() => import('./AccountDelete'));
 const DocumentsPage = lazy(() => import('./club/ClubDocs').then(m => ({ default: m.DocumentsPage })));
 const ShopPage = lazy(() => import('./shop/ShopPage'));
+const MerchPage = lazy(() => import('./merch/MerchPage'));
 const ShopOrderPage = lazy(() => import('./shop/ShopPage').then((m) => ({ default: m.ShopOrderPage })));
 
 import { MainLanding } from './MainLanding';
@@ -169,6 +170,7 @@ export default function App() {
           <Route path="/account/delete" element={<AccountDelete />} />
           <Route path="/documents" element={<DocumentsPage />} />
           <Route path="/documents/:key" element={<DocumentsPage />} />
+          <Route path="/merch" element={<MerchPage />} />
           <Route path="/shop" element={<ShopPage />} />
           <Route path="/shop/order/:reference" element={<ShopOrderPage />} />
           <Route path="/login" element={<Portal />} />

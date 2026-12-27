@@ -8,7 +8,7 @@ import { ChevronRight } from 'lucide-react';
 const rows = [
   { path: '/auth?role=admin', title: 'Тренер, менеджер, адмін', hint: 'Журнал, групи, оплати' },
   { path: '/register-member', title: 'Записати дитину', hint: 'Анкета нового учня, 3 хвилини' },
-  { path: '/shop', title: 'Магазин клубу', hint: 'Кімоно, пояси, форма' },
+  { path: '/merch', title: 'Доґі і мерч', hint: 'Кімоно з шевроном та іменем' },
 ];
 
 export const AppHome = () => {

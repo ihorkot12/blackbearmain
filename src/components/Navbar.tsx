@@ -60,6 +60,7 @@ export const Navbar = () => {
     },
     { name: 'Тренери', href: '#coach' },
     { name: 'Розклад', href: '#schedule' },
+    { name: 'Доґі', href: '/merch' },
     { name: 'Контакти', href: '#contact' },
   ];
   // Гра з Кумою: статична сторінка public/kuma, тому звичайне посилання, не <Link>

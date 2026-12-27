@@ -24,6 +24,7 @@ export type ShopOrder = {
   np_city: string | null;
   np_branch: string | null;
   comment: string | null;
+  options?: string | null;
   status: 'new' | 'awaiting_payment' | 'paid' | 'ready' | 'done' | 'cancelled';
   page_url: string | null;
   created_at: string;

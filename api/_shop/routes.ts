@@ -5,6 +5,7 @@ import crypto from 'crypto';
 import fetch from 'node-fetch';
 import rateLimit from 'express-rate-limit';
 import { grossUp, parseFeePercent, payReturnUrl } from '../_shared/card-fee.js';
+import { DOGI_LINES, cleanDogiName, dogiQuote, type DogiChoice, type DogiExtras, type DogiLine } from '../_shared/dogi.js';
 import { sendPushToRole } from '../_shared/web-push.js';
 
 type Deps = {
@@ -68,6 +69,8 @@ export function ensureShopSchema(pool: any) {
         created_at TIMESTAMPTZ DEFAULT NOW(),
         updated_at TIMESTAMPTZ DEFAULT NOW()
       )`);
+      await pool.query('ALTER TABLE shop_orders ADD COLUMN IF NOT EXISTS options TEXT');
+      await pool.query(`CREATE TABLE IF NOT EXISTS shop_settings (key TEXT PRIMARY KEY, value TEXT, updated_at TIMESTAMPTZ DEFAULT NOW())`);
       await pool.query('CREATE INDEX IF NOT EXISTS shop_orders_invoice_idx ON shop_orders (invoice_id)');
     })().catch((error) => {
       schemaReady = null;
@@ -75,6 +78,16 @@ export function ensureShopSchema(pool: any) {
     });
   }
   return schemaReady;
+}
+
+async function getDogiExtras(pool: any): Promise<DogiExtras> {
+  const result = await pool.query(`SELECT key, value FROM shop_settings WHERE key IN ('dogi_patch', 'dogi_name')`);
+  const read = (key: string) => {
+    const raw = result.rows.find((row: any) => row.key === key)?.value;
+    const value = Number(raw);
+    return raw === undefined || raw === null || raw === '' || !Number.isFinite(value) || value < 0 ? null : Math.round(value);
+  };
+  return { patch: read('dogi_patch'), name: read('dogi_name') };
 }
 
 async function getMonoToken(pool: any) {
@@ -129,6 +142,7 @@ const orderView = (row: any) => ({
   np_city: row.np_city,
   np_branch: row.np_branch,
   comment: row.comment,
+  options: row.options || null,
   status: row.status,
   page_url: row.status === 'awaiting_payment' ? row.page_url : null,
   created_at: row.created_at,
@@ -160,6 +174,7 @@ export async function applyShopInvoiceStatus(
       const o = updated.rows[0];
       await notify(
         `<b>Оплачено замовлення мерчу №${o.id}</b>\n${esc(o.product_title)}${o.size ? `, розмір ${esc(o.size)}` : ''} × ${o.qty}\n` +
+        (o.options ? `${esc(o.options)}\n` : '') +
         `Сума: ${o.total_uah} грн\n${esc(o.customer_name)}, ${esc(o.phone)}\n` +
         (o.delivery === 'nova_poshta' ? `Нова пошта: ${esc(o.np_city)}, ${esc(o.np_branch)}` : 'Самовивіз у клубі')
       ).catch(() => {});
@@ -218,6 +233,13 @@ export function registerShopRoutes({ app, pool, requireAuth, requireAdmin, sendT
     res.send(Buffer.from(match[2], 'base64'));
   }));
 
+  // Доґі: ціни виробів у спільній таблиці, шеврон і вишивка з адмінки, відсоток банку тут же
+  app.get('/api/shop/dogi', withSchema(async (_req: any, res: any) => {
+    const [extras, token] = await Promise.all([getDogiExtras(pool), getMonoToken(pool)]);
+    res.setHeader('Cache-Control', 'no-store');
+    res.json({ extras, feePercent: shopFeePercent(), card: Boolean(token) });
+  }));
+
   app.post('/api/shop/orders', orderLimiter, withSchema(async (req: any, res: any) => {
     const body = req.body || {};
     const productId = Number(body.productId);
@@ -229,9 +251,10 @@ export function registerShopRoutes({ app, pool, requireAuth, requireAdmin, sendT
     const npBranch = clean(body.npBranch, 120);
     const comment = clean(body.comment, 500);
     const size = clean(body.size, 20);
+    const isDogi = body.kind === 'dogi';
 
     if (clean(body.website)) return res.json({ success: true }); // пастка для ботів
-    if (!Number.isInteger(productId)) return res.status(400).json({ error: 'Оберіть товар' });
+    if (!isDogi && !Number.isInteger(productId)) return res.status(400).json({ error: 'Оберіть товар' });
     if (name.length < 2 || !/\p{L}.*\p{L}/u.test(name)) return res.status(400).json({ error: 'Вкажіть імʼя' });
     const digits = phone.replace(/\D/g, '');
     if (digits.length < 9 || digits.length > 15) return res.status(400).json({ error: 'Вкажіть номер телефону' });
@@ -239,11 +262,26 @@ export function registerShopRoutes({ app, pool, requireAuth, requireAdmin, sendT
       return res.status(400).json({ error: 'Вкажіть місто і відділення Нової пошти' });
     }
 
-    const productResult = await pool.query('SELECT * FROM shop_products WHERE id = $1 AND is_active = TRUE', [productId]);
-    const product = productResult.rows[0];
-    if (!product) return res.status(404).json({ error: 'Товар більше не продається' });
-    const sizes: string[] = Array.isArray(product.sizes) ? product.sizes : [];
-    if (sizes.length && !sizes.includes(size)) return res.status(400).json({ error: 'Оберіть розмір' });
+    let product: { id: number | null; title: string; price_uah: number };
+    let options: string | null = null;
+    let payOnline = true;
+    if (isDogi) {
+      const line = String(body.line || '') as DogiLine;
+      if (!Object.prototype.hasOwnProperty.call(DOGI_LINES, line)) return res.status(400).json({ error: 'Оберіть модель доґі' });
+      const choice: DogiChoice = { line, size, qty, belt: clean(body.belt, 12) || null, patch: body.patch === true, name: cleanDogiName(body.nameText) };
+      const quoteDogi = dogiQuote(choice, await getDogiExtras(pool));
+      if (!quoteDogi.ok) return res.status(400).json({ error: 'Оберіть розмір' });
+      product = { id: null, title: quoteDogi.title, price_uah: quoteDogi.unit };
+      options = quoteDogi.items.slice(1).map((i) => (i.sum === null ? `${i.label} (ціну називає тренер)` : `${i.label}, ${i.sum} грн`)).join('; ') || null;
+      payOnline = body.pay !== 'club' && !quoteDogi.confirm;
+    } else {
+      const productResult = await pool.query('SELECT * FROM shop_products WHERE id = $1 AND is_active = TRUE', [productId]);
+      const row = productResult.rows[0];
+      if (!row) return res.status(404).json({ error: 'Товар більше не продається' });
+      const sizes: string[] = Array.isArray(row.sizes) ? row.sizes : [];
+      if (sizes.length && !sizes.includes(size)) return res.status(400).json({ error: 'Оберіть розмір' });
+      product = { id: row.id, title: row.title, price_uah: Number(row.price_uah) };
+    }
 
     let participantId: number | null = null;
     const auth = String(req.headers?.authorization || '');
@@ -258,21 +296,22 @@ export function registerShopRoutes({ app, pool, requireAuth, requireAdmin, sendT
 
     const baseTotal = Number(product.price_uah) * qty;
     const reference = `shop_${Date.now()}_${crypto.randomBytes(6).toString('hex')}`;
-    const monoToken = await getMonoToken(pool);
+    const monoToken = payOnline ? await getMonoToken(pool) : '';
     const quote = monoToken ? grossUp(baseTotal, shopFeePercent()) : { total_uah: baseTotal, fee_uah: 0 };
 
     const inserted = await pool.query(
       `INSERT INTO shop_orders (reference, product_id, product_title, size, qty, price_uah, total_uah, fee_uah,
-         customer_name, phone, participant_id, delivery, np_city, np_branch, comment, status)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16) RETURNING *`,
+         customer_name, phone, participant_id, delivery, np_city, np_branch, comment, status, options)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17) RETURNING *`,
       [reference, product.id, product.title, size || null, qty, product.price_uah, quote.total_uah, quote.fee_uah,
         name, phone, participantId, delivery, npCity || null, npBranch || null, comment || null,
-        monoToken ? 'awaiting_payment' : 'new']
+        monoToken ? 'awaiting_payment' : 'new', options]
     );
     let order = inserted.rows[0];
 
     const summary =
       `<b>Нове замовлення мерчу №${order.id}</b>\n${esc(order.product_title)}${order.size ? `, розмір ${esc(order.size)}` : ''} × ${order.qty}\n` +
+      (options ? `${esc(options)}\n` : '') +
       `Сума: ${order.total_uah} грн${monoToken ? ' (очікує оплату карткою)' : ' (оплата при отриманні)'}\n` +
       `${esc(name)}, ${esc(phone)}\n` +
       (delivery === 'nova_poshta' ? `Нова пошта: ${esc(npCity)}, ${esc(npBranch)}` : 'Самовивіз у клубі') +
@@ -346,7 +385,7 @@ export function registerShopRoutes({ app, pool, requireAuth, requireAdmin, sendT
     }
     res.setHeader('Cache-Control', 'no-store');
     // Публічне посилання на замовлення: без імені, телефону й адреси покупця.
-    const { customer_name: _n, phone: _p, np_city: _c, np_branch: _b, comment: _m, ...publicOrder } = orderView(order);
+    const { customer_name: _n, phone: _p, np_city: _c, np_branch: _b, comment: _m, options: _o, ...publicOrder } = orderView(order);
     res.json({ order: publicOrder });
   }));
 
@@ -413,6 +452,19 @@ export function registerShopRoutes({ app, pool, requireAuth, requireAdmin, sendT
     // Замовлення зберігають назву і ціну, тому товар можна прибрати без втрати історії.
     await pool.query('DELETE FROM shop_products WHERE id = $1', [id]);
     res.json({ success: true });
+  }));
+
+  app.put('/api/admin/shop/dogi', requireAdmin, withSchema(async (req: any, res: any) => {
+    for (const [key, field] of [['dogi_patch', 'patch'], ['dogi_name', 'name']] as const) {
+      const raw = req.body?.[field];
+      const value = raw === null || raw === '' || raw === undefined ? null : Math.round(Number(raw));
+      if (value !== null && (!Number.isFinite(value) || value < 0 || value > 10000)) return res.status(400).json({ error: 'Вкажіть ціну числом' });
+      await pool.query(
+        `INSERT INTO shop_settings (key, value, updated_at) VALUES ($1, $2, NOW()) ON CONFLICT (key) DO UPDATE SET value = $2, updated_at = NOW()`,
+        [key, value === null ? null : String(value)]
+      );
+    }
+    res.json({ success: true, extras: await getDogiExtras(pool) });
   }));
 
   app.get('/api/admin/shop/orders', requireAdmin, withSchema(async (_req: any, res: any) => {

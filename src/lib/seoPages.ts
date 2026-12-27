@@ -81,6 +81,16 @@ export const PAGE_SEO: Record<string, PageSeo> = {
     image: `${SITE_URL}/og/personal.jpg`,
     imageAlt: 'Персональні тренування з карате для дорослих у Києві — Ігор Котляревський, 3 дан'
   },
+  '/merch': {
+    path: '/merch',
+    title: 'Кімоно для карате в Києві: доґі Шінкіокушинкай | Black Bear Dojo',
+    description:
+      'Доґі Шінкіокушинкай для дітей і дорослих від 1710 грн. Клубний шеврон, імʼя на комірі, пояси. Покрути модель у 3D, обери розмір за таблицею і замов онлайн.',
+    keywords:
+      'кімоно для карате київ, доґі кіокушин, кімоно шінкіокушинкай, купити кімоно карате дитяче, пояс карате, кімоно з вишивкою імені, black bear dojo мерч',
+    image: 'https://shin-karate.kyiv.ua/dogi/og.jpg',
+    imageAlt: 'Біле доґі Шінкіокушинкай з шевроном Black Bear Dojo'
+  },
   '/encyclopedia': {
     path: '/encyclopedia',
     title: 'Нормативи на пояси Кіокушинкай | Black Bear Dojo',
