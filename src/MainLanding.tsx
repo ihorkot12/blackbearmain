@@ -23,6 +23,7 @@ import {
 } from 'lucide-react';
 import SEO, { SITE_URL } from './components/SEO';
 import { PAGE_SEO } from './lib/seoPages';
+import { DOGI_LINES } from '../api/_shared/dogi';
 import { clubGraph, faqPage } from './lib/structuredData';
 import { startEngagementTracking } from './lib/engagement';
 import { resizedImage } from './lib/images';
@@ -250,6 +251,24 @@ function KumaLinks({ className = '' }: { className?: string }) {
         </a>
       ))}
     </nav>
+  );
+}
+
+const MERCH_FROM = Math.min(...Object.values(DOGI_LINES).flatMap((l) => l.sizes.map((x) => x.price)));
+
+/** Мерч у рамці на першому екрані: там, де меню сховане за кнопкою. */
+function MerchCard({ className = '' }: { className?: string }) {
+  return (
+    <Link
+      to="/merch"
+      className={`group relative flex min-h-[124px] flex-col justify-center overflow-hidden rounded-2xl border-2 border-red-600 bg-black p-4 transition-colors hover:border-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white ${className}`}
+    >
+      <img src="/dogi/card.webp" alt="" width={780} height={600} decoding="async" className="absolute inset-y-0 right-0 h-full w-[52%] object-cover object-top" />
+      <span aria-hidden className="absolute inset-0 bg-gradient-to-r from-black via-black/75 via-50% to-transparent" />
+      <span className="relative text-2xl font-black uppercase leading-none tracking-tight text-white">Мерч</span>
+      <span className="relative mt-2 max-w-[55%] text-sm leading-snug text-zinc-200">Доґі з твоїм імʼям і клубним шевроном</span>
+      <span className="relative mt-1.5 text-sm font-bold text-white">від {MERCH_FROM.toLocaleString('uk-UA')} грн</span>
+    </Link>
   );
 }
 
@@ -518,7 +537,8 @@ export const MainLanding = ({ initialContent }: { initialContent: any }) => {
 
               {/* швидкий вхід у дитячу гру та енциклопедію: на телефоні під кнопкою запису */}
               <Reveal delay={0.28} className="lg:hidden">
-                <KumaLinks className="mb-10" />
+                <KumaLinks className="mb-3" />
+                <MerchCard className="mb-10" />
               </Reveal>
 
               <Reveal delay={0.32}>
@@ -535,7 +555,8 @@ export const MainLanding = ({ initialContent }: { initialContent: any }) => {
 
             <div className="relative lg:ml-auto lg:w-full lg:max-w-[440px] lg:pb-28 xl:max-w-[470px]">
               {/* на компʼютері ті самі два входи стоять над фото, у межах першого екрана */}
-              <KumaLinks className="mb-5 max-lg:hidden" />
+              <KumaLinks className="mb-3 max-lg:hidden min-[1380px]:mb-5" />
+              <MerchCard className="mb-5 max-lg:hidden min-[1380px]:hidden" />
               <motion.div
                 className="relative hidden lg:block"
                 initial={reduce ? false : { opacity: 0, x: 40 }}

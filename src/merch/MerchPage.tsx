@@ -29,7 +29,7 @@ export const MerchPage = () => {
   const [nameRaw, setNameRaw] = useState('');
   const [qty, setQty] = useState(1);
   const [pay, setPay] = useState<'online' | 'club'>('online');
-  const [info, setInfo] = useState<{ extras: DogiExtras; feePercent: number; card: boolean } | null>(null);
+  const [info, setInfo] = useState<{ extras: DogiExtras; feePercent: number; card: boolean; coaches?: { id: number; name: string }[] } | null>(null);
   const [look, setLook] = useState<{ id: BoyLook; n: number } | null>(null);
   const [person, setPerson] = useState(() => {
     try { return localStorage.getItem('parent_name') || ''; } catch { return ''; }
@@ -39,6 +39,7 @@ export const MerchPage = () => {
   const [npCity, setNpCity] = useState('');
   const [npBranch, setNpBranch] = useState('');
   const [comment, setComment] = useState('');
+  const [coach, setCoach] = useState<number | null>(null); // 0: ще не займається або не знає
   const [website, setWebsite] = useState('');
   const [sending, setSending] = useState(false);
   const [error, setError] = useState('');
@@ -50,7 +51,7 @@ export const MerchPage = () => {
     fetch('/api/shop/products').then((r) => (r.ok ? r.json() : [])).then((d) => setGoods(Array.isArray(d) ? d : d.products ?? [])).catch(() => {});
   }, []);
 
-  const def = DOGI_LINES[line];
+  const def = DOGI_LINES[line], coaches = info?.coaches ?? [];
   const extras = info?.extras ?? { patch: null, name: null };
   const name = cleanDogiName(nameRaw);
   const quote = useMemo(() => dogiQuote({ line, size, qty, belt, patch, name }, extras), [line, size, qty, belt, patch, name, extras]);
@@ -71,6 +72,11 @@ export const MerchPage = () => {
       setError('Обери розмір');
       return;
     }
+    if (coaches.length && coach === null) {
+      setError('Обери тренера');
+      coachBox.current?.scrollIntoView({ block: 'center' });
+      return;
+    }
     setSending(true);
     try {
       const headers: Record<string, string> = { 'Content-Type': 'application/json' };
@@ -81,7 +87,7 @@ export const MerchPage = () => {
       const res = await fetch('/api/shop/orders', {
         method: 'POST',
         headers,
-        body: JSON.stringify({ kind: 'dogi', line, size, qty, belt, patch, nameText: name, pay: online ? 'online' : 'club', name: person, phone, delivery, npCity, npBranch, comment, website, app: isNative() }),
+        body: JSON.stringify({ kind: 'dogi', line, size, qty, belt, patch, nameText: name, pay: online ? 'online' : 'club', name: person, phone, delivery, npCity, npBranch, comment, coachId: coach || undefined, website, app: isNative() }),
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data.error || 'Не вдалося оформити замовлення');
@@ -99,6 +105,7 @@ export const MerchPage = () => {
   // нижня панель на телефоні: ціна й наступний крок завжди під рукою, біля самої кнопки замовлення ховається
   const pick = useRef<HTMLElement>(null), order = useRef<HTMLDivElement>(null), total = useRef<HTMLElement>(null), beltBox = useRef<HTMLFieldSetElement>(null), nameBox = useRef<HTMLDivElement>(null);
   const [seen, setSeen] = useState(false); // дійшли до напису на куртці
+  const coachBox = useRef<HTMLFieldSetElement>(null);
   const [atTotal, setAtTotal] = useState(false);
   useEffect(() => {
     setAtTotal(false);
@@ -204,6 +211,18 @@ export const MerchPage = () => {
               <button type="button" aria-label="Більше" onClick={() => setQty((q) => Math.min(10, q + 1))} className="flex h-12 w-12 items-center justify-center"><Plus size={18} /></button>
             </div>
           </div>
+
+          {coaches.length > 0 && (
+            <fieldset ref={coachBox} aria-invalid={error === 'Обери тренера'}>
+              <legend className={legend}>Тренер</legend>
+              <div className="grid gap-2 sm:grid-cols-2">
+                {[...coaches, { id: 0, name: 'Ще не займаюсь у клубі' }].map((c) => (
+                  <button key={c.id} type="button" aria-pressed={coach === c.id} onClick={() => { setCoach(c.id); setError(''); }} className={`${chip(coach === c.id)} py-2 text-left`}>{c.name}</button>
+                ))}
+              </div>
+              <p className={`mt-2 text-sm ${error === 'Обери тренера' ? 'text-red-400' : 'text-zinc-400'}`}>{error === 'Обери тренера' ? 'Обери, у кого займається той, для кого доґі.' : 'У кого займається той, для кого доґі.'}</p>
+            </fieldset>
+          )}
 
           <fieldset className="space-y-3">
             <legend className={legend}>Кому і куди</legend>

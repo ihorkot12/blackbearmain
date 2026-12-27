@@ -115,7 +115,7 @@ export const Navbar = () => {
           </Link>
 
           {/* Desktop Nav */}
-          <div className="hidden min-[1380px]:flex items-center gap-[13px] 2xl:gap-5">
+          <div className="hidden min-[1380px]:flex items-center gap-[11px] 2xl:gap-5">
             {navLinks.map((link) => {
               if (link.subItems) {
                 const isDropdownOpen = openDropdown === link.name;
@@ -157,6 +157,18 @@ export const Navbar = () => {
                       </div>
                     </div>
                   </div>
+                );
+              }
+
+              if (link.href === '/merch') {
+                return (
+                  <Link
+                    key={link.name}
+                    to={link.href}
+                    className="flex min-h-9 items-center whitespace-nowrap rounded-lg border-2 border-red-600 px-2.5 text-[11px] font-black uppercase tracking-[0.05em] text-white transition-colors duration-300 hover:bg-red-600 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
+                  >
+                    {link.name}
+                  </Link>
                 );
               }
 
@@ -259,7 +271,15 @@ export const Navbar = () => {
 
             <div className="flex-1 overflow-y-auto py-8 px-6 pb-28">
               <div className="flex flex-col gap-6">
-                {navLinks.map((link, idx) => {
+                <Link
+                  to="/merch"
+                  onClick={() => setIsMenuOpen(false)}
+                  className="px-4 py-5 rounded-2xl border-2 border-red-600 text-2xl font-black text-white uppercase tracking-tight flex items-center justify-between active:bg-red-600 transition-colors"
+                >
+                  Мерч
+                  <ChevronDown size={20} aria-hidden="true" className="-rotate-90" />
+                </Link>
+                {navLinks.filter((link) => link.href !== '/merch').map((link) => {
                   if (link.subItems) {
                     return (
                       <div key={link.name} className="space-y-4">

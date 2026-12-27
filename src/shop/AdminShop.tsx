@@ -215,6 +215,10 @@ export const AdminShop = () => {
     load();
   };
 
+  const [coach, setCoach] = useState('');
+  const coachNames = [...new Set(orders.map((o) => o.coach_name).filter(Boolean))] as string[];
+  const shown = coach ? orders.filter((o) => o.coach_name === coach) : orders;
+
   const openCount = orders.filter((o) => ['new', 'paid', 'ready'].includes(o.status)).length;
 
   return (
@@ -288,7 +292,16 @@ export const AdminShop = () => {
           <p className="py-16 text-center text-zinc-500">Замовлень ще немає.</p>
         ) : (
           <div className="space-y-3">
-            {orders.map((o) => (
+            {coachNames.length > 0 && (
+              <label className="flex flex-wrap items-center gap-3 text-sm text-zinc-300">
+                Тренер
+                <select value={coach} onChange={(e) => setCoach(e.target.value)} className="min-h-11 rounded-xl bg-zinc-900 border border-white/20 px-3 text-sm font-bold text-white">
+                  <option value="">Усі</option>
+                  {coachNames.map((n) => <option key={n} value={n}>{n}</option>)}
+                </select>
+              </label>
+            )}
+            {shown.map((o) => (
               <div key={o.id} className="p-4 rounded-2xl bg-zinc-950 border border-white/5 flex flex-col md:flex-row md:items-center gap-3">
                 <div className="flex-1 min-w-0">
                   <p className="font-bold">№{o.id}. {o.product_title}{o.size ? `, ${o.size}` : ''} × {o.qty}, {formatUah(o.total_uah)}</p>
@@ -301,6 +314,7 @@ export const AdminShop = () => {
                     {o.comment ? `. ${o.comment}` : ''}
                   </p>
                   {o.options && <p className="text-sm text-zinc-300">{o.options}</p>}
+                  {o.coach_name && <p className="text-sm font-bold text-white">Тренер: {o.coach_name}</p>}
                   <p className="text-xs text-zinc-600 mt-1">{new Date(o.created_at).toLocaleString('uk-UA')}</p>
                 </div>
                 <select

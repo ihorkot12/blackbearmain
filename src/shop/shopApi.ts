@@ -25,6 +25,7 @@ export type ShopOrder = {
   np_branch: string | null;
   comment: string | null;
   options?: string | null;
+  coach_name?: string | null;
   status: 'new' | 'awaiting_payment' | 'paid' | 'ready' | 'done' | 'cancelled';
   page_url: string | null;
   created_at: string;

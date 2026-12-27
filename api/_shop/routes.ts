@@ -70,6 +70,9 @@ export function ensureShopSchema(pool: any) {
         updated_at TIMESTAMPTZ DEFAULT NOW()
       )`);
       await pool.query('ALTER TABLE shop_orders ADD COLUMN IF NOT EXISTS options TEXT');
+      // Тренер, у якого займається учень: імʼя зберігаємо поруч, щоб замовлення не втратило його після змін у команді
+      await pool.query('ALTER TABLE shop_orders ADD COLUMN IF NOT EXISTS coach_id INTEGER');
+      await pool.query('ALTER TABLE shop_orders ADD COLUMN IF NOT EXISTS coach_name TEXT');
       await pool.query(`CREATE TABLE IF NOT EXISTS shop_settings (key TEXT PRIMARY KEY, value TEXT, updated_at TIMESTAMPTZ DEFAULT NOW())`);
       await pool.query('CREATE INDEX IF NOT EXISTS shop_orders_invoice_idx ON shop_orders (invoice_id)');
     })().catch((error) => {
@@ -88,6 +91,16 @@ async function getDogiExtras(pool: any): Promise<DogiExtras> {
     return raw === undefined || raw === null || raw === '' || !Number.isFinite(value) || value < 0 ? null : Math.round(value);
   };
   return { patch: read('dogi_patch'), name: read('dogi_name') };
+}
+
+/** Тренери, заведені в адмінці. Публічні лише імена: вони й так є на головній. */
+async function getCoaches(pool: any): Promise<{ id: number; name: string }[]> {
+  try {
+    const result = await pool.query('SELECT id, name FROM coaches ORDER BY order_index NULLS LAST, id');
+    return result.rows.filter((row: any) => clean(row.name)).map((row: any) => ({ id: row.id, name: clean(row.name, 80) }));
+  } catch {
+    return [];
+  }
 }
 
 async function getMonoToken(pool: any) {
@@ -143,6 +156,7 @@ const orderView = (row: any) => ({
   np_branch: row.np_branch,
   comment: row.comment,
   options: row.options || null,
+  coach_name: row.coach_name || null,
   status: row.status,
   page_url: row.status === 'awaiting_payment' ? row.page_url : null,
   created_at: row.created_at,
@@ -175,6 +189,7 @@ export async function applyShopInvoiceStatus(
       await notify(
         `<b>Оплачено замовлення мерчу №${o.id}</b>\n${esc(o.product_title)}${o.size ? `, розмір ${esc(o.size)}` : ''} × ${o.qty}\n` +
         (o.options ? `${esc(o.options)}\n` : '') +
+        (o.coach_name ? `Тренер: ${esc(o.coach_name)}\n` : '') +
         `Сума: ${o.total_uah} грн\n${esc(o.customer_name)}, ${esc(o.phone)}\n` +
         (o.delivery === 'nova_poshta' ? `Нова пошта: ${esc(o.np_city)}, ${esc(o.np_branch)}` : 'Самовивіз у клубі')
       ).catch(() => {});
@@ -235,9 +250,9 @@ export function registerShopRoutes({ app, pool, requireAuth, requireAdmin, sendT
 
   // Доґі: ціни виробів у спільній таблиці, шеврон і вишивка з адмінки, відсоток банку тут же
   app.get('/api/shop/dogi', withSchema(async (_req: any, res: any) => {
-    const [extras, token] = await Promise.all([getDogiExtras(pool), getMonoToken(pool)]);
+    const [extras, token, coaches] = await Promise.all([getDogiExtras(pool), getMonoToken(pool), getCoaches(pool)]);
     res.setHeader('Cache-Control', 'no-store');
-    res.json({ extras, feePercent: shopFeePercent(), card: Boolean(token) });
+    res.json({ extras, feePercent: shopFeePercent(), card: Boolean(token), coaches });
   }));
 
   app.post('/api/shop/orders', orderLimiter, withSchema(async (req: any, res: any) => {
@@ -283,6 +298,10 @@ export function registerShopRoutes({ app, pool, requireAuth, requireAdmin, sendT
       product = { id: row.id, title: row.title, price_uah: Number(row.price_uah) };
     }
 
+    const coachId = Number(body.coachId) || 0;
+    const coach = coachId > 0 ? (await getCoaches(pool)).find((c) => c.id === coachId) || null : null;
+    if (coachId > 0 && !coach) return res.status(400).json({ error: 'Такого тренера вже немає у списку. Оберіть ще раз.' });
+
     let participantId: number | null = null;
     const auth = String(req.headers?.authorization || '');
     if (auth.startsWith('Bearer ') && verifyToken) {
@@ -301,17 +320,18 @@ export function registerShopRoutes({ app, pool, requireAuth, requireAdmin, sendT
 
     const inserted = await pool.query(
       `INSERT INTO shop_orders (reference, product_id, product_title, size, qty, price_uah, total_uah, fee_uah,
-         customer_name, phone, participant_id, delivery, np_city, np_branch, comment, status, options)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17) RETURNING *`,
+         customer_name, phone, participant_id, delivery, np_city, np_branch, comment, status, options, coach_id, coach_name)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19) RETURNING *`,
       [reference, product.id, product.title, size || null, qty, product.price_uah, quote.total_uah, quote.fee_uah,
         name, phone, participantId, delivery, npCity || null, npBranch || null, comment || null,
-        monoToken ? 'awaiting_payment' : 'new', options]
+        monoToken ? 'awaiting_payment' : 'new', options, coach?.id ?? null, coach?.name ?? null]
     );
     let order = inserted.rows[0];
 
     const summary =
       `<b>Нове замовлення мерчу №${order.id}</b>\n${esc(order.product_title)}${order.size ? `, розмір ${esc(order.size)}` : ''} × ${order.qty}\n` +
       (options ? `${esc(options)}\n` : '') +
+      (coach ? `Тренер: ${esc(coach.name)}\n` : isDogi ? 'Тренер: не вказано\n' : '') +
       `Сума: ${order.total_uah} грн${monoToken ? ' (очікує оплату карткою)' : ' (оплата при отриманні)'}\n` +
       `${esc(name)}, ${esc(phone)}\n` +
       (delivery === 'nova_poshta' ? `Нова пошта: ${esc(npCity)}, ${esc(npBranch)}` : 'Самовивіз у клубі') +
@@ -385,7 +405,7 @@ export function registerShopRoutes({ app, pool, requireAuth, requireAdmin, sendT
     }
     res.setHeader('Cache-Control', 'no-store');
     // Публічне посилання на замовлення: без імені, телефону й адреси покупця.
-    const { customer_name: _n, phone: _p, np_city: _c, np_branch: _b, comment: _m, options: _o, ...publicOrder } = orderView(order);
+    const { customer_name: _n, phone: _p, np_city: _c, np_branch: _b, comment: _m, options: _o, coach_name: _t, ...publicOrder } = orderView(order);
     res.json({ order: publicOrder });
   }));
 
