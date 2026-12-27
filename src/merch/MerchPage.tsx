@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { ArrowLeft, CreditCard, HandCoins, Minus, Plus } from 'lucide-react';
 import { DOGI_BELTS, DOGI_BELT_PRICE, DOGI_LINES, cleanDogiName, dogiQuote, latinName, type DogiExtras, type DogiLine } from '../../api/_shared/dogi';
@@ -8,14 +8,16 @@ import { PAGE_SEO, SITE_URL } from '../lib/seoPages';
 import { goBack } from '../lib/appMode';
 import { isNative, openPayment } from '../native/bridge';
 import { formatUah, type ShopProduct } from '../shop/shopApi';
-import { BoySpin, type BoyLook } from './BoySpin';
+import { BoySpin, NamePreview, type BoyLook } from './BoySpin';
 
 
-const field = 'w-full min-h-12 rounded-lg border border-white/15 bg-black px-4 text-base text-white outline-none placeholder:text-zinc-500 focus:border-white';
+const field = 'w-full min-h-12 rounded-lg border border-white/35 bg-black px-4 text-base text-white outline-none placeholder:text-zinc-400 focus:border-white';
 const legend = 'mb-3 text-base font-semibold text-white';
+const cap = 'mb-1.5 block text-sm font-medium text-zinc-300';
+const EXAMPLE = 'NAZARENKO TARAS';
 const chip = (on: boolean) =>
   `min-h-11 rounded-lg border px-3.5 text-sm font-semibold transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white ${
-    on ? 'border-white bg-white text-black' : 'border-white/15 text-zinc-200 hover:border-white/50'
+    on ? 'border-white bg-white text-black' : 'border-white/35 text-zinc-100 hover:border-white'
   }`;
 
 export const MerchPage = () => {
@@ -94,6 +96,25 @@ export const MerchPage = () => {
     }
   };
 
+  // нижня панель на телефоні: ціна й наступний крок завжди під рукою, біля самої кнопки замовлення ховається
+  const pick = useRef<HTMLElement>(null), order = useRef<HTMLDivElement>(null), total = useRef<HTMLElement>(null), beltBox = useRef<HTMLFieldSetElement>(null), nameBox = useRef<HTMLDivElement>(null);
+  const [seen, setSeen] = useState(false); // дійшли до напису на куртці
+  const [atTotal, setAtTotal] = useState(false);
+  useEffect(() => {
+    setAtTotal(false);
+    if (!total.current) return;
+    const o = new IntersectionObserver(([x]) => setAtTotal(x.isIntersecting || x.boundingClientRect.top < 0));
+    o.observe(total.current);
+    return () => o.disconnect();
+  }, [!!size]);
+  useEffect(() => {
+    if (!nameBox.current) return;
+    const o = new IntersectionObserver(([x]) => { if (x.isIntersecting) { setSeen(true); o.disconnect(); } }, { rootMargin: '0px 0px -120px 0px' });
+    o.observe(nameBox.current);
+    return () => o.disconnect();
+  }, []);
+  const next = () => (!size ? pick : seen ? order : beltBox).current?.scrollIntoView({ behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' });
+
   const seo = PAGE_SEO['/merch'];
   return (
     <div className="min-h-screen bg-black text-white">
@@ -112,13 +133,13 @@ export const MerchPage = () => {
 
       <main className="mx-auto max-w-[1500px] lg:grid lg:grid-cols-[minmax(0,1fr)_minmax(460px,1fr)]">
         <div className="lg:sticky lg:top-16 lg:self-start">
-          <BoySpin name={name || 'SURNAME NAME'} look={look} />
+          <BoySpin name={name || EXAMPLE} look={look} />
         </div>
 
-        <form onSubmit={submit} className="space-y-9 px-4 pb-24 pt-8 lg:border-l lg:border-white/10 lg:px-10 lg:pb-16 lg:pt-12">
+        <form onSubmit={submit} className="space-y-9 px-4 pb-32 pt-8 lg:border-l lg:border-white/10 lg:px-10 lg:pb-16 lg:pt-12">
           <h1 className="font-brand text-5xl font-semibold leading-none sm:text-6xl">Мерч</h1>
 
-          <section aria-labelledby="dogi">
+          <section ref={pick} aria-labelledby="dogi" className="scroll-mt-20">
             <div className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1">
               <h2 id="dogi" className="font-brand text-2xl font-semibold sm:text-3xl">Доґі Шінкіокушинкай</h2>
               <p className="font-brand text-2xl font-semibold tabular-nums">від {formatUah(from)}</p>
@@ -128,7 +149,7 @@ export const MerchPage = () => {
                 <button key={l} type="button" aria-pressed={line === l} onClick={() => pickLine(l)} className={chip(line === l)}>{DOGI_LINES[l].short}</button>
               ))}
             </div>
-            <table className="mt-5 w-full border-collapse text-left text-base tabular-nums">
+            <table className="mt-5 w-full border-separate border-spacing-0 text-left text-base tabular-nums">
               <caption className="sr-only">Розміри й ціни, обхвати в сантиметрах</caption>
               <thead className="text-sm text-zinc-400"><tr>{[line === 'child' ? 'Зріст, см' : 'Зріст / розмір', 'Груди', 'Стегна', 'Ціна'].map((h) => <th key={h} scope="col" className="border-b border-white/20 py-2.5 pr-3 font-medium first:pl-3 last:text-right">{h}</th>)}</tr></thead>
               <tbody>
@@ -146,7 +167,7 @@ export const MerchPage = () => {
             <p className="mt-3 text-sm text-zinc-400">Якщо зріст між розмірами, бери більший.</p>
           </section>
 
-          <fieldset>
+          <fieldset ref={beltBox} className="scroll-mt-20">
             <legend className={legend}>Пояс</legend>
             <div className="grid grid-cols-2 gap-2">
               <button type="button" aria-pressed={!belt} onClick={() => setBelt(null)} className={chip(!belt)}>Без пояса</button>
@@ -164,16 +185,20 @@ export const MerchPage = () => {
             )}
           </fieldset>
 
-          <div>
+          <div ref={nameBox}>
             <label htmlFor="napys" className={`${legend} block`}>Прізвище та імʼя на куртці</label>
-            <input id="napys" className={`${field} uppercase`} placeholder="SURNAME NAME" value={nameRaw} autoComplete="off" autoCapitalize="characters" spellCheck={false} onFocus={() => show('back')} onChange={(e) => setNameRaw(latinName(e.target.value))} />
-            <p className="mt-2 text-sm text-zinc-400">Внизу куртки зліва, чорним. Пиши як звично, літери самі стануть англійськими. Звір із закордонним паспортом.{extras.name === null ? ' Ціну напису назве тренер.' : ` Напис: ${formatUah(extras.name)}.`}</p>
+            <input id="napys" className={`${field} uppercase`} placeholder={EXAMPLE} aria-describedby="napys-note" value={nameRaw} autoComplete="off" autoCapitalize="characters" spellCheck={false} onFocus={() => show('name')} onChange={(e) => setNameRaw(latinName(e.target.value))} />
+            <div className="lg:hidden"><NamePreview name={name || EXAMPLE} /></div>
+            <p id="napys-note" className="mt-2 text-sm text-zinc-400">Чорним, унизу куртки зліва. Пиши українською, літери самі стануть англійськими. Звір із закордонним паспортом.{extras.name === null ? ' Ціну напису назве тренер.' : ` Напис: ${formatUah(extras.name)}.`}</p>
           </div>
 
+          {!size && (
+            <button type="button" onClick={next} className="hidden min-h-14 w-full items-center justify-center rounded-lg bg-red-600 px-6 text-lg font-bold text-white transition-colors hover:bg-red-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white lg:flex">Обрати розмір</button>
+          )}
           {size && <>
-          <div className="flex items-center justify-between">
+          <div ref={order} className="flex scroll-mt-20 items-center justify-between">
             <span className="text-base font-semibold">Кількість</span>
-            <div className="flex items-center rounded-lg border border-white/15">
+            <div className="flex items-center rounded-lg border border-white/35">
               <button type="button" aria-label="Менше" onClick={() => setQty((q) => Math.max(1, q - 1))} className="flex h-12 w-12 items-center justify-center"><Minus size={18} /></button>
               <span className="w-8 text-center text-lg font-semibold tabular-nums">{qty}</span>
               <button type="button" aria-label="Більше" onClick={() => setQty((q) => Math.min(10, q + 1))} className="flex h-12 w-12 items-center justify-center"><Plus size={18} /></button>
@@ -182,8 +207,8 @@ export const MerchPage = () => {
 
           <fieldset className="space-y-3">
             <legend className={legend}>Кому і куди</legend>
-            <input className={field} placeholder="Імʼя і прізвище" aria-label="Імʼя і прізвище" value={person} onChange={(e) => setPerson(e.target.value)} autoComplete="name" required minLength={2} maxLength={80} />
-            <input className={field} placeholder="Телефон" aria-label="Телефон" type="tel" inputMode="tel" value={phone} onChange={(e) => setPhone(e.target.value)} autoComplete="tel" required maxLength={25} />
+            <label className="block"><span className={cap}>Хто замовляє, імʼя і прізвище</span><input className={field} value={person} onChange={(e) => setPerson(e.target.value)} autoComplete="name" required minLength={2} maxLength={80} /></label>
+            <label className="block"><span className={cap}>Телефон</span><input className={field} type="tel" inputMode="tel" value={phone} onChange={(e) => setPhone(e.target.value)} autoComplete="tel" required maxLength={25} /></label>
             <input className="hidden" tabIndex={-1} autoComplete="off" value={website} onChange={(e) => setWebsite(e.target.value)} aria-hidden="true" />
             <div className="grid grid-cols-2 gap-2">
               <button type="button" aria-pressed={delivery === 'pickup'} onClick={() => setDelivery('pickup')} className={chip(delivery === 'pickup')}>Заберу в клубі</button>
@@ -191,12 +216,12 @@ export const MerchPage = () => {
             </div>
             {delivery === 'nova_poshta' && (
               <>
-                <input className={field} placeholder="Місто" aria-label="Місто" value={npCity} onChange={(e) => setNpCity(e.target.value)} required maxLength={80} />
-                <input className={field} placeholder="Відділення або поштомат" aria-label="Відділення або поштомат" value={npBranch} onChange={(e) => setNpBranch(e.target.value)} required maxLength={120} />
+                <label className="block"><span className={cap}>Місто</span><input className={field} value={npCity} onChange={(e) => setNpCity(e.target.value)} required maxLength={80} /></label>
+                <label className="block"><span className={cap}>Відділення або поштомат</span><input className={field} value={npBranch} onChange={(e) => setNpBranch(e.target.value)} required maxLength={120} /></label>
                 <p className="text-sm text-zinc-400">Доставку оплачуєш на пошті за її тарифом.</p>
               </>
             )}
-            <textarea className={`${field} resize-none py-3`} rows={2} placeholder="Коментар, якщо треба" aria-label="Коментар" value={comment} onChange={(e) => setComment(e.target.value)} maxLength={500} />
+            <label className="block"><span className={cap}>Коментар, якщо треба</span><textarea className={`${field} resize-none py-3`} rows={2} value={comment} onChange={(e) => setComment(e.target.value)} maxLength={500} /></label>
           </fieldset>
 
           <fieldset>
@@ -209,7 +234,7 @@ export const MerchPage = () => {
               </div>
           </fieldset>
 
-          <section aria-live="polite" className="border-t border-white/20 pt-6">
+          <section ref={total} aria-live="polite" className="border-t border-white/20 pt-6">
             {quote.ok ? (
               <dl className="space-y-2.5 text-base">
                 {quote.items.map((i) => (
@@ -239,6 +264,18 @@ export const MerchPage = () => {
           </>}
         </form>
       </main>
+
+      {!atTotal && (
+        <div className="fixed inset-x-0 bottom-0 z-30 border-t border-white/20 bg-black px-4 pt-3 lg:hidden" style={{ paddingBottom: 'calc(0.75rem + env(safe-area-inset-bottom))' }}>
+          <div className="flex items-center justify-between gap-4">
+            <p className="min-w-0 leading-tight">
+              <span className="block truncate text-sm text-zinc-300">{size ? `Розмір ${size}${belt ? ', з поясом' : ''}` : 'Доґі'}</span>
+              <span className="font-brand text-2xl font-semibold tabular-nums">{size ? formatUah(quote.base) : `від ${formatUah(from)}`}</span>
+            </p>
+            <button type="button" onClick={next} className="flex min-h-12 shrink-0 items-center justify-center rounded-lg bg-red-600 px-6 text-base font-bold text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white">{!size ? 'Обрати розмір' : seen ? 'Оформити' : 'Далі'}</button>
+          </div>
+        </div>
+      )}
 
       {goods.length > 0 && (
         <section className="border-t border-white/10 px-4 py-14 lg:px-10">

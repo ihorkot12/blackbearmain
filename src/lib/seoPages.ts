@@ -88,7 +88,7 @@ export const PAGE_SEO: Record<string, PageSeo> = {
       'Кімоно (доґі) Шінкіокушинкай для дітей і дорослих від 1710 грн: розмірна сітка, ціни, клубний шеврон, напис на куртці, пояс 260 грн. Київ, Шулявка і Сирець.',
     keywords:
       'кімоно для карате київ, доґі кіокушин, кімоно шінкіокушинкай, купити кімоно карате дитяче, пояс карате, кімоно з вишивкою імені, black bear dojo мерч',
-    image: 'https://shin-karate.kyiv.ua/dogi/og3.jpg',
+    image: 'https://shin-karate.kyiv.ua/dogi/og4.jpg',
     imageAlt: 'Хлопчик у доґі Шінкіокушинкай з шевроном Black Bear Dojo'
   },
   '/encyclopedia': {
