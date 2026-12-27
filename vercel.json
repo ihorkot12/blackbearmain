@@ -213,6 +213,18 @@
       "destination": "/privacy.html"
     },
     {
+      "source": "/kiokushynkai-karate-kyiv",
+      "destination": "/kuma/s/kiokushynkai-karate-kyiv.html"
+    },
+    {
+      "source": "/karate-dlia-doroslykh",
+      "destination": "/kuma/s/karate-dlia-doroslykh.html"
+    },
+    {
+      "source": "/sektsiia-dlia-dytyny",
+      "destination": "/kuma/s/sektsiia-dlia-dytyny.html"
+    },
+    {
       "source": "/karate-shuliavka",
       "destination": "/kuma/s/karate-shuliavka.html"
     },

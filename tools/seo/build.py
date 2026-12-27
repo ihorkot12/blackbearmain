@@ -5,20 +5,20 @@ import html, json, os, re
 R = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..'); S = f'{R}/public/kuma/s'
 U = 'https://shin-karate.kyiv.ua'; E = html.escape
 MENU = [('/', 'Головна'), ('/encyclopedia/terminy', 'Терміни'), ('/encyclopedia/poiasy', 'Пояси'), ('/encyclopedia/tekhnika', 'Техніка'), ('/encyclopedia/kata', 'Ката'), ('/encyclopedia/pravyla-kumite', 'Правила куміте'), ('/encyclopedia/z-iakoho-viku', 'Батькам')]
-CLUB = [('/', 'Головна'), ('/kids-4-7', '4–7 років'), ('/juniors-7-12', '7–12 років'), ('/teens-12-plus', '12+'), ('/karate-shuliavka', 'Шулявка'), ('/karate-syrets', 'Сирець'), ('/merch', 'Мерч')]
+CLUB = [('/', 'Головна'), ('/kids-4-7', '4–7 років'), ('/juniors-7-12', '7–12 років'), ('/teens-12-plus', '12+'), ('/karate-dlia-doroslykh', 'Дорослі'), ('/karate-shuliavka', 'Шулявка'), ('/karate-syrets', 'Сирець'), ('/merch', 'Мерч')]
 menu = lambda items, cur: ''.join(f'<a href="{h}"{" aria-current=page" if h == cur else ""}>{n}</a>' for h, n in items)
 CSS = '.ph{margin:28px 0 0}.ph img{display:block;width:100%;height:auto;border-radius:3px}.ph figcaption{color:var(--dim);font-size:15px;margin-top:10px}.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));gap:28px 48px;align-items:start}.go{margin-top:8px}.kt .g{grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr))}.kt .g img{aspect-ratio:1;object-position:50%}td.d{white-space:nowrap}td.t{white-space:nowrap;font-weight:600;font-variant-numeric:tabular-nums}main p+p{margin-top:12px}main ul{padding-left:20px;margin:16px 0 0;max-width:68ch}main li{margin-top:8px}'
 CTA = '''<section class="cta"><div><h2>Карате в Києві: два зали клубу</h2><p style="margin-top:10px">Black Bear Dojo, кіокушинкай карате. Перше дитяче тренування безкоштовне, форма на нього не потрібна.</p></div>
 <div class="hs"><div><h3><a href="/karate-shuliavka">Карате на Шулявці</a></h3><p>Вул. Сімʼї Бродських, 31/33, метро «Шулявська». Групи 4–7, 7–12 і 12+ років, дорослі новачки.</p><a class="b r" href="tel:+380954756500">095 475 65 00</a><a class="b" href="https://t.me/ihorkot" rel="noopener">Telegram</a></div>
 <div><h3><a href="/karate-syrets">Карате на Сирці</a></h3><p>Вул. Віктора Некрасова, 1-3, біля парку «Сирецький гай». Групи 4–6, 7–9 і 10+ років.</p><a class="b r" href="tel:+380955680604">095 568 06 04</a></div></div></section>'''
-FOOT = '<footer class="w"><a href="/">Black Bear Dojo, карате в Києві</a><a href="/encyclopedia/kuma">Анімована енциклопедія для дітей</a><a href="/encyclopedia">Нормативи й історія</a><a href="/shin-gi">Спаринги SHIN GI</a><a href="https://instagram.com/karate_kyiv">Instagram @karate_kyiv</a></footer>'
+FOOT = '<footer class="w"><a href="/">Black Bear Dojo, карате в Києві</a><a href="/encyclopedia/kuma">Анімована енциклопедія для дітей</a><a href="/kiokushynkai-karate-kyiv">Кіокушинкай карате Київ</a><a href="/karate-dlia-doroslykh">Карате для дорослих</a><a href="/sektsiia-dlia-dytyny">Секція для дитини</a><a href="/encyclopedia">Нормативи й історія</a><a href="/shin-gi">Спаринги SHIN GI</a><a href="https://instagram.com/karate_kyiv">Instagram @karate_kyiv</a></footer>'
 VA = "<script>window.va=window.va||function(){(window.vaq=window.vaq||[]).push(arguments)}</script><script defer src=\"/_vercel/insights/script.js\"></script>"
 
 def page(path, title, desc, h1, body, crumbs, ld, img, items, cta=CTA, js=''):
     assert len(title) <= 62 and len(desc) <= 160, (path, len(title), len(desc))
     u = U + path
     bc = {'@type': 'BreadcrumbList', 'itemListElement': [{'@type': 'ListItem', 'position': i + 1, 'name': n, 'item': U + h} for i, (h, n) in enumerate(crumbs)]}
-    club = path.startswith('/karate-')
+    club = path in ('/karate-shuliavka', '/karate-syrets', '/karate-dlia-doroslykh', '/kiokushynkai-karate-kyiv', '/sektsiia-dlia-dytyny')
     head = ('<a href="/"><img src="/kuma/patch.png" alt="Клуб карате Black Bear Dojo" width="48" height="48">Black Bear Dojo</a>' if club
             else '<a href="/encyclopedia/kuma"><img src="/kuma/patch.png" alt="Клуб карате Black Bear Dojo" width="48" height="48">Кіокушин з Кумою</a>')
     cr = ' / '.join(f'<a href="{h}">{n}</a>' for h, n in crumbs[:-1]) + f' / {crumbs[-1][1]}'
@@ -35,8 +35,8 @@ def page(path, title, desc, h1, body, crumbs, ld, img, items, cta=CTA, js=''):
 {FOOT}
 {js}{VA}</body></html>'''
 
-def faq(qs):
-    return ('<section><h2 id="pytannia">Що питають батьки</h2><dl>' + ''.join(f'<div><dt>{E(q)}</dt><dd>{a}</dd></div>' for q, a in qs) + '</dl></section>',
+def faq(qs, head='Що питають батьки'):
+    return (f'<section><h2 id="pytannia">{head}</h2><dl>' + ''.join(f'<div><dt>{E(q)}</dt><dd>{a}</dd></div>' for q, a in qs) + '</dl></section>',
             {'@type': 'FAQPage', 'mainEntity': [{'@type': 'Question', 'name': q, 'acceptedAnswer': {'@type': 'Answer', 'text': re.sub('<[^>]+>', '', a)}} for q, a in qs]})
 
 ORG = {'@type': 'SportsOrganization', '@id': U + '/#organization', 'name': 'Black Bear Dojo', 'url': U + '/', 'logo': U + '/icon-512.png', 'sport': 'Kyokushin Karate', 'sameAs': ['https://instagram.com/karate_kyiv', 'https://www.facebook.com/karatee.kyiv/']}
@@ -57,7 +57,7 @@ q, qld = faq([
     ('З якого віку берете?', 'З 4 років. Молодша група займається 40 хвилин, більше в цьому віці важко втримати увагу. Докладніше на сторінці <a href="/encyclopedia/z-iakoho-viku">з якого віку на карате</a>.'),
     ('Що взяти на перше заняття?', 'Спортивний одяг, воду й тапочки. Кімоно купують пізніше, коли дитина вирішить лишитись. <a href="/merch">Розміри й ціни на кімоно</a>.'),
     ('Що буде під час повітряної тривоги?', 'Зал у безпечному приміщенні, тренування не зупиняється.'),
-    ('Чи можна почати дорослому?', 'Так, є група для дорослих новачків і <a href="/personal-training">персональні тренування</a>. Час групи підкажемо телефоном.'),
+    ('Чи можна почати дорослому?', 'Так, група новачків займається у вівторок і четвер о 19:00. Докладніше: <a href="/karate-dlia-doroslykh">карате для дорослих</a>.'),
     ('Чи обовʼязково їздити на змагання?', 'Ні. Хто хоче, їздить на турніри або пробує себе на <a href="/shin-gi">спаринг-дні SHIN GI</a> у цьому самому залі.')])
 b = f'''<p class="lead">Зал Black Bear Dojo на вулиці Сімʼї Бродських, 31/33, біля метро «Шулявська». Тренуємо кіокушинкай: дітей з 4 років, підлітків і дорослих. Перше дитяче тренування безкоштовне.</p>
 <p class="go"><a class="b r" href="/#contact">Записатись на пробне</a><a class="b" href="tel:+380954756500">095 475 65 00</a><a class="b" href="https://www.google.com/maps/dir/?api=1&amp;destination=%D0%B2%D1%83%D0%BB.%20%D0%A1%D1%96%D0%BC%27%D1%97%20%D0%91%D1%80%D0%BE%D0%B4%D1%81%D1%8C%D0%BA%D0%B8%D1%85%2C%2031%2F33%2C%20%D0%9A%D0%B8%D1%97%D0%B2" rel="noopener" target="_blank">Прокласти маршрут</a></p>
@@ -132,6 +132,62 @@ b = f'''<p class="lead">У групу карате беремо з 4 років.
 out['/encyclopedia/z-iakoho-viku'] = page('/encyclopedia/z-iakoho-viku', 'З якого віку віддавати дитину на карате | Black Bear Dojo', 'З якого віку на карате: що дитина вміє в 4, 7 і 12 років, як зрозуміти, що готова, що взяти на перше заняття, скільки коштує секція в Києві.', 'З якого віку віддавати дитину на карате', b,
     [('/', 'Клуб карате'), ('/encyclopedia', 'Енциклопедія'), ('/encyclopedia/z-iakoho-viku', 'Батькам')],
     [{'@type': 'Article', 'headline': 'З якого віку віддавати дитину на карате', 'image': U + '/kuma/s/img/persha-sekciia-karate-dytyna.webp', 'datePublished': '2026-12-28', 'inLanguage': 'uk', 'url': U + '/encyclopedia/z-iakoho-viku', 'author': {'@id': U + '/#organization'}, 'publisher': {'@id': U + '/#organization'}}, qld, ORG], '/og/kids.jpg', MENU)
+
+# ---------- Кіокушинкай Київ ----------
+q, qld = faq([
+    ('Скільки коштує кіокушинкай карате в Києві?', 'У нас 2500 грн на місяць на Шулявці й 2300 грн на Сирці. Перше дитяче тренування безкоштовне.'),
+    ('Кіокушинкай це боляче?', 'Новачки не бʼються в повну силу. Спершу стійки, удари в повітря й по лапах, потім робота в парах. Спаринги починають у захисті й за готовністю.'),
+    ('Чим кіокушин відрізняється від шинкіокушинкай?', 'Корінь один, школа Масутацу Оями. Після 1994 року організація розділилась, і шинкіокушинкай це одна з гілок, міжнародна федерація WKO. Наш клуб тренує за її програмою.'),
+    ('Чи бувають змагання зараз?', 'Бувають, але рідше. Між турнірами проводимо <a href="/shin-gi">спаринг-дні SHIN GI</a> у залі-сховищі, вони відкриті й для інших клубів.'),
+    ('Де подивитись правила й терміни?', '<a href="/encyclopedia/pravyla-kumite">Правила куміте з фото</a>, <a href="/encyclopedia/terminy">словник термінів</a>, <a href="/encyclopedia/poiasy">пояси й нормативи</a>.')], 'Часті питання')
+b = f"""<p class="lead">Black Bear Dojo це клуб кіокушинкай карате на правому березі Києва. Працюємо з 2015 року, два зали: Шулявка й Сирець. Тренуємо дітей з 4 років, підлітків і дорослих.</p>
+<p class="go"><a class="b r" href="/#contact">Записатись на пробне</a><a class="b" href="tel:+380954756500">095 475 65 00</a></p>
+<figure class="ph"><img src="/kuma/s/img/kiokushynkai-karate-kyiv.webp" alt="Клуб кіокушинкай карате Black Bear Dojo, Київ: діти й дорослі в білих доґі, спільне фото" width="1200" height="702" fetchpriority="high"><figcaption>Клуб Black Bear Dojo, діти й дорослі</figcaption></figure>
+<section><h2 id="shcho">Що таке кіокушинкай</h2><p style="margin-top:14px">Це повноконтактне карате, його створив Масутацу Ояма. У поєдинку бʼють по-справжньому: руками й ногами в корпус, ногами по стегнах і в голову. Рукою в голову не можна. Тому тут багато працюють над силою, витривалістю й набивкою, а техніку перевіряють у спарингу.</p><p>Кандзі 極真 читають «кіокушин», «межа істини». Докладніше про історію: <a href="/encyclopedia">кіокушинкай карате</a>.</p></section>
+<section><h2 id="riznytsia">Чим відрізняється від інших стилів карате</h2><table><thead><tr><th></th><th>Кіокушинкай</th><th>Спортивне карате (WKF)</th></tr></thead><tbody>
+<tr><th scope="row">Контакт</th><td>Повний</td><td>Дозований, удар зупиняють</td></tr><tr><th scope="row">Бій</th><td>Безперервний, рішення за шкодою й активністю</td><td>На очки за чисті влучання</td></tr><tr><th scope="row">Рука в голову</th><td>Заборонена</td><td>Дозволена з контролем</td></tr><tr><th scope="row">Захист у дітей</th><td>Шолом, накладки, щитки, протектор</td><td>Накладки, щитки, захист корпуса</td></tr></tbody></table></section>
+<section><h2 id="zaly">Зали, групи, ціни</h2><table><thead><tr><th>Зал</th><th>Групи</th><th>Місяць</th></tr></thead><tbody>
+<tr><th scope="row"><a href="/karate-shuliavka">Шулявка</a></th><td>4–7, 7–12, 12+ років, дорослі новачки</td><td class="t">2500 грн</td></tr><tr><th scope="row"><a href="/karate-syrets">Сирець</a></th><td>4–6, 7–9, 10+ років</td><td class="t">2300 грн</td></tr></tbody></table>
+<p style="margin-top:14px">Дорослим: <a href="/karate-dlia-doroslykh">карате для дорослих</a>. Дівчатам: <a href="/women-karate">карате для дівчат і жінок</a>.</p></section>
+<section class="two"><div><h2 id="trenery">Тренери</h2><p style="margin-top:14px"><b>Ігор Котляревський</b>, 3 дан, майстер спорту України, чемпіон України, призер чемпіонатів Європи. Засновник клубу, 27 років у карате.</p><p><b>Олег Крамаренко</b>, 1 дан, чемпіон України та Європи. Веде зал на Сирці.</p><p><b>Єва Бреславець</b>, 1 дан, призерка чемпіонату Європи 2026, чемпіонка України. Веде заняття у British International School Ukraine.</p></div>
+<div><h2 id="poias">Пояси</h2><p style="margin-top:14px">Від білого до чорного десять учнівських сходинок: помаранчевий, синій, жовтий, зелений, коричневий, кожен ще й зі смужкою. Перший іспит зазвичай через 4–6 місяців. <a href="/encyclopedia/poiasy">Що здають на кожен пояс</a>.</p></div></section>{q}"""
+out['/kiokushynkai-karate-kyiv'] = page('/kiokushynkai-karate-kyiv', 'Кіокушинкай карате Київ: клуб, зали, ціни | Black Bear Dojo', 'Кіокушинкай карате в Києві, клуб Black Bear Dojo: зали на Шулявці й Сирці, діти з 4 років, дорослі, тренер 3 дан. Чим відрізняється стиль, ціни, розклад.', 'Кіокушинкай карате в Києві', b,
+    [('/', 'Клуб карате'), ('/kiokushynkai-karate-kyiv', 'Кіокушинкай')], [ORG, qld], '/og/default.jpg', CLUB)
+
+# ---------- Дорослі ----------
+q, qld = faq([
+    ('Мені 35. Не пізно?', 'Ні. У групу новачків приходять саме з нуля. Навантаження починають із малого, розтяжку й силу набирають на заняттях.'),
+    ('Чи треба бути у формі?', 'Не треба. Якщо є травми чи хвороби, спершу спитайте лікаря й скажіть тренеру до заняття.'),
+    ('Чи обовʼязкові спаринги?', 'Ні. Багатьом дорослим досить техніки, лап і фізичної роботи. Спаринги для тих, хто сам хоче, у захисті.'),
+    ('Що взяти на перше заняття?', 'Спортивний одяг, воду, тапочки. <a href="/merch">Кімоно</a> згодом.'),
+    ('Група чи персонально?', 'Група дешевша й веселіша. Персонально швидше, якщо є ціль, особливий графік або стара травма. <a href="/personal-training">Персональні тренування</a>.')], 'Часті питання')
+b = f"""<p class="lead">Карате з нуля для дорослих у залі на Шулявці. Є група новачків і персональні тренування. Стиль кіокушинкай, тренер Ігор Котляревський, 3 дан.</p>
+<p class="go"><a class="b r" href="tel:+380954756500">095 475 65 00</a><a class="b" href="https://t.me/ihorkot" rel="noopener">Написати в Telegram</a></p>
+<figure class="ph"><img src="/kuma/s/img/karate-dlia-doroslykh-kyiv.webp" alt="Карате для дорослих у Києві: тренер Ігор Котляревський з ученицями, сині, чорні й жовтий пояси" width="1200" height="801" fetchpriority="high"><figcaption>Ігор Котляревський з ученицями клубу</figcaption></figure>
+<section><h2 id="grupa">Група для дорослих новачків</h2><table><thead><tr><th>Де</th><th>Дні</th><th>Час</th></tr></thead><tbody><tr><th scope="row">Шулявка, вул. Сімʼї Бродських, 31/33</th><td class="d">Вт, Чт</td><td class="t">19:00–20:00</td></tr></tbody></table><p style="margin-top:14px">Ціну й вільні місця скаже Ігор телефоном. Як доїхати: <a href="/karate-shuliavka">карате на Шулявці</a>.</p></section>
+<section><h2 id="zaniattia">Що буде на занятті</h2><ul><li>Розминка й суглоби: плечі, коліна, таз.</li><li>Базова техніка: стійка, прямий удар, блок, удар ногою.</li><li>Лапи або мішок. Тут зазвичай і виходить стрес після роботи.</li><li>Робота в парі без сили, на дистанцію й час.</li><li>Прес, спина, розтяжка.</li></ul></section>
+<section class="two"><div><h2 id="navishcho">Навіщо дорослі йдуть на карате</h2><p style="margin-top:14px">Хтось хоче форму без нудного залу, хтось уміти захистити себе. Дехто спершу приводить дитину, а тоді записується й сам. Для пояса чи просто для себе, вирішуєте ви.</p></div>
+<div><h2 id="samooborona">Карате і самооборона</h2><p style="margin-top:14px">Кіокушинкай привчає не гальмувати під ударом, бо контакт справжній. Для вулиці цього мало: найкращий захист там дистанція й ноги. Про це теж говоримо на заняттях. Дівчатам і жінкам: <a href="/women-karate">окрема сторінка</a>.</p></div></section>{q}"""
+out['/karate-dlia-doroslykh'] = page('/karate-dlia-doroslykh', 'Карате для дорослих Київ: з нуля, Шулявка | Black Bear Dojo', 'Карате для дорослих у Києві з нуля: група новачків Вт і Чт 19:00, персональні тренування. Кіокушинкай, тренер 3 дан, зал біля метро Шулявська.', 'Карате для дорослих у Києві', b,
+    [('/', 'Клуб карате'), ('/karate-dlia-doroslykh', 'Дорослі')], [ORG, qld], '/og/personal.jpg', CLUB)
+
+# ---------- Куди віддати дитину ----------
+q, qld = faq([
+    ('Куди віддати дитину в 4 роки?', 'Туди, де ще граються: басейн, гімнастика, танці, ігрова група карате. Головне, щоб заняття тривало до 45 хвилин і тренер працював саме з малюками.'),
+    ('А в 5–6 років?', 'Уже можна секцію з правилами: єдиноборства, футбол, гімнастика. Дитина тримає увагу довше й чує команду.'),
+    ('Дитина активна, не всидить. Що їй підійде?', 'Секція, де активність у правилах. На карате бити можна, але за командою і в лапу, тож енергія йде в діло.'),
+    ('Дитина тиха, боїться нових людей.', 'Візьміть маленьку групу й спокійного тренера. Перші заняття хай просто дивиться й повторює.'),
+    ('Скільки коштує секція для дитини в Києві?', 'Різниться від клубу до клубу. У нас 2500 грн на місяць на Шулявці й 2300 грн на Сирці, перше заняття безкоштовне.'),
+    ('Скільки секцій одночасно?', 'До школи досить однієї-двох. Якщо дитина приходить додому зла й сонна, приберіть одну.')])
+b = f"""<p class="lead">Коротка підказка для батьків: що підходить дитині в 4, 5–6 і 7–12 років, як перевірити секцію за одне заняття і скільки це коштує. Ми клуб карате, тож у кінці розкажемо й про себе.</p>
+<nav class="toc" aria-label="Зміст"><a href="#vik">За віком</a><a href="#harakter">За характером</a><a href="#perevirka">Як перевірити секцію</a><a href="#my">Секція карате</a><a href="#pytannia">Питання</a></nav>
+<div class="two" style="margin-top:28px"><figure class="ph" style="margin:0"><img src="/kuma/s/img/sportyvna-sektsiia-dlia-dytyny-kyiv.webp" alt="Хлопчик у білому кімоно сидить на шпагаті, спортивна секція для дітей у Києві" width="1100" height="734" fetchpriority="high"><figcaption>Гнучкість приходить на заняттях, до секції її не треба</figcaption></figure>
+<section><h2 id="vik" style="margin-top:0">Куди віддати дитину за віком</h2><table><thead><tr><th>Вік</th><th>Що шукати</th></tr></thead><tbody><tr><th scope="row">4 роки</th><td>Гра, рівновага, увага. Плавання, гімнастика, танці, <a href="/kids-4-7">карате 4–7</a>.</td></tr><tr><th scope="row">5–6 років</th><td>Прості правила, перші команди. Єдиноборства, футбол, гімнастика.</td></tr><tr><th scope="row">7–12 років</th><td>Техніка й результат. <a href="/juniors-7-12">Карате 7–12</a>, плавання, командні ігри.</td></tr><tr><th scope="row">12+ років</th><td>Те, що вибрала сама дитина. <a href="/teens-12-plus">Карате для підлітків</a>, зал, боротьба.</td></tr></tbody></table></section></div>
+<section><h2 id="harakter">Яку секцію вибрати за характером</h2><dl><div><dt>Любить бути в команді</dt><dd>Футбол, баскетбол, волейбол.</dd></div><div><dt>Любить робити сама</dt><dd>Плавання, гімнастика, єдиноборства. Суперник тут учорашній ти.</dd></div><div><dt>Багато енергії, часто штовхається</dt><dd>Єдиноборства з чіткими правилами: карате, дзюдо, боротьба.</dd></div><div><dt>Соромиться, не вміє відмовити</dt><dd>Єдиноборства або театральний гурток. Голос і постава змінюються першими.</dd></div></dl></section>
+<section><h2 id="perevirka">Як перевірити секцію за одне заняття</h2><ul><li>Чи знає тренер дітей на імʼя.</li><li>Що він робить, коли хтось плаче або заважає.</li><li>Скільки часу діти стоять у черзі, а скільки рухаються.</li><li>Де ховаються під час тривоги і чи триває заняття далі.</li><li>Чи далеко їхати. Секція за годину дороги рідко живе довше сезону.</li><li>Чи можна прийти на пробне, а не платити за місяць наперед.</li></ul></section>
+<section><h2 id="my">Секція карате для дітей у Києві</h2><p style="margin-top:14px">Black Bear Dojo приймає дітей з 4 років. Два зали на правому березі: Соломʼянський район, <a href="/karate-shuliavka">Шулявка</a>, і Подільський район, <a href="/karate-syrets">Сирець</a>. Перше тренування безкоштовне, кімоно на нього не потрібне.</p><p>Докладніше про вік і готовність: <a href="/encyclopedia/z-iakoho-viku">з якого віку віддавати дитину на карате</a>.</p><p class="go"><a class="b r" href="/#contact">Записати дитину на пробне</a><a class="b" href="tel:+380954756500">095 475 65 00</a></p></section>{q}"""
+out['/sektsiia-dlia-dytyny'] = page('/sektsiia-dlia-dytyny', 'Спортивна секція для дитини в Києві: куди віддати', 'Куди віддати дитину в 4, 5–6 і 7–12 років: спортивні секції в Києві за віком і характером, як перевірити секцію, ціни. Соломʼянський район, Сирець.', 'Куди віддати дитину: спортивна секція в Києві', b,
+    [('/', 'Клуб карате'), ('/sektsiia-dlia-dytyny', 'Секція для дитини')], [{'@type': 'Article', 'headline': 'Куди віддати дитину: спортивна секція в Києві', 'image': U + '/kuma/s/img/sportyvna-sektsiia-dlia-dytyny-kyiv.webp', 'datePublished': '2026-12-28', 'inLanguage': 'uk', 'url': U + '/sektsiia-dlia-dytyny', 'author': {'@id': U + '/#organization'}, 'publisher': {'@id': U + '/#organization'}}, qld, ORG], '/og/kids.jpg', CLUB)
 
 for p, h in out.items():
     open(f"{S}/{p.split('/')[-1]}.html", 'w').write(h); print(p, len(h))

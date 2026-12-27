@@ -129,7 +129,7 @@ export const MAIN_FAQ: { q: string; a: string }[] = [
   },
   {
     q: 'Скільки коштує навчання і що входить у абонемент?',
-    a: 'Вартість абонемента — 2500 грн на місяць.\n\nАбонемент включає:\n– регулярні тренування у віковій групі\n– системну фізичну підготовку\n– технічну базу кіокушинкай\n– підготовку до змагань (за рівнем готовності)\n\nПерше тренування — пробне.\nДля занять необхідна базова форма.'
+    a: 'Вартість абонемента на місяць: 2500 грн на Шулявці, 2300 грн на Сирці.\n\nАбонемент включає:\n– регулярні тренування у віковій групі\n– системну фізичну підготовку\n– технічну базу кіокушинкай\n– підготовку до змагань (за рівнем готовності)\n\nПерше тренування — пробне.\nДля занять необхідна базова форма.'
   }
 ];
 
@@ -1180,6 +1180,38 @@ export const MainLanding = ({ initialContent }: { initialContent: any }) => {
       {/* ---------------------------------------------------------------- *
        * FAQ
        * ---------------------------------------------------------------- */}
+      <Divider />
+      <section id="karate-kyiv" className={SECTION_Y}>
+        <div className={`${CONTAINER} grid gap-10 lg:grid-cols-[1fr_1.15fr] lg:gap-16`}>
+          <div>
+            <h2 className={H2}>Карате в Києві: <Mark>ціни й групи</Mark></h2>
+            <p className="mt-6 max-w-prose text-base leading-relaxed text-zinc-300">
+              Black Bear Dojo це клуб <a className="underline decoration-white/35 underline-offset-4 hover:text-red-500" href="/kiokushynkai-karate-kyiv">кіокушинкай карате</a> на правому березі. Займаються діти з 4 років, підлітки й дорослі. Зручно з Шулявки, КПІ, Відрадного, Солом’янки, Сирця, Виноградаря й Лукʼянівки.
+            </p>
+            <p className="mt-4 max-w-prose text-base leading-relaxed text-zinc-300">
+              Ще вибираєте, <a className="underline decoration-white/35 underline-offset-4 hover:text-red-500" href="/sektsiia-dlia-dytyny">куди віддати дитину</a>? Там підказка за віком і характером, не лише про карате.
+            </p>
+          </div>
+          <table className="w-full self-start text-left text-base">
+            <caption className="sr-only">Ціни на карате в Києві, клуб Black Bear Dojo</caption>
+            <tbody>
+              {([
+                ['Перше дитяче тренування', 'Пробне, у спортивному одязі', '0 грн', '/kids-4-7'],
+                ['Карате на Шулявці', '4–7, 7–12, 12+ років, місяць', '2500 грн', '/karate-shuliavka'],
+                ['Карате на Сирці', '4–6, 7–9, 10+ років, місяць', '2300 грн', '/karate-syrets'],
+                ['Карате для дорослих', 'Група новачків, Вт і Чт о 19:00', 'за дзвінком', '/karate-dlia-doroslykh'],
+                ['Кімоно', 'Дитяче, від', `${MERCH_FROM} грн`, '/merch']
+              ] as const).map(([name, note, price, href]) => (
+                <tr key={href + name} className={`border-t ${HAIRLINE}`}>
+                  <th scope="row" className="py-4 pr-4 font-bold"><a className="underline decoration-white/35 underline-offset-4 hover:text-red-500" href={href}>{name}</a><span className="mt-1 block text-sm font-medium text-zinc-400">{note}</span></th>
+                  <td className="whitespace-nowrap py-4 text-right font-bold tabular-nums">{price}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </section>
+
       <Divider />
       <section id="faq" className={`${SECTION_Y} bg-zinc-950`}>
         <div className={CONTAINER}>

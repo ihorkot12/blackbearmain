@@ -18,7 +18,8 @@ interface SEOProps {
 }
 
 const SEO: React.FC<SEOProps> = ({ title, description, keywords, image, imageAlt, url, jsonLd, noindex }) => {
-  const fullTitle = title.includes(SITE_NAME) ? title : `${title} | ${SITE_NAME}`;
+  // довгу назву брендом не подовжуємо: Google обріже, а імʼя сайту показує окремо
+  const fullTitle = title.includes(SITE_NAME) || title.length > 44 ? title : `${title} | ${SITE_NAME}`;
   const canonical = url || `${SITE_URL}/`;
   const ogImage = image || DEFAULT_OG_IMAGE;
   const ld = jsonLd ? (Array.isArray(jsonLd) ? jsonLd : [jsonLd]) : [];

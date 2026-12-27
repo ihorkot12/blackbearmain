@@ -15,7 +15,7 @@ const src = readFileSync('dist/index.html', 'utf8');
 
 const LINKS: [string, string][] = [
   ['/', 'Карате в Києві'], ['/kids-4-7', 'Карате для дітей 4–7 років'], ['/juniors-7-12', 'Карате для дітей 7–12 років'], ['/teens-12-plus', 'Карате для підлітків 12+'],
-  ['/women-karate', 'Карате для дівчат і жінок'], ['/personal-training', 'Карате для дорослих'], ['/karate-shuliavka', 'Карате на Шулявці'], ['/karate-syrets', 'Карате на Сирці'],
+  ['/women-karate', 'Карате для дівчат і жінок'], ['/karate-dlia-doroslykh', 'Карате для дорослих'], ['/kiokushynkai-karate-kyiv', 'Кіокушинкай карате в Києві'], ['/sektsiia-dlia-dytyny', 'Спортивна секція для дитини в Києві'], ['/personal-training', 'Персональні тренування з карате'], ['/karate-shuliavka', 'Карате на Шулявці'], ['/karate-syrets', 'Карате на Сирці'],
   ['/merch', 'Кімоно для карате'], ['/shin-gi', 'Спаринги SHIN GI'], ['/encyclopedia', 'Кіокушинкай карате'], ['/encyclopedia/z-iakoho-viku', 'З якого віку на карате'], ['/encyclopedia/kuma', 'Карате для дітей з Кумою'], ['/gra', 'Гра про карате']
 ];
 
