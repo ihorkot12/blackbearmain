@@ -153,6 +153,11 @@ export default function App() {
       .catch(() => {});
   }, []);
 
+  // енциклопедія окрема від цього застосунку: за цим записом її «Назад» знає, звідки прийшли
+  useEffect(() => {
+    try { sessionStorage.setItem('bbLast', location.pathname + location.search); } catch { /* приватний режим */ }
+  }, [location.pathname, location.search]);
+
   const isAdminPage = location.pathname.startsWith('/admin') || 
                       location.pathname.startsWith('/dashboard') || 
                       location.pathname.startsWith('/login');

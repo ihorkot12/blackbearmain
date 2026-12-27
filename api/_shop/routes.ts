@@ -273,7 +273,7 @@ export function registerShopRoutes({ app, pool, requireAuth, requireAdmin, sendT
       if (!quoteDogi.ok) return res.status(400).json({ error: 'Оберіть розмір' });
       product = { id: null, title: quoteDogi.title, price_uah: quoteDogi.unit };
       options = quoteDogi.items.slice(1).map((i) => (i.sum === null ? `${i.label} (ціну називає тренер)` : `${i.label}, ${i.sum} грн`)).join('; ') || null;
-      payOnline = body.pay !== 'club' && !quoteDogi.confirm;
+      payOnline = body.pay !== 'club';
     } else {
       const productResult = await pool.query('SELECT * FROM shop_products WHERE id = $1 AND is_active = TRUE', [productId]);
       const row = productResult.rows[0];

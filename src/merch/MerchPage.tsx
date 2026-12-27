@@ -5,7 +5,7 @@ import { DOGI_BELTS, DOGI_BELT_PRICE, DOGI_LINES, cleanDogiName, dogiQuote, lati
 import { grossUp } from '../../api/_shared/card-fee';
 import SEO from '../components/SEO';
 import { PAGE_SEO, SITE_URL } from '../lib/seoPages';
-import { homePath } from '../lib/appMode';
+import { goBack } from '../lib/appMode';
 import { isNative, openPayment } from '../native/bridge';
 import { formatUah, type ShopProduct } from '../shop/shopApi';
 import { BoySpin, type BoyLook } from './BoySpin';
@@ -52,7 +52,7 @@ export const MerchPage = () => {
   const extras = info?.extras ?? { patch: null, name: null };
   const name = cleanDogiName(nameRaw);
   const quote = useMemo(() => dogiQuote({ line, size, qty, belt, patch, name }, extras), [line, size, qty, belt, patch, name, extras]);
-  const online = pay === 'online' && !!info?.card && !def.confirm;
+  const online = pay === 'online' && !!info?.card;
   const bill = grossUp(quote.base, online ? info!.feePercent : 0);
   const from = Math.min(...def.sizes.map((s) => s.price));
 
@@ -98,13 +98,15 @@ export const MerchPage = () => {
   return (
     <div className="min-h-screen bg-black text-white">
       <SEO title={seo.title} description={seo.description} keywords={seo.keywords} image={seo.image} imageAlt={seo.imageAlt} url={`${SITE_URL}/merch`}
-        jsonLd={{ '@context': 'https://schema.org', '@type': 'Product', name: 'Доґі Шінкіокушинкай з шевроном Black Bear Dojo', image: seo.image, description: seo.description, brand: { '@type': 'Brand', name: 'Black Bear Dojo' }, offers: { '@type': 'AggregateOffer', priceCurrency: 'UAH', lowPrice: 1710, highPrice: 3200, offerCount: 3, url: `${SITE_URL}/merch` } }} />
+        jsonLd={{ '@context': 'https://schema.org', '@type': 'Product', name: 'Доґі Шінкіокушинкай з шевроном Black Bear Dojo', image: seo.image, description: seo.description, brand: { '@type': 'Brand', name: 'Black Bear Dojo' }, offers: { '@type': 'AggregateOffer', priceCurrency: 'UAH', lowPrice: 1710, highPrice: 2425, offerCount: 2, url: `${SITE_URL}/merch` } }} />
 
       <header className="sticky top-0 z-30 border-b border-white/10 bg-black" style={{ paddingTop: 'env(safe-area-inset-top)' }}>
         <div className="mx-auto flex h-16 max-w-[1500px] items-center gap-3 px-4 lg:px-8">
-          <button onClick={() => navigate(homePath())} aria-label="На головну" className="flex h-11 w-11 items-center justify-center rounded-lg hover:bg-white/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-white"><ArrowLeft size={22} /></button>
-          <img src="/bbd-emblem.svg" alt="" width={40} height={40} />
-          <span className="font-brand text-xl font-semibold">Black Bear Dojo</span>
+          <button onClick={() => goBack(navigate)} aria-label="Назад" className="flex h-11 w-11 items-center justify-center rounded-lg hover:bg-white/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-white"><ArrowLeft size={22} /></button>
+          <Link to="/" aria-label="Black Bear Dojo, на головну" className="flex min-h-11 items-center gap-3 rounded-lg focus-visible:outline focus-visible:outline-2 focus-visible:outline-white">
+            <img src="/bbd-emblem.svg" alt="" width={40} height={40} />
+            <span className="font-brand text-xl font-semibold">Black Bear Dojo</span>
+          </Link>
         </div>
       </header>
 
@@ -121,7 +123,7 @@ export const MerchPage = () => {
               <h2 id="dogi" className="font-brand text-2xl font-semibold sm:text-3xl">Доґі Шінкіокушинкай</h2>
               <p className="font-brand text-2xl font-semibold tabular-nums">від {formatUah(from)}</p>
             </div>
-            <div className="mt-5 grid grid-cols-3 gap-2">
+            <div className="mt-5 grid grid-cols-2 gap-2">
               {(Object.keys(DOGI_LINES) as DogiLine[]).map((l) => (
                 <button key={l} type="button" aria-pressed={line === l} onClick={() => pickLine(l)} className={chip(line === l)}>{DOGI_LINES[l].short}</button>
               ))}
@@ -163,9 +165,9 @@ export const MerchPage = () => {
           </fieldset>
 
           <div>
-            <label htmlFor="napys" className={`${legend} block`}>Прізвище та імʼя на спині</label>
+            <label htmlFor="napys" className={`${legend} block`}>Прізвище та імʼя на куртці</label>
             <input id="napys" className={`${field} uppercase`} placeholder="SURNAME NAME" value={nameRaw} autoComplete="off" autoCapitalize="characters" spellCheck={false} onFocus={() => show('back')} onChange={(e) => setNameRaw(latinName(e.target.value))} />
-            <p className="mt-2 text-sm text-zinc-400">Пиши як звично, літери самі стануть англійськими. Звір із закордонним паспортом.{extras.name === null ? ' Ціну напису назве тренер.' : ` Напис: ${formatUah(extras.name)}.`}</p>
+            <p className="mt-2 text-sm text-zinc-400">Внизу куртки зліва, чорним. Пиши як звично, літери самі стануть англійськими. Звір із закордонним паспортом.{extras.name === null ? ' Ціну напису назве тренер.' : ` Напис: ${formatUah(extras.name)}.`}</p>
           </div>
 
           {size && <>
@@ -199,16 +201,12 @@ export const MerchPage = () => {
 
           <fieldset>
             <legend className={legend}>Оплата</legend>
-            {def.confirm ? (
-              <p className="text-base text-zinc-300">Спершу тренер підтвердить, що твій розмір є. Потім оплатиш карткою або в клубі.</p>
-            ) : (
               <div className="grid gap-2 sm:grid-cols-2">
                 {info?.card !== false && (
                   <button type="button" aria-pressed={pay === 'online'} onClick={() => setPay('online')} className={`${chip(pay === 'online')} flex min-h-14 items-center gap-3 text-left`}><CreditCard size={20} aria-hidden="true" />Карткою зараз</button>
                 )}
                 <button type="button" aria-pressed={pay === 'club' || info?.card === false} onClick={() => setPay('club')} className={`${chip(pay === 'club' || info?.card === false)} flex min-h-14 items-center gap-3 text-left`}><HandCoins size={20} aria-hidden="true" />У клубі, без комісії</button>
               </div>
-            )}
           </fieldset>
 
           <section aria-live="polite" className="border-t border-white/20 pt-6">

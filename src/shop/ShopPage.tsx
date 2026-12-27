@@ -2,19 +2,9 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { AnimatePresence, motion } from 'motion/react';
 import { ArrowLeft, Minus, Plus, ShoppingBag, X, CheckCircle2, Clock3, XCircle, Package } from 'lucide-react';
-import { homePath } from '../lib/appMode';
+import { goBack } from '../lib/appMode';
 import { isNative, openPayment } from '../native/bridge';
 import { ShopProduct, ShopOrder, productImageUrl, formatUah, ORDER_STATUS_LABEL } from './shopApi';
-
-const backTarget = () => {
-  try {
-    if (localStorage.getItem('parent_token')) return '/parent';
-    if (localStorage.getItem('admin_token')) return '/admin';
-  } catch {
-    /* ignore */
-  }
-  return homePath();
-};
 
 const Header = ({ title }: { title: string }) => {
   const navigate = useNavigate();
@@ -25,7 +15,7 @@ const Header = ({ title }: { title: string }) => {
     >
       <div className="max-w-3xl mx-auto h-16 px-4 flex items-center gap-3">
         <button
-          onClick={() => navigate(backTarget())}
+          onClick={() => goBack(navigate)}
           aria-label="Назад"
           className="w-10 h-10 rounded-full bg-white/5 flex items-center justify-center focus:outline-none focus-visible:ring-2 focus-visible:ring-red-500"
         >

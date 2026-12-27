@@ -1,7 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { AppHome } from './AppHome';
-import { markAppMode } from './lib/appMode';
 
 // Стартовий екран додатка для всіх ролей.
 // Є збережений вхід — одразу відкриваємо свій кабінет, немає — показуємо вибір ролі.
@@ -10,7 +9,6 @@ export const AppEntry = () => {
   const [ready, setReady] = useState(false);
 
   useEffect(() => {
-    markAppMode();
     let target = '';
     try {
       if (localStorage.getItem('parent_token')) target = '/parent';

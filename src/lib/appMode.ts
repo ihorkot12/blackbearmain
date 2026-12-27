@@ -1,21 +1,7 @@
-// Режим додатка: сайт відкрито з іконки на екрані (PWA), у нативній оболонці Capacitor
-// або через вхід /app. У цьому режимі «додому» веде на /app, а не на лендинг.
-export const APP_MODE_KEY = 'bb_app_mode';
-
-export function markAppMode() {
-  try {
-    localStorage.setItem(APP_MODE_KEY, '1');
-  } catch {
-    /* приватний режим Safari */
-  }
-}
-
+// Режим додатка: сайт відкрито з іконки на екрані (PWA) або в нативній оболонці Capacitor.
+// У цьому режимі «додому» веде на /app, а не на лендинг. Звичайна вкладка браузера додатком не буває,
+// навіть якщо в ній колись відкривали кабінет.
 export function isAppMode(): boolean {
-  try {
-    if (localStorage.getItem(APP_MODE_KEY) === '1') return true;
-  } catch {
-    /* ignore */
-  }
   try {
     if (window.matchMedia?.('(display-mode: standalone)').matches) return true;
   } catch {
@@ -27,4 +13,18 @@ export function isAppMode(): boolean {
 
 export function homePath(): string {
   return isAppMode() ? '/app' : '/';
+}
+
+/** «Назад»: туди, звідки прийшли на нашому сайті; якщо прийшли ззовні, то на головну. */
+export function goBack(navigate: (to: any) => void) {
+  const idx = Number(window.history.state?.idx) || 0;
+  let own = false;
+  try {
+    own = Boolean(document.referrer) && new URL(document.referrer).origin === window.location.origin && window.history.length > 1;
+  } catch {
+    /* ignore */
+  }
+  if (idx > 0) navigate(-1);
+  else if (own) window.history.back();
+  else navigate(homePath());
 }

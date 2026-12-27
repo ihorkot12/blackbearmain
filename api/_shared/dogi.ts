@@ -1,6 +1,6 @@
 // Доґі для сторінки мерчу: лінійка, розміри і ціни. Одна таблиця для сайту й сервера,
 // тому сума на екрані і сума в рахунку завжди збігаються.
-export type DogiLine = 'child' | 'adult' | 'canvas';
+export type DogiLine = 'child' | 'adult';
 export type DogiSize = { id: string; label: string; price: number; chest?: string; hips?: string };
 
 const row = (id: string, price: number, chest: string, hips: string, label = id): DogiSize => ({ id, label, price, chest, hips });
@@ -16,10 +16,9 @@ const ADULT: DogiSize[] = [
   row('190', 2425, '104–108', '112–116', '190 / 52–54'),
 ];
 
-export const DOGI_LINES: Record<DogiLine, { title: string; short: string; about: string; sizes: DogiSize[]; confirm?: boolean }> = {
+export const DOGI_LINES: Record<DogiLine, { title: string; short: string; about: string; sizes: DogiSize[] }> = {
   child: { title: 'Доґі Шінкіокушинкай, дитяче', short: 'Дитяче', about: 'Бавовна 100 %, 280 г/м². Штани на резинці. Пояс окремо.', sizes: CHILD },
   adult: { title: 'Доґі Шінкіокушинкай, доросле', short: 'Доросле', about: 'Штани на завʼязках. Пояс окремо.', sizes: ADULT },
-  canvas: { title: 'Доґі Canvas Premium', short: 'Canvas Premium', about: 'Щільна канва. Чи є твій розмір, тренер підтвердить до оплати.', sizes: ADULT.map((s) => ({ ...s, price: 3200 })), confirm: true },
 };
 
 export const DOGI_BELT_PRICE = 260;
@@ -52,14 +51,14 @@ export const latinName = (raw: unknown) => {
 export const cleanDogiName = (raw: unknown) => latinName(raw).trim();
 
 /** Рядки чека. open: у чеку є позиція, ціну якої назве тренер. */
-export function dogiQuote(c: DogiChoice, extras: DogiExtras): { ok: boolean; items: DogiItem[]; unit: number; base: number; open: boolean; title: string; confirm: boolean } {
+export function dogiQuote(c: DogiChoice, extras: DogiExtras): { ok: boolean; items: DogiItem[]; unit: number; base: number; open: boolean; title: string } {
   const line = DOGI_LINES[c.line], size = line?.sizes.find((s) => s.id === c.size);
-  if (!line || !size) return { ok: false, items: [], unit: 0, base: 0, open: false, title: '', confirm: false };
+  if (!line || !size) return { ok: false, items: [], unit: 0, base: 0, open: false, title: '' };
   const items: DogiItem[] = [{ label: `${line.title}, ${size.label}`, sum: size.price }];
   const belt = DOGI_BELTS.find((b) => b.id === c.belt);
   if (belt) items.push({ label: `Пояс, ${belt.title.toLowerCase()}`, sum: DOGI_BELT_PRICE });
   if (c.patch) items.push({ label: 'Клубний шеврон на рукав', sum: extras.patch });
   if (c.name) items.push({ label: `Напис на куртці: ${c.name}`, sum: extras.name });
   const unit = items.reduce((n, i) => n + (i.sum ?? 0), 0), qty = Math.min(10, Math.max(1, Math.round(c.qty) || 1));
-  return { ok: true, items, unit, base: unit * qty, open: items.some((i) => i.sum === null), title: line.title, confirm: !!line.confirm };
+  return { ok: true, items, unit, base: unit * qty, open: items.some((i) => i.sum === null), title: line.title };
 }
