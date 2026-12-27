@@ -22,6 +22,7 @@
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Oswald:wght@500;600;700&family=Golos+Text:wght@400;500;600&display=swap">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Serif+JP:wght@700&text=%E5%BF%83%E6%8A%80%E5%8F%82%E6%AE%B5&display=swap">
 <style>
+[hidden]{display:none!important}
 :root{
   --bg:#0A0A0A; --bg2:#0E0E0D; --fg:#F2F2F0; --fg2:#CFCFCB; --muted:#7A7A7A; --line:#242422; --edge:#33332F;
   --red:#8B0000; --red2:#A3101A; --gold:#C9A227;
@@ -477,7 +478,7 @@ footer a:hover{color:var(--gold)}
       <p class="label rv" style="margin-top:44px">Як проходить</p>
       <h2 class="t rv d1" id="s-h">Три кроки</h2>
       <ol class="steps">
-        <li class="rv"><b>Заявка</b><span>Тренер входить через Telegram, вставляє список команди одним повідомленням і оплачує внесок за всіх. Одиночні бійці реєструються самі.</span></li>
+        <li class="rv"><b>Заявка</b><span>Тренер входить через Telegram, вставляє список команди одним повідомленням<span class="paid"> і оплачує внесок за всіх</span>. Одиночні бійці реєструються самі.</span></li>
         <li class="rv d1"><b>Групи</b><span>За п'ять днів до події система зводить бійців у групи за статтю, віком, вагою і категорією пояса. Список приходить тренеру і публікується в Telegram.</span></li>
         <li class="rv d2"><b>Бої</b><span>Свій блок близько двох годин: поєдинки за розкладом і нагородження. Медаль і грамота кожному.</span></li>
       </ol>
@@ -531,7 +532,7 @@ footer a:hover{color:var(--gold)}
       <div class="flow rv d1" role="list" aria-label="Як проходить одна дата">
         <div role="listitem"><small>За 3 тижні</small><b>Анонс</b><span>дата і ліміт місць</span></div>
         <div role="listitem"><small>За 10 днів</small><b>Заявки</b><span>тренери подають списки</span></div>
-        <div role="listitem"><small>За 7 днів</small><b>Внесок</b><span>місце підтверджено</span></div>
+        <div role="listitem" id="fee-step"><small>За 7 днів</small><b>Внесок</b><span>місце підтверджено</span></div>
         <div role="listitem"><small>За 5 днів</small><b>Групи</b><span>зведені й опубліковані</span></div>
         <div role="listitem"><small>День події</small><b>Бої</b><span>свій блок ≈ 2 години</span></div>
         <div role="listitem"><small>Наступного дня</small><b>Підсумки</b><span>статистика, грамоти</span></div>
@@ -579,9 +580,9 @@ footer a:hover{color:var(--gold)}
         <div class="price rv d2" id="price">400<small>грн / боєць</small></div>
         <ul class="rv d3">
           <li id="fee-li-pay">Платить тренер за команду одним платежем у кабінеті або в боті; одиночні бійці — самі. Статус оплати видно тренеру й організатору.</li>
-          <li>У внесок входять бої, медаль і грамота.</li>
+          <li id="fee-li-in">У внесок входять бої, медаль і грамота.</li>
           <li id="fee-li-deadline">Місце підтверджується внеском. Дедлайн заявок — за 10 днів до події, внеску — за 7.</li>
-          <li>Повернення — при скасуванні організатором. При неявці внесок не повертається.</li>
+          <li id="fee-li-back">Повернення — при скасуванні організатором. При неявці внесок не повертається.</li>
           <li>Кількість місць обмежена площею залу; ліміт по кожному блоку.</li>
         </ul>
       </div>
@@ -600,7 +601,7 @@ footer a:hover{color:var(--gold)}
       <div>
         <p class="label rv">Реєстрація</p>
         <h2 class="t rv d1" id="z-h">Заявка на <em>Shin Gi</em></h2>
-        <p class="sub rv d2">Вхід через Telegram: на сайті з комп'ютера чи телефона або через бота. Це один акаунт, тож кабінет і заявка скрізь однакові. Тренер вставляє список команди й оплачує за всіх, одиночний боєць реєструється сам.</p>
+        <p class="sub rv d2">Вхід через Telegram: на сайті з комп'ютера чи телефона або через бота. Це один акаунт, тож кабінет і заявка скрізь однакові. Тренер вставляє список команди<span class="paid"> й оплачує за всіх</span>, одиночний боєць реєструється сам.</p>
         <div class="ctas rv d3">
           <a class="btn" id="cta-team" href="/shin-gi/register?role=coach">Зареєструвати команду <span class="arr">→</span></a>
           <a class="btn ghost" id="cta-solo" href="/shin-gi/register?role=solo">Я одиночний боєць</a>
@@ -641,9 +642,16 @@ footer a:hover{color:var(--gold)}
     put($('fee-chip'),f.strong,f.free?' · участь у заході':' · '+f.per);
     put($('fee-pill'),f.sentence,' · медаль і грамота кожному');
     var price=$('price');
-    if(price){price.textContent=f.price_main;if(f.price_small){var s=document.createElement('small');s.textContent=f.price_small;price.appendChild(s)}}
+    if(price){price.hidden=!!f.free;price.textContent=f.price_main;if(f.price_small){var s=document.createElement('small');s.textContent=f.price_small;price.appendChild(s)}}
     var h=$('u-h');if(h)h.textContent=f.free?'Участь безкоштовна':f.noun.charAt(0).toUpperCase()+f.noun.slice(1);
-    if(f.free){var a=$('fee-li-pay'),d=$('fee-li-deadline');if(a)a.hidden=true;if(d)d.hidden=true}
+    if(f.free){
+      ['fee-li-pay','fee-li-back'].forEach(function(i){var e=$(i);if(e)e.hidden=true});
+      var set=function(i,t){var e=$(i);if(e)e.textContent=t};
+      set('fee-li-in','Бої, медаль і грамота для кожного, без оплати.');
+      set('fee-li-deadline','Дедлайн заявок — за 10 днів до події.');
+      var st=$('fee-step');if(st){st.hidden=true}
+      [].forEach.call(document.querySelectorAll('.paid'),function(e){e.hidden=true});
+    }
   }).catch(function(){});
 })();
 </script>

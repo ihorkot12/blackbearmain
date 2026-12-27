@@ -242,7 +242,7 @@ const Xi=Object.fromEntries(X.map(x=>[x.id,x]));Xi.morote.a='moroteC';
 const animOf=(x,v)=>x.v?x.v[v]||Object.values(x.v)[0]:x.a;
 
 /* ---------- сцена ---------- */
-const R=(()=>{try{return new T.WebGLRenderer({canvas:$('view'),antialias:true,alpha:true})}catch(e){$('say').textContent='Тут немає 3D.';$('body').innerHTML='<h2>Гра не може відкритись</h2><p>У цьому браузері вимкнено 3D-графіку. Відкрий сторінку в Chrome або Safari на іншому пристрої.</p><p><a href=/encyclopedia/tekhnika>Подивитись удари й блоки з фото</a></p>';throw e}})();R.setPixelRatio(Math.min(devicePixelRatio||1,2));R.shadowMap.enabled=true;
+const R=(()=>{try{return new T.WebGLRenderer({canvas:$('view'),antialias:true,alpha:true})}catch(e){$('say').textContent='Тут немає 3D.';$('body').innerHTML='<h2>Тут потрібна 3D-графіка</h2><p>У цьому браузері вона вимкнена. Відкрий сторінку в Chrome або Safari на іншому пристрої.</p><p><a href=/encyclopedia/tekhnika>Подивитись удари й блоки з фото</a></p>';throw e}})();R.setPixelRatio(Math.min(devicePixelRatio||1,2));R.shadowMap.enabled=true;
 const W=new T.Scene(),cam=new T.PerspectiveCamera(32,1,.1,80);
 R.toneMapping=T.ACESFilmicToneMapping;R.toneMappingExposure=1.12;W.background=new T.Color(0x060606);
 W.add(new T.HemisphereLight(0xc3d2e2,0x3a1a16,.95));const sun=new T.DirectionalLight(0xfff4e4,3.3);sun.position.set(-3,5.5,3.2);sun.castShadow=true;sun.shadow.mapSize.set(2048,2048);Object.assign(sun.shadow.camera,{left:-3.4,right:3.4,top:3.4,bottom:-3.4});sun.shadow.radius=5;sun.shadow.bias=-.0006;sun.shadow.normalBias=.02;W.add(sun);const rim=new T.DirectionalLight(0xd4e6ff,3.4);rim.position.set(3,3,-4);W.add(rim);const redL=new T.DirectionalLight(0xff3a30,.85);redL.position.set(5,1.4,-3);W.add(redL);
