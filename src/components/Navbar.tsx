@@ -196,12 +196,8 @@ export const Navbar = () => {
             </a>
             <a
               href="/shin-gi"
-              className="group relative flex shrink-0 items-center gap-2 whitespace-nowrap rounded-full border border-[#C9A227]/60 px-4 py-2 text-[11px] font-black uppercase tracking-[0.05em] text-[#C9A227] transition-colors duration-300 hover:bg-[#C9A227] hover:text-black"
+              className="sg-shine flex min-h-9 shrink-0 items-center whitespace-nowrap rounded-lg px-4 text-[12px] font-black uppercase tracking-[0.05em] transition-[filter] hover:brightness-110 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
             >
-              <span className="relative flex h-2 w-2">
-                <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-[#C9A227] opacity-75 group-hover:bg-black" />
-                <span className="relative inline-flex h-2 w-2 rounded-full bg-[#C9A227] group-hover:bg-black" />
-              </span>
               SHIN GI
             </a>
             <Link to="/login" className="text-[11px] font-bold uppercase tracking-[0.05em] text-[#EAEAEA] hover:text-red-500 transition-all duration-300 flex items-center gap-2">
@@ -279,6 +275,13 @@ export const Navbar = () => {
                   Мерч
                   <ChevronDown size={20} aria-hidden="true" className="-rotate-90" />
                 </Link>
+                <a
+                  href="/shin-gi"
+                  className="sg-shine px-4 py-5 rounded-2xl text-2xl font-black uppercase tracking-tight flex items-center justify-between"
+                >
+                  <span>SHIN GI <span className="block text-sm font-bold normal-case tracking-normal">Спаринг-день для всіх клубів</span></span>
+                  <ChevronDown size={20} aria-hidden="true" className="-rotate-90" />
+                </a>
                 {navLinks.filter((link) => link.href !== '/merch').map((link) => {
                   if (link.subItems) {
                     return (
@@ -326,16 +329,6 @@ export const Navbar = () => {
                   className="px-4 py-5 bg-red-600 rounded-2xl text-2xl font-black text-white uppercase tracking-tight active:bg-red-700 transition-colors"
                 >
                   Гра з Кумою
-                </a>
-                <a
-                  href="/shin-gi"
-                  className="px-4 py-5 rounded-2xl border border-[#C9A227]/60 bg-[#C9A227]/10 text-xl font-black text-[#C9A227] uppercase tracking-tight flex items-center gap-4 active:bg-[#C9A227] active:text-black transition-colors"
-                >
-                  <span className="relative flex h-3 w-3">
-                    <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-[#C9A227] opacity-75" />
-                    <span className="relative inline-flex h-3 w-3 rounded-full bg-[#C9A227]" />
-                  </span>
-                  SHIN GI · спаринг-день
                 </a>
                 <Link
                   to="/login"

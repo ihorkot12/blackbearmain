@@ -271,3 +271,26 @@ main[data-bb-tab]:not([data-bb-tab="homework"]) [data-bb-homework-scope-note] { 
 
 /* Смуга прокрутки в тон темної теми: на Windows стандартна біла різала меню навпіл. */
 .custom-scrollbar { scrollbar-width: thin; scrollbar-color: rgba(255,255,255,0.18) transparent; }
+
+/* Плашка SHIN GI в меню: золото переливається, по ньому пробігає відблиск */
+.sg-shine {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+  color: #1a1200;
+  background: linear-gradient(100deg, #b98a12, #f7e08a 28%, #c9a227 50%, #fff1b5 72%, #b98a12) 0 50% / 300% 100%;
+  box-shadow: 0 0 18px -4px rgba(231, 193, 74, 0.75);
+  animation: sg-flow 6s linear infinite;
+}
+.sg-shine::after {
+  content: '';
+  position: absolute;
+  inset: -20% auto -20% 0;
+  width: 38%;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.95), transparent);
+  transform: translateX(-160%) skewX(-20deg);
+  animation: sg-glint 3.2s ease-in-out infinite;
+}
+@keyframes sg-flow { to { background-position: -300% 50%; } }
+@keyframes sg-glint { 0%, 45% { transform: translateX(-160%) skewX(-20deg); } 80%, 100% { transform: translateX(420%) skewX(-20deg); } }
+@media (prefers-reduced-motion: reduce) { .sg-shine, .sg-shine::after { animation: none; } }
