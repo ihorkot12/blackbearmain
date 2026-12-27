@@ -5,6 +5,8 @@ import { DOGI_BELTS, DOGI_BELT_PRICE, DOGI_LINES, cleanDogiName, dogiQuote, lati
 import { grossUp } from '../../api/_shared/card-fee';
 import SEO from '../components/SEO';
 import { PAGE_SEO, SITE_URL } from '../lib/seoPages';
+import { clubGraph, faqPage } from '../lib/structuredData';
+import { dogiProduct, MERCH_FAQ } from './merchSeo';
 import { goBack } from '../lib/appMode';
 import { isNative, openPayment } from '../native/bridge';
 import { formatUah, type ShopProduct } from '../shop/shopApi';
@@ -126,7 +128,7 @@ export const MerchPage = () => {
   return (
     <div className="min-h-screen bg-black text-white">
       <SEO title={seo.title} description={seo.description} keywords={seo.keywords} image={seo.image} imageAlt={seo.imageAlt} url={`${SITE_URL}/merch`}
-        jsonLd={{ '@context': 'https://schema.org', '@type': 'Product', name: 'Доґі Шінкіокушинкай з шевроном Black Bear Dojo', image: seo.image, description: seo.description, brand: { '@type': 'Brand', name: 'Black Bear Dojo' }, offers: { '@type': 'AggregateOffer', priceCurrency: 'UAH', lowPrice: 1710, highPrice: 2425, offerCount: 2, url: `${SITE_URL}/merch` } }} />
+        jsonLd={clubGraph([dogiProduct(), faqPage(MERCH_FAQ)])} />
 
       <header className="sticky top-0 z-30 border-b border-white/10 bg-black" style={{ paddingTop: 'env(safe-area-inset-top)' }}>
         <div className="mx-auto flex h-16 max-w-[1500px] items-center gap-3 px-4 lg:px-8">
@@ -144,7 +146,7 @@ export const MerchPage = () => {
         </div>
 
         <form onSubmit={submit} className="space-y-9 px-4 pb-32 pt-8 lg:border-l lg:border-white/10 lg:px-10 lg:pb-16 lg:pt-12">
-          <h1 className="font-brand text-5xl font-semibold leading-none sm:text-6xl">Мерч</h1>
+          <h1 className="font-brand text-5xl font-semibold leading-none sm:text-6xl">Мерч<span className="mt-3 block font-sans text-lg font-medium leading-snug text-zinc-300">Кімоно для карате кіокушинкай, дитячі й дорослі</span></h1>
 
           <section ref={pick} aria-labelledby="dogi" className="scroll-mt-20">
             <div className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1">
@@ -313,6 +315,25 @@ export const MerchPage = () => {
           </div>
         </section>
       )}
+
+      <section aria-labelledby="merch-faq" className="border-t border-white/10 px-4 pb-32 pt-14 lg:px-10 lg:pb-20">
+        <div className="mx-auto max-w-[1000px]">
+          <h2 id="merch-faq" className="font-brand text-3xl font-semibold">Як вибрати кімоно для карате</h2>
+          <dl className="mt-6">
+            {MERCH_FAQ.map((f) => (
+              <div key={f.q} className="grid gap-x-10 gap-y-1 border-t border-white/15 py-4 sm:grid-cols-[2fr_3fr]">
+                <dt className="font-semibold">{f.q}</dt>
+                <dd className="text-zinc-300">{f.a}</dd>
+              </div>
+            ))}
+          </dl>
+          <p className="mt-6 flex flex-wrap gap-x-6 text-base">
+            <a className="flex min-h-11 items-center underline decoration-white/35 underline-offset-4 hover:text-red-400" href="/encyclopedia/poiasy">Порядок і кольори поясів</a>
+            <a className="flex min-h-11 items-center underline decoration-white/35 underline-offset-4 hover:text-red-400" href="/karate-shuliavka">Зал на Шулявці</a>
+            <a className="flex min-h-11 items-center underline decoration-white/35 underline-offset-4 hover:text-red-400" href="/karate-syrets">Зал на Сирці</a>
+          </p>
+        </div>
+      </section>
     </div>
   );
 };

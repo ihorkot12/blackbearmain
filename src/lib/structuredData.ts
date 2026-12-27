@@ -1,4 +1,4 @@
-import { SITE_URL, SITE_NAME, DEFAULT_OG_IMAGE } from '../components/SEO';
+import { SITE_URL, SITE_NAME, DEFAULT_OG_IMAGE } from './seoPages';
 
 /**
  * Структуровані дані schema.org для локального пошуку:
@@ -10,7 +10,11 @@ const SHULIAVKA = {
   '@type': 'SportsActivityLocation',
   '@id': `${SITE_URL}/#shuliavka`,
   name: `${SITE_NAME} — карате Кіокушинкай, Шулявка`,
-  url: `${SITE_URL}/`,
+  url: `${SITE_URL}/karate-shuliavka`,
+  parentOrganization: { '@id': `${SITE_URL}/#organization` },
+  areaServed: ['Шулявка', 'КПІ', 'Солом’янський район', 'Відрадний', 'Берестейська'],
+  geo: { '@type': 'GeoCoordinates', latitude: 50.451051, longitude: 30.445565 },
+  hasMap: 'https://www.google.com/maps/search/?api=1&query=Black+Bear+Dojo+Simi+Brodskykh+31%2F33+Kyiv',
   image: DEFAULT_OG_IMAGE,
   telephone: '+380954756500',
   sport: 'Kyokushin Karate',
@@ -24,7 +28,7 @@ const SHULIAVKA = {
   },
   openingHoursSpecification: [
     { '@type': 'OpeningHoursSpecification', dayOfWeek: ['Monday', 'Wednesday', 'Friday'], opens: '17:00', closes: '21:00' },
-    { '@type': 'OpeningHoursSpecification', dayOfWeek: ['Tuesday', 'Thursday'], opens: '17:20', closes: '18:50' }
+    { '@type': 'OpeningHoursSpecification', dayOfWeek: ['Tuesday', 'Thursday'], opens: '18:10', closes: '20:00' }
   ]
 };
 
@@ -32,7 +36,9 @@ const NEKRASOVA = {
   '@type': 'SportsActivityLocation',
   '@id': `${SITE_URL}/#nekrasova`,
   name: `${SITE_NAME} — карате Кіокушинкай, Сирець`,
-  url: `${SITE_URL}/`,
+  url: `${SITE_URL}/karate-syrets`,
+  parentOrganization: { '@id': `${SITE_URL}/#organization` },
+  areaServed: ['Сирець', 'Виноградар', 'Лук’янівка', 'Подільський район'],
   image: DEFAULT_OG_IMAGE,
   telephone: '+380955680604',
   sport: 'Kyokushin Karate',

@@ -125,7 +125,7 @@ export const MAIN_FAQ: { q: string; a: string }[] = [
   },
   {
     q: 'Хто тренує дітей і який у вас досвід?',
-    a: 'Тренування проводять Ігор Котляревський, Олег Крамаренко та Єва Бреславець.\n\nІгор Котляревський — 3 дан кіокушинкай, майстер спорту України, призер чемпіонату Європи, абсолютний чемпіон України, з досвідом понад 5 років у спорті та підготовці спортсменів.\n\nОлег Крамаренко — тренер клубу, який працює з дитячими та підлітковими групами, готує спортсменів до змагань і забезпечує системну підготовку відповідно до стандартів кіокушинкай.\n\nУ клубі підготовлені чемпіони та призери України й Європи. Методика поєднує класичну школу кіокушинкай та сучасну фізичну підготовку, з акцентом на дисципліну, техніку та поступовий розвиток спортсмена.\n\nЄва Бреславець — 1 дан, призерка чемпіонату Європи 2026, чотириразова чемпіонка України. Веде заняття в British International School Ukraine на Липках.'
+    a: 'Тренування проводять Ігор Котляревський, Олег Крамаренко та Єва Бреславець.\n\nІгор Котляревський — 3 дан кіокушинкай, майстер спорту України, призер чемпіонату Європи, абсолютний чемпіон України, 27 років у карате, понад 10 років тренує.\n\nОлег Крамаренко — тренер клубу, який працює з дитячими та підлітковими групами, готує спортсменів до змагань і забезпечує системну підготовку відповідно до стандартів кіокушинкай.\n\nУ клубі підготовлені чемпіони та призери України й Європи. Методика поєднує класичну школу кіокушинкай та сучасну фізичну підготовку, з акцентом на дисципліну, техніку та поступовий розвиток спортсмена.\n\nЄва Бреславець — 1 дан, призерка чемпіонату Європи 2026, чотириразова чемпіонка України. Веде заняття в British International School Ukraine на Липках.'
   },
   {
     q: 'Скільки коштує навчання і що входить у абонемент?',
@@ -186,6 +186,14 @@ const DEFAULT_SCHEDULE = [
 const districtOf = (name: string) =>
   /Бродськ|Шуляв/i.test(name) ? 'Шулявка' : /Некрасов|Сирец|Відрадн/i.test(name) ? 'Відрадний / Сирець' : name;
 
+/** Окрема сторінка залу: адреса, розклад, як доїхати */
+const hallPage = (name: string) =>
+  districtOf(name) === 'Шулявка'
+    ? { href: '/karate-shuliavka', text: 'Карате на Шулявці: зал, ціна, як доїхати' }
+    : districtOf(name) === 'Відрадний / Сирець'
+      ? { href: '/karate-syrets', text: 'Карате на Сирці: зал, ціна, як доїхати' }
+      : null;
+
 const parseAchievements = (raw: unknown): string[] => {
   if (Array.isArray(raw)) return raw as string[];
   if (typeof raw === 'string') {
@@ -225,8 +233,8 @@ const ThankYouOverlay = ({ onBack }: { onBack: () => void }) => (
 
 /** Два входи для дітей: гра та енциклопедія з Кумою. */
 const KUMA_LINKS = [
-  { href: '/gra', title: 'Гра', text: 'Біжи й бий з Кумою', img: '/kuma/img/g-run.webp', pos: '50% 60%' },
-  { href: '/encyclopedia/kuma', title: 'Навчання з Кумою', text: 'Рухи, ката, пояси', img: '/kuma/img/t-maeC.webp', pos: '35% 30%' }
+  { href: '/gra', title: 'Гра', text: 'Біжи й бий з Кумою', alt: 'Гра про карате: ведмедик Кума біжить від вовка', img: '/kuma/img/g-run.webp', pos: '50% 60%' },
+  { href: '/encyclopedia/kuma', title: 'Навчання з Кумою', text: 'Рухи, ката, пояси', alt: 'Ведмідь Кума показує удар мае-гері в залі карате', img: '/kuma/img/t-maeC.webp', pos: '35% 30%' }
 ];
 
 function KumaLinks({ className = '' }: { className?: string }) {
@@ -240,7 +248,7 @@ function KumaLinks({ className = '' }: { className?: string }) {
         >
           <img
             src={q.img}
-            alt=""
+            alt={q.alt}
             decoding="async"
             style={{ objectPosition: q.pos }}
             className="absolute inset-0 h-full w-full object-cover opacity-90 transition-transform duration-500 group-hover:scale-105"
@@ -263,7 +271,7 @@ function MerchCard({ className = '' }: { className?: string }) {
       to="/merch"
       className={`group relative flex min-h-[124px] flex-col justify-center overflow-hidden rounded-2xl border-2 border-red-600 bg-black p-4 transition-colors hover:border-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white ${className}`}
     >
-      <img src="/dogi/card.webp" alt="" width={780} height={600} decoding="async" className="absolute inset-y-0 right-0 h-full w-[52%] object-cover object-top" />
+      <img src="/dogi/card.webp" alt="Кімоно для карате з клубним шевроном Black Bear Dojo" width={780} height={600} decoding="async" className="absolute inset-y-0 right-0 h-full w-[52%] object-cover object-top" />
       <span aria-hidden className="absolute inset-0 bg-gradient-to-r from-black via-black/75 via-50% to-transparent" />
       <span className="relative text-2xl font-black uppercase leading-none tracking-tight text-white">Мерч</span>
       <span className="relative mt-2 max-w-[55%] text-sm leading-snug text-zinc-200">Доґі з твоїм імʼям і клубним шевроном</span>
@@ -1112,6 +1120,11 @@ export const MainLanding = ({ initialContent }: { initialContent: any }) => {
                           <Button className="w-full" onClick={() => openQuickLead(`Schedule CTA ${districtOf(loc.name)}`)}>
                             Записатись на безкоштовне
                           </Button>
+                          {hallPage(loc.name) && (
+                            <a href={hallPage(loc.name)!.href} className="mt-3 flex min-h-11 items-center justify-center text-sm font-bold text-zinc-300 underline decoration-white/30 underline-offset-4 hover:text-white">
+                              {hallPage(loc.name)!.text}
+                            </a>
+                          )}
                         </div>
                       </article>
                     </Reveal>
@@ -1295,7 +1308,7 @@ export const MainLanding = ({ initialContent }: { initialContent: any }) => {
             </Link>
           </div>
           <p className="max-w-xs text-center text-[10px] font-medium leading-relaxed text-zinc-600 md:text-right">
-            Black Bear Dojo — секція карате Кіокушинкай для дітей та дорослих у Києві: Шулявка, Сирець, Відрадний.
+            Black Bear Dojo — секція карате Кіокушинкай для дітей та дорослих у Києві: <a href="/karate-shuliavka" className="underline underline-offset-2 hover:text-white">Шулявка</a>, <a href="/karate-syrets" className="underline underline-offset-2 hover:text-white">Сирець</a>, Відрадний. <a href="/encyclopedia/z-iakoho-viku" className="underline underline-offset-2 hover:text-white">З якого віку починати</a>
             <span className="mt-1 block font-black uppercase tracking-[0.18em] text-zinc-500">© 2026 Black Bear Dojo</span>
           </p>
         </div>

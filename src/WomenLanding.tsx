@@ -1017,6 +1017,12 @@ export const WomenLanding = () => {
             </span>
             <span className="text-sm font-black tracking-tight">Black Bear Dojo</span>
           </Link>
+          <nav aria-label="Корисні сторінки" className="flex flex-wrap justify-center gap-x-5 text-sm font-medium text-zinc-400">
+            <a href="/karate-shuliavka" className="flex min-h-11 items-center underline decoration-white/25 underline-offset-4 hover:text-white">Карате на Шулявці</a>
+            <a href="/karate-syrets" className="flex min-h-11 items-center underline decoration-white/25 underline-offset-4 hover:text-white">Карате на Сирці</a>
+            <a href="/merch" className="flex min-h-11 items-center underline decoration-white/25 underline-offset-4 hover:text-white">Кімоно</a>
+            <a href="/encyclopedia/poiasy" className="flex min-h-11 items-center underline decoration-white/25 underline-offset-4 hover:text-white">Пояси</a>
+          </nav>
           <p className="text-[10px] font-black uppercase tracking-[0.18em] text-zinc-500">© 2026 Black Bear Dojo. Всі права захищені.</p>
           <div className="flex gap-6">
             <a href={content?.social_instagram || 'https://instagram.com/karate_kyiv'} target="_blank" rel="noopener noreferrer" aria-label="Instagram" className="text-zinc-500 transition-colors hover:text-white">

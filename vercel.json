@@ -1,8 +1,16 @@
 {
   "version": 2,
   "images": {
-    "sizes": [640, 828, 1080, 1200, 1920],
-    "formats": ["image/webp"],
+    "sizes": [
+      640,
+      828,
+      1080,
+      1200,
+      1920
+    ],
+    "formats": [
+      "image/webp"
+    ],
     "minimumCacheTTL": 3600
   },
   "crons": [
@@ -34,6 +42,87 @@
         {
           "key": "Permissions-Policy",
           "value": "camera=(), microphone=(), geolocation=(), payment=()"
+        }
+      ]
+    },
+    {
+      "source": "/shin-gi/(cabinet|register)",
+      "headers": [
+        {
+          "key": "X-Robots-Tag",
+          "value": "noindex, follow"
+        }
+      ]
+    },
+    {
+      "source": "/shop/order/(.*)",
+      "headers": [
+        {
+          "key": "X-Robots-Tag",
+          "value": "noindex, follow"
+        }
+      ]
+    },
+    {
+      "source": "/app",
+      "headers": [
+        {
+          "key": "X-Robots-Tag",
+          "value": "noindex, follow"
+        }
+      ]
+    },
+    {
+      "source": "/app/(.*)",
+      "headers": [
+        {
+          "key": "X-Robots-Tag",
+          "value": "noindex, follow"
+        }
+      ]
+    },
+    {
+      "source": "/login",
+      "headers": [
+        {
+          "key": "X-Robots-Tag",
+          "value": "noindex, follow"
+        }
+      ]
+    },
+    {
+      "source": "/auth",
+      "headers": [
+        {
+          "key": "X-Robots-Tag",
+          "value": "noindex, follow"
+        }
+      ]
+    },
+    {
+      "source": "/register-member",
+      "headers": [
+        {
+          "key": "X-Robots-Tag",
+          "value": "noindex, follow"
+        }
+      ]
+    },
+    {
+      "source": "/offline.html",
+      "headers": [
+        {
+          "key": "X-Robots-Tag",
+          "value": "noindex, follow"
+        }
+      ]
+    },
+    {
+      "source": "/app-return.html",
+      "headers": [
+        {
+          "key": "X-Robots-Tag",
+          "value": "noindex, follow"
         }
       ]
     }
@@ -122,6 +211,50 @@
     {
       "source": "/privacy",
       "destination": "/privacy.html"
+    },
+    {
+      "source": "/karate-shuliavka",
+      "destination": "/kuma/s/karate-shuliavka.html"
+    },
+    {
+      "source": "/karate-syrets",
+      "destination": "/kuma/s/karate-syrets.html"
+    },
+    {
+      "source": "/encyclopedia/kata",
+      "destination": "/kuma/s/kata.html"
+    },
+    {
+      "source": "/encyclopedia/z-iakoho-viku",
+      "destination": "/kuma/s/z-iakoho-viku.html"
+    },
+    {
+      "source": "/kids-4-7",
+      "destination": "/p/kids-4-7.html"
+    },
+    {
+      "source": "/juniors-7-12",
+      "destination": "/p/juniors-7-12.html"
+    },
+    {
+      "source": "/teens-12-plus",
+      "destination": "/p/teens-12-plus.html"
+    },
+    {
+      "source": "/women-karate",
+      "destination": "/p/women-karate.html"
+    },
+    {
+      "source": "/personal-training",
+      "destination": "/p/personal-training.html"
+    },
+    {
+      "source": "/merch",
+      "destination": "/p/merch.html"
+    },
+    {
+      "source": "/encyclopedia",
+      "destination": "/p/encyclopedia.html"
     },
     {
       "source": "/shin-gi",

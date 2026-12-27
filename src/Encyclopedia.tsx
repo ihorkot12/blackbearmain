@@ -85,7 +85,7 @@ const Encyclopedia = () => {
               transition={{ delay: 0.1 }}
               className="text-4xl md:text-6xl lg:text-7xl font-black uppercase tracking-tighter mb-6 leading-none"
             >
-              Енциклопедія <span className="text-red-600">Карате</span>
+              Енциклопедія <span className="text-red-600">карате кіокушинкай</span>
             </motion.h1>
             <motion.p 
               initial={{ opacity: 0, y: 20 }}
@@ -102,7 +102,7 @@ const Encyclopedia = () => {
             href="/encyclopedia/kuma"
             className="mx-auto mb-4 flex max-w-3xl items-center gap-5 border-l-4 border-[#e10109] bg-[#050505] p-5 text-left text-white transition-colors hover:bg-[#161616] md:p-6"
           >
-            <img src="/kuma/patch.png" alt="" width={72} height={72} className="h-[72px] w-[72px] shrink-0" />
+            <img src="/kuma/patch.png" alt="Клубний шеврон Black Bear Dojo з ведмедем" width={72} height={72} className="h-[72px] w-[72px] shrink-0" />
             <span className="flex-1">
               <span className="block text-xl font-black md:text-2xl">Кіокушин з Кумою</span>
               <span className="block text-base font-medium text-white/75">Ведмедик показує стійки, удари й блоки, а потім приймає іспит.</span>
@@ -113,7 +113,7 @@ const Encyclopedia = () => {
             href="/gra"
             className="mx-auto mb-4 flex max-w-3xl items-center gap-5 overflow-hidden bg-[#050505] text-left text-white transition-colors hover:bg-[#161616]"
           >
-            <img src="/kuma/img/g-run.webp" alt="" width={1200} height={600} loading="lazy" className="h-28 w-36 shrink-0 object-cover sm:w-56" />
+            <img src="/kuma/img/g-run.webp" alt="Ведмедик Кума біжить від вовка в грі про карате" width={1200} height={600} loading="lazy" className="h-28 w-36 shrink-0 object-cover sm:w-56" />
             <span className="flex-1 py-4">
               <span className="block text-xl font-black md:text-2xl">Гра «Шлях Куми»</span>
               <span className="block text-base font-medium text-white/75">Біжи, стрибай і бий босів.</span>
@@ -123,6 +123,7 @@ const Encyclopedia = () => {
           <nav aria-label="Довідники" className="mx-auto mb-12 flex max-w-3xl flex-wrap justify-center gap-x-6 text-base font-semibold">
             {[
               ['terminy', 'Терміни карате'],
+              ['kata', 'Ката'],
               ['poiasy', 'Пояси за порядком'],
               ['tekhnika', 'Удари, блоки, стійки'],
               ['pravyla-kumite', 'Правила куміте'],
@@ -197,7 +198,7 @@ const HistorySection = ({ content }: { content: any }) => (
       <div className="rounded-3xl overflow-hidden border border-white/10 aspect-video">
         <img 
           src={content?.encyclopedia_history_image || "https://images.unsplash.com/photo-1555597673-b21d5c935865?q=80&w=800&auto=format&fit=crop"} 
-          alt="Masutatsu Oyama Karate Kyiv" 
+          alt="Масутацу Ояма, засновник карате кіокушинкай" 
           className="w-full h-full object-cover grayscale"
           referrerPolicy="no-referrer"
         />
