@@ -115,7 +115,7 @@ export const Navbar = () => {
           </Link>
 
           {/* Desktop Nav */}
-          <div className="hidden xl:flex items-center gap-[22px] 2xl:gap-6">
+          <div className="hidden min-[1380px]:flex items-center gap-[13px] 2xl:gap-5">
             {navLinks.map((link) => {
               if (link.subItems) {
                 const isDropdownOpen = openDropdown === link.name;
@@ -132,7 +132,7 @@ export const Navbar = () => {
                       aria-haspopup="menu"
                       aria-expanded={isDropdownOpen}
                       onClick={() => setOpenDropdown(isDropdownOpen ? null : link.name)}
-                      className="relative whitespace-nowrap text-[11px] font-bold uppercase tracking-[0.12em] transition-all duration-300 flex items-center gap-1 group text-[#EAEAEA] hover:text-red-500"
+                      className="relative whitespace-nowrap text-[11px] font-bold uppercase tracking-[0.05em] transition-all duration-300 flex items-center gap-1 group text-[#EAEAEA] hover:text-red-500"
                     >
                       {link.name}
                       <ChevronDown size={12} className={`transition-transform duration-300 ${isDropdownOpen ? 'rotate-180' : ''}`} />
@@ -165,18 +165,18 @@ export const Navbar = () => {
                   key={link.name} 
                   to={getHref(link.href)}
                   onClick={(e) => handleAnchorClick(e, link.href)}
-                  className="relative whitespace-nowrap text-[11px] font-bold uppercase tracking-[0.12em] transition-all duration-300 group text-[#EAEAEA] hover:text-red-500"
+                  className="relative whitespace-nowrap text-[11px] font-bold uppercase tracking-[0.05em] transition-all duration-300 group text-[#EAEAEA] hover:text-red-500"
                 >
                   {link.name}
                   <span className="absolute -bottom-1 left-0 h-[1px] bg-red-600 transition-all duration-300 w-0 group-hover:w-full" />
                 </Link>
               );
             })}
-            <a href={learnHref} className="relative flex items-center gap-2 whitespace-nowrap text-[11px] font-bold uppercase tracking-[0.12em] text-white transition-colors duration-300 hover:text-red-500">
+            <a href={learnHref} className="relative flex items-center gap-2 whitespace-nowrap text-[11px] font-bold uppercase tracking-[0.05em] text-white transition-colors duration-300 hover:text-red-500">
               <span aria-hidden="true" className="flex h-5 w-5 items-center justify-center rounded-full bg-red-600 text-[11px] font-bold leading-none">技</span>
               Навчання
             </a>
-            <a href={gameHref} className="relative flex items-center gap-2 text-[11px] font-bold uppercase tracking-[0.15em] text-white transition-colors duration-300 hover:text-red-500">
+            <a href={gameHref} className="relative flex items-center gap-2 text-[11px] font-bold uppercase tracking-[0.05em] text-white transition-colors duration-300 hover:text-red-500">
               <span aria-hidden="true" className="flex h-5 w-5 items-center justify-center rounded-full bg-red-600">
                 <span className="ml-[2px] border-y-[4px] border-l-[6px] border-y-transparent border-l-white" />
               </span>
@@ -184,7 +184,7 @@ export const Navbar = () => {
             </a>
             <a
               href="/shin-gi"
-              className="group relative flex shrink-0 items-center gap-2 whitespace-nowrap rounded-full border border-[#C9A227]/60 px-4 py-2 text-[11px] font-black uppercase tracking-[0.15em] text-[#C9A227] transition-colors duration-300 hover:bg-[#C9A227] hover:text-black"
+              className="group relative flex shrink-0 items-center gap-2 whitespace-nowrap rounded-full border border-[#C9A227]/60 px-4 py-2 text-[11px] font-black uppercase tracking-[0.05em] text-[#C9A227] transition-colors duration-300 hover:bg-[#C9A227] hover:text-black"
             >
               <span className="relative flex h-2 w-2">
                 <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-[#C9A227] opacity-75 group-hover:bg-black" />
@@ -192,7 +192,7 @@ export const Navbar = () => {
               </span>
               SHIN GI
             </a>
-            <Link to="/login" className="text-[11px] font-bold uppercase tracking-[0.15em] text-[#EAEAEA] hover:text-red-500 transition-all duration-300 flex items-center gap-2">
+            <Link to="/login" className="text-[11px] font-bold uppercase tracking-[0.05em] text-[#EAEAEA] hover:text-red-500 transition-all duration-300 flex items-center gap-2">
               <User size={14} />
               Вхід
             </Link>
@@ -212,7 +212,7 @@ export const Navbar = () => {
             </Button>
           </div>
 
-          <div className="flex items-center gap-2 xl:hidden shrink-0">
+          <div className="flex items-center gap-2 min-[1380px]:hidden shrink-0">
             <button 
               className="bg-red-600 text-white text-[8px] sm:text-[9px] font-black uppercase tracking-widest px-3 sm:px-4 py-2.5 rounded-xl shadow-[0_4px_12px_rgba(220,38,38,0.4)] active:scale-95 transition-transform"
               onClick={() => {
@@ -245,7 +245,7 @@ export const Navbar = () => {
             animate={{ opacity: 1, x: 0 }}
             exit={{ opacity: 0, x: '100%' }}
             transition={{ type: 'spring', damping: 25, stiffness: 200 }}
-            className="fixed inset-0 z-[100] bg-black/98 backdrop-blur-2xl xl:hidden flex flex-col"
+            className="fixed inset-0 z-[100] bg-black/98 backdrop-blur-2xl min-[1380px]:hidden flex flex-col"
           >
             <div className="flex items-center justify-between px-6 h-[72px] border-b border-white/5">
               <BrandLogo size="sm" align="start" />

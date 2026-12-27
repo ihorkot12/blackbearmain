@@ -145,6 +145,9 @@ export async function createDogi(canvas: HTMLCanvasElement, base = '/dogi/'): Pr
     root.add(m); meshes[n] = m;
   }
 
+  r.shadowMap.autoUpdate = false; r.shadowMap.needsUpdate = true; // доґі не рухається, тінь рахуємо один раз
+  let cap = 2, slow = 0, seen = 0; // на слабкому відео зменшуємо чіткість, поки крутиться, а в спокої повертаємо
+
   // камера: тягнеш і крутиш, коліщатко або щипок наближає
   let az = -0.42, el = 0.05, dist = 4.15, ty = -0.1, tAz = az, tEl = el, tD = dist, tY = -0.1, auto = true, idle = 0, dead = false, dirty = 3, vis = true;
   const ptr = new Map<number, [number, number]>(); let pinch = 0;
@@ -160,7 +163,7 @@ export async function createDogi(canvas: HTMLCanvasElement, base = '/dogi/'): Pr
   const up = (e: PointerEvent) => { ptr.delete(e.pointerId); pinch = 0; };
   const wheel = (e: WheelEvent) => { if (!e.ctrlKey && Math.abs(e.deltaY) < 1) return; e.preventDefault(); tD = T.MathUtils.clamp(tD * Math.exp(e.deltaY * 0.0012), 1.1, 5); auto = false; idle = 0; };
   canvas.addEventListener('pointerdown', down); canvas.addEventListener('pointermove', move); canvas.addEventListener('pointerup', up); canvas.addEventListener('pointercancel', up); canvas.addEventListener('wheel', wheel, { passive: false });
-  const size = () => { const w = canvas.clientWidth, h = canvas.clientHeight; if (!w || !h) return; r.setPixelRatio(Math.min(devicePixelRatio || 1, 2)); r.setSize(w, h, false); cam.aspect = w / h; cam.updateProjectionMatrix(); if (tD > 3.6) tD = far(); dirty = 3; };
+  const size = () => { const w = canvas.clientWidth, h = canvas.clientHeight; if (!w || !h) return; r.setPixelRatio(Math.min(devicePixelRatio || 1, cap)); r.setSize(w, h, false); cam.aspect = w / h; cam.updateProjectionMatrix(); if (tD > 3.6) tD = far(); dirty = 3; };
   const ro = new ResizeObserver(size); ro.observe(canvas); size(); dist = tD;
   const io = new IntersectionObserver(([x]) => { vis = x.isIntersecting; }); io.observe(canvas);
   const calm = matchMedia('(prefers-reduced-motion: reduce)').matches; if (calm) auto = false;
@@ -173,6 +176,7 @@ export async function createDogi(canvas: HTMLCanvasElement, base = '/dogi/'): Pr
     const mv = Math.abs(tAz - az) + Math.abs(tEl - el) + Math.abs(tD - dist) + Math.abs(tY - ty); if (mv > 2e-4) dirty = 2; if (dirty-- <= 0) { dirty = 0; return; }
     cam.position.set(Math.sin(az) * Math.cos(el) * dist, ty + Math.sin(el) * dist, Math.cos(az) * Math.cos(el) * dist); cam.lookAt(0, ty, 0);
     r.render(scene, cam);
+    if (++seen > 20 && cap > 1) { slow = slow * 0.92 + dt * 0.08; if (seen > 60 && slow > 0.029) { cap = cap > 1.5 ? 1.25 : 1; seen = 0; slow = 0; size(); } }
   };
   draw();
   const near = (a: number) => tAz + Math.atan2(Math.sin(a - tAz), Math.cos(a - tAz));

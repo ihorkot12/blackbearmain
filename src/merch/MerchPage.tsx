@@ -61,8 +61,8 @@ const Stage = ({ name, patch, belt, look, onLook }: { name: string; patch: boole
 
   return (
     <div className="relative h-[64svh] min-h-[420px] overflow-hidden bg-[radial-gradient(ellipse_at_50%_42%,#2a2a2d_0%,#111112_46%,#000_78%)] lg:h-[calc(100svh-4rem)]">
-      <img src="/dogi/dogi.webp" alt="Біле доґі Шінкіокушинкай з клубним шевроном" width={1240} height={1720} className={`absolute inset-0 h-full w-full object-contain transition-opacity duration-500 ${state === 'ready' ? 'opacity-0' : 'opacity-100'}`} />
-      <canvas ref={canvas} aria-label="Доґі у 3D. Тягни, щоб покрутити" role="img" className={`absolute inset-0 h-full w-full cursor-grab touch-pan-y active:cursor-grabbing transition-opacity duration-500 ${state === 'ready' ? 'opacity-100' : 'opacity-0'}`} />
+      <img src="/dogi/dogi.webp" alt="Біле доґі Шінкіокушинкай з клубним шевроном" width={1240} height={1720} className={`absolute inset-0 h-full w-full object-contain ${state === 'ready' ? 'opacity-0' : 'opacity-100'}`} />
+      <canvas ref={canvas} aria-label="Доґі у 3D. Тягни, щоб покрутити" role="img" className={`absolute inset-0 h-full w-full cursor-grab touch-pan-y active:cursor-grabbing ${state === 'ready' ? 'opacity-100' : 'opacity-0'}`} />
       <div className="pointer-events-none absolute inset-x-0 bottom-0 flex flex-col items-center gap-2 bg-gradient-to-t from-black via-black/80 to-transparent px-4 pb-4 pt-12">
         <p className="flex items-center gap-2 text-sm text-zinc-200">
           <Rotate3d size={18} aria-hidden="true" />
