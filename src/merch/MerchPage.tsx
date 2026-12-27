@@ -1,22 +1,15 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { ArrowLeft, CreditCard, HandCoins, Minus, Pause, Play, Plus, Rotate3d } from 'lucide-react';
-import { DOGI_BELTS, DOGI_BELT_PRICE, DOGI_LINES, cleanDogiName, dogiQuote, type DogiExtras, type DogiLine } from '../../api/_shared/dogi';
+import { ArrowLeft, CreditCard, HandCoins, Minus, Plus } from 'lucide-react';
+import { DOGI_BELTS, DOGI_BELT_PRICE, DOGI_LINES, cleanDogiName, dogiQuote, latinName, type DogiExtras, type DogiLine } from '../../api/_shared/dogi';
 import { grossUp } from '../../api/_shared/card-fee';
 import SEO from '../components/SEO';
 import { PAGE_SEO, SITE_URL } from '../lib/seoPages';
 import { homePath } from '../lib/appMode';
 import { isNative, openPayment } from '../native/bridge';
-import { formatUah } from '../shop/shopApi';
-import type { DogiView } from './dogi3d';
+import { formatUah, type ShopProduct } from '../shop/shopApi';
+import { BoySpin, type BoyLook } from './BoySpin';
 
-type Look = 'front' | 'chest' | 'patch' | 'back';
-const LOOKS: { id: Look; label: string }[] = [
-  { id: 'front', label: 'Спереду' },
-  { id: 'chest', label: 'Груди' },
-  { id: 'patch', label: 'Шеврон' },
-  { id: 'back', label: 'Спина' },
-];
 
 const field = 'w-full min-h-12 rounded-lg border border-white/15 bg-black px-4 text-base text-white outline-none placeholder:text-zinc-500 focus:border-white';
 const legend = 'mb-3 text-base font-semibold text-white';
@@ -25,80 +18,17 @@ const chip = (on: boolean) =>
     on ? 'border-white bg-white text-black' : 'border-white/15 text-zinc-200 hover:border-white/50'
   }`;
 
-/** Сцена з доґі. Поки 3D вантажиться або якщо його немає, видно готовий кадр тієї самої моделі. */
-const Stage = ({ name, patch, belt, look, onLook }: { name: string; patch: boolean; belt: string; look: { id: Look; n: number } | null; onLook: (l: Look) => void }) => {
-  const canvas = useRef<HTMLCanvasElement>(null);
-  const view = useRef<DogiView | null>(null);
-  const [state, setState] = useState<'load' | 'ready' | 'fail'>('load');
-  const [spin, setSpin] = useState(true);
-  useEffect(() => {
-    let gone = false;
-    if (!canvas.current) return;
-    import('./dogi3d')
-      .then((m) => m.createDogi(canvas.current!))
-      .then((v) => {
-        if (gone) return v.dispose();
-        view.current = v;
-        setState('ready');
-      })
-      .catch(() => !gone && setState('fail'));
-    return () => {
-      gone = true;
-      view.current?.dispose();
-      view.current = null;
-    };
-  }, []);
-  useEffect(() => {
-    if (state !== 'ready') return;
-    const put = () => view.current?.setName(name);
-    put();
-    document.fonts?.load('600 40px Oswald').then(put).catch(() => {});
-  }, [name, state]);
-  useEffect(() => view.current?.setPatch(patch), [patch, state]);
-  useEffect(() => view.current?.setBelt(belt), [belt, state]);
-  useEffect(() => {
-    if (look) view.current?.look(look.id);
-  }, [look]);
-
-  return (
-    <div className="relative h-[64svh] min-h-[420px] overflow-hidden bg-[radial-gradient(ellipse_at_50%_42%,#2a2a2d_0%,#111112_46%,#000_78%)] lg:h-[calc(100svh-4rem)]">
-      <img src="/dogi/dogi2.webp" alt="Біле доґі Шінкіокушинкай з клубним шевроном" width={1240} height={1720} className={`absolute inset-0 h-full w-full object-contain ${state === 'ready' ? 'opacity-0' : 'opacity-100'}`} />
-      {state === 'fail' && <video src="/dogi/spin.mp4" poster="/dogi/dogi2.webp" autoPlay muted loop playsInline aria-label="Доґі обертається" className="absolute inset-0 h-full w-full bg-black object-contain" />}
-      <canvas ref={canvas} aria-label="Доґі у 3D. Тягни, щоб покрутити" role="img" className={`absolute inset-0 h-full w-full cursor-grab touch-pan-y active:cursor-grabbing ${state === 'ready' ? 'opacity-100' : 'opacity-0'}`} />
-      <div className="pointer-events-none absolute inset-x-0 bottom-0 flex flex-col items-center gap-2 bg-gradient-to-t from-black via-black/80 to-transparent px-4 pb-4 pt-12">
-        <p className="flex items-center gap-2 text-sm text-zinc-200">
-          <Rotate3d size={18} aria-hidden="true" />
-          {state === 'load' ? 'Завантажуємо 3D' : state === 'fail' ? 'Модель у відео: твій браузер не показує 3D' : 'Тягни, щоб покрутити'}
-        </p>
-        {state === 'ready' && (
-          <div className="pointer-events-auto flex gap-1">
-            <button type="button" aria-label={spin ? 'Зупинити' : 'Крутити'} onClick={() => { view.current?.spin(!spin); setSpin(!spin); }} className="flex h-11 w-11 items-center justify-center rounded-lg bg-white text-black hover:bg-zinc-200 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white">
-              {spin ? <Pause size={20} fill="currentColor" aria-hidden="true" /> : <Play size={20} fill="currentColor" aria-hidden="true" />}
-            </button>
-            {LOOKS.map((l) => (
-              <button key={l.id} type="button" onClick={() => onLook(l.id)} className="min-h-11 rounded-lg px-2.5 text-sm font-semibold text-zinc-200 hover:bg-white/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-white sm:px-4">
-                {l.label}
-              </button>
-            ))}
-          </div>
-        )}
-      </div>
-    </div>
-  );
-};
-
 export const MerchPage = () => {
   const navigate = useNavigate();
   const [line, setLine] = useState<DogiLine>('child');
   const [size, setSize] = useState('');
   const [belt, setBelt] = useState<string | null>(null);
-  const [patch, setPatch] = useState(true);
-  const [withName, setWithName] = useState(true);
+  const patch = true; // клубний шеврон є на кожному доґі
   const [nameRaw, setNameRaw] = useState('');
   const [qty, setQty] = useState(1);
   const [pay, setPay] = useState<'online' | 'club'>('online');
   const [info, setInfo] = useState<{ extras: DogiExtras; feePercent: number; card: boolean } | null>(null);
-  const [look, setLook] = useState<{ id: Look; n: number } | null>(null);
+  const [look, setLook] = useState<{ id: BoyLook; n: number } | null>(null);
   const [person, setPerson] = useState(() => {
     try { return localStorage.getItem('parent_name') || ''; } catch { return ''; }
   });
@@ -110,15 +40,17 @@ export const MerchPage = () => {
   const [website, setWebsite] = useState('');
   const [sending, setSending] = useState(false);
   const [error, setError] = useState('');
-  const sizeRef = useRef<HTMLFieldSetElement>(null);
+  const [goods, setGoods] = useState<ShopProduct[]>([]);
 
   useEffect(() => {
-    fetch('/api/shop/dogi').then((r) => (r.ok ? r.json() : Promise.reject())).then(setInfo).catch(() => {});
+    fetch('/api/shop/dogi').then((r) => (r.ok ? r.json() : Promise.reject()))
+      .then(setInfo).catch(() => {});
+    fetch('/api/shop/products').then((r) => (r.ok ? r.json() : [])).then((d) => setGoods(Array.isArray(d) ? d : d.products ?? [])).catch(() => {});
   }, []);
 
   const def = DOGI_LINES[line];
   const extras = info?.extras ?? { patch: null, name: null };
-  const name = withName ? cleanDogiName(nameRaw) : '';
+  const name = cleanDogiName(nameRaw);
   const quote = useMemo(() => dogiQuote({ line, size, qty, belt, patch, name }, extras), [line, size, qty, belt, patch, name, extras]);
   const online = pay === 'online' && !!info?.card && !def.confirm;
   const bill = grossUp(quote.base, online ? info!.feePercent : 0);
@@ -128,14 +60,13 @@ export const MerchPage = () => {
     setLine(l);
     if (!DOGI_LINES[l].sizes.some((s) => s.id === size)) setSize('');
   };
-  const show = (id: Look) => setLook((x) => ({ id, n: (x?.n ?? 0) + 1 }));
+  const show = (id: BoyLook) => setLook((x) => ({ id, n: (x?.n ?? 0) + 1 }));
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
     if (!size) {
       setError('Обери розмір');
-      sizeRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
       return;
     }
     setSending(true);
@@ -177,66 +108,67 @@ export const MerchPage = () => {
         </div>
       </header>
 
-      <main className="mx-auto max-w-[1500px] lg:grid lg:grid-cols-[minmax(0,1.15fr)_minmax(420px,.85fr)]">
+      <main className="mx-auto max-w-[1500px] lg:grid lg:grid-cols-[minmax(0,1fr)_minmax(460px,1fr)]">
         <div className="lg:sticky lg:top-16 lg:self-start">
-          <Stage name={withName ? name || 'ТВОЄ ІМʼЯ' : ''} patch={patch} belt={DOGI_BELTS.find((b) => b.id === belt)?.color ?? '#ffffff'} look={look} onLook={show} />
+          <BoySpin name={name || 'SURNAME NAME'} look={look} />
         </div>
 
-        <form onSubmit={submit} className="space-y-9 px-4 pb-32 pt-8 lg:border-l lg:border-white/10 lg:px-10 lg:pb-16 lg:pt-12">
-          <div>
-            <h1 className="font-brand text-4xl font-semibold leading-[1.05] sm:text-5xl">Доґі твого клубу</h1>
-            <p className="mt-4 max-w-[46ch] text-base leading-relaxed text-zinc-300">Кімоно Шінкіокушинкай з шевроном Black Bear Dojo і твоїм імʼям на комірі. Обери розмір, решту зробимо ми.</p>
-            <p className="mt-5 font-brand text-3xl font-semibold">{size ? formatUah(def.sizes.find((s) => s.id === size)!.price) : `від ${formatUah(from)}`}</p>
-          </div>
+        <form onSubmit={submit} className="space-y-9 px-4 pb-24 pt-8 lg:border-l lg:border-white/10 lg:px-10 lg:pb-16 lg:pt-12">
+          <h1 className="font-brand text-5xl font-semibold leading-none sm:text-6xl">Мерч</h1>
 
-          <fieldset>
-            <legend className={legend}>Модель</legend>
-            <div className="grid grid-cols-3 gap-2">
+          <section aria-labelledby="dogi">
+            <div className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1">
+              <h2 id="dogi" className="font-brand text-2xl font-semibold sm:text-3xl">Доґі Шінкіокушинкай</h2>
+              <p className="font-brand text-2xl font-semibold tabular-nums">від {formatUah(from)}</p>
+            </div>
+            <div className="mt-5 grid grid-cols-3 gap-2">
               {(Object.keys(DOGI_LINES) as DogiLine[]).map((l) => (
                 <button key={l} type="button" aria-pressed={line === l} onClick={() => pickLine(l)} className={chip(line === l)}>{DOGI_LINES[l].short}</button>
               ))}
             </div>
-            <p className="mt-3 text-sm text-zinc-400">{def.about}</p>
-          </fieldset>
-
-          <fieldset ref={sizeRef}>
-            <legend className={legend}>{line === 'child' ? 'Зріст дитини, см' : 'Зріст, см / розмір'}</legend>
-            <div className="flex flex-wrap gap-2">
-              {def.sizes.map((s) => (
-                <button key={s.id} type="button" aria-pressed={size === s.id} onClick={() => { setSize(s.id); setError(''); }} className={chip(size === s.id)}>{s.label}</button>
-              ))}
-            </div>
-            <p className="mt-3 text-sm text-zinc-400">Якщо зріст між розмірами, бери більший. <a href="#rozmiry" className="text-white underline underline-offset-4">Таблиця розмірів</a></p>
-          </fieldset>
+            <table className="mt-5 w-full border-collapse text-left text-base tabular-nums">
+              <caption className="sr-only">Розміри й ціни, обхвати в сантиметрах</caption>
+              <thead className="text-sm text-zinc-400"><tr>{[line === 'child' ? 'Зріст, см' : 'Зріст / розмір', 'Груди', 'Стегна', 'Ціна'].map((h) => <th key={h} scope="col" className="border-b border-white/20 py-2.5 pr-3 font-medium first:pl-3 last:text-right">{h}</th>)}</tr></thead>
+              <tbody>
+                {def.sizes.map((s) => {
+                  const on = size === s.id, td = `border-b py-3 pr-3 first:pl-3 last:text-right ${on ? 'border-white' : 'border-white/10'}`;
+                  return (
+                    <tr key={s.id} onClick={() => { setSize(s.id); setError(''); }} className={`cursor-pointer ${on ? 'bg-white text-black' : 'hover:bg-white/10'}`}>
+                      <td className={td}><button type="button" aria-pressed={on} className="font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-current">{s.label}</button></td>
+                      <td className={td}>{s.chest}</td><td className={td}>{s.hips}</td><td className={`${td} whitespace-nowrap font-semibold`}>{formatUah(s.price)}</td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+            <p className="mt-3 text-sm text-zinc-400">Якщо зріст між розмірами, бери більший.</p>
+          </section>
 
           <fieldset>
-            <legend className={legend}>Імʼя і шеврон</legend>
-            <label className="flex min-h-12 cursor-pointer items-center justify-between gap-4 border-b border-white/10 py-2">
-              <span>Клубний шеврон на правий рукав<span className="block text-sm text-zinc-400">{extras.patch === null ? 'Ціну назве тренер' : formatUah(extras.patch)}</span></span>
-              <input type="checkbox" checked={patch} onChange={(e) => { setPatch(e.target.checked); if (e.target.checked) show('patch'); }} className="h-6 w-6 accent-red-600" />
-            </label>
-            <label className="flex min-h-12 cursor-pointer items-center justify-between gap-4 py-2">
-              <span>Прізвище та імʼя чорним на комірі<span className="block text-sm text-zinc-400">{extras.name === null ? 'Ціну назве тренер' : formatUah(extras.name)}</span></span>
-              <input type="checkbox" checked={withName} onChange={(e) => setWithName(e.target.checked)} className="h-6 w-6 accent-red-600" />
-            </label>
-            {withName && (
-              <input className={`${field} mt-2`} placeholder="Прізвище Імʼя" aria-label="Прізвище та імʼя для вишивки" value={nameRaw} maxLength={28} autoComplete="off" onFocus={() => show('chest')} onChange={(e) => setNameRaw(e.target.value)} />
+            <legend className={legend}>Пояс</legend>
+            <div className="grid grid-cols-2 gap-2">
+              <button type="button" aria-pressed={!belt} onClick={() => setBelt(null)} className={chip(!belt)}>Без пояса</button>
+              <button type="button" aria-pressed={!!belt} onClick={() => setBelt(belt ?? 'white')} className={chip(!!belt)}>З поясом, +{formatUah(DOGI_BELT_PRICE)}</button>
+            </div>
+            {belt && (
+              <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-3">
+                {DOGI_BELTS.map((b) => (
+                  <button key={b.id} type="button" aria-pressed={belt === b.id} onClick={() => setBelt(b.id)} className={`${chip(belt === b.id)} flex items-center gap-2.5 text-left`}>
+                    <span aria-hidden="true" className="h-3.5 w-7 shrink-0 rounded-[2px] border border-black/25" style={{ background: b.color }} />
+                    <span>{b.title}{b.note && <span className="block text-xs font-medium opacity-70">{b.note}</span>}</span>
+                  </button>
+                ))}
+              </div>
             )}
           </fieldset>
 
-          <fieldset>
-            <legend className={legend}>Пояс, {formatUah(DOGI_BELT_PRICE)}</legend>
-            <div className="flex flex-wrap gap-2">
-              <button type="button" aria-pressed={!belt} onClick={() => setBelt(null)} className={chip(!belt)}>Не треба</button>
-              {DOGI_BELTS.map((b) => (
-                <button key={b.id} type="button" aria-pressed={belt === b.id} onClick={() => setBelt(b.id)} className={`${chip(belt === b.id)} flex items-center gap-2`}>
-                  <span aria-hidden="true" className="h-3 w-6 rounded-[2px] border border-black/20" style={{ background: b.color }} />{b.title}
-                </button>
-              ))}
-            </div>
-            <p className="mt-3 text-sm text-zinc-400">{belt ? 'Довжину підберемо за зростом.' : 'Доґі продається без пояса. На моделі він для вигляду.'}</p>
-          </fieldset>
+          <div>
+            <label htmlFor="napys" className={`${legend} block`}>Прізвище та імʼя на спині</label>
+            <input id="napys" className={`${field} uppercase`} placeholder="SURNAME NAME" value={nameRaw} autoComplete="off" autoCapitalize="characters" spellCheck={false} onFocus={() => show('back')} onChange={(e) => setNameRaw(latinName(e.target.value))} />
+            <p className="mt-2 text-sm text-zinc-400">Пиши як звично, літери самі стануть англійськими. Звір із закордонним паспортом.{extras.name === null ? ' Ціну напису назве тренер.' : ` Напис: ${formatUah(extras.name)}.`}</p>
+          </div>
 
+          {size && <>
           <div className="flex items-center justify-between">
             <span className="text-base font-semibold">Кількість</span>
             <div className="flex items-center rounded-lg border border-white/15">
@@ -299,59 +231,34 @@ export const MerchPage = () => {
                   <dd className="font-brand text-3xl font-semibold tabular-nums">{formatUah(bill.total_uah)}</dd>
                 </div>
               </dl>
-            ) : (
-              <p className="text-base text-zinc-300">Обери розмір, і тут зʼявиться сума.</p>
-            )}
+            ) : null}
             {quote.ok && quote.open && <p className="mt-3 text-sm text-zinc-400">У суму ще не входить те, що назве тренер. Він зателефонує до початку роботи.</p>}
             {error && <p className="mt-4 text-base text-red-400" role="alert">{error}</p>}
             <button type="submit" disabled={sending} className="mt-6 flex min-h-14 w-full items-center justify-center rounded-lg bg-red-600 px-6 text-lg font-bold text-white transition-colors hover:bg-red-700 disabled:opacity-60 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white">
               {sending ? 'Оформлюємо' : online ? 'Замовити й оплатити' : 'Замовити'}
             </button>
           </section>
+          </>}
         </form>
       </main>
 
-      <section className="border-t border-white/10">
-        <div className="mx-auto grid max-w-[1500px] lg:grid-cols-2">
-          <img src="/dogi/lapel.webp" alt="Комір доґі зблизька: щільна канва і паралельні строчки" loading="lazy" width={1536} height={1024} className="h-full max-h-[620px] w-full object-cover" />
-          <div className="flex flex-col justify-center px-4 py-12 lg:px-16">
-            <h2 className="font-brand text-3xl font-semibold sm:text-4xl">Щільна бавовна, прошитий комір</h2>
-            <p className="mt-4 max-w-[52ch] text-base leading-relaxed text-zinc-300">Канва тримає форму, комір і пояс прошиті рядами строчок. На грудях ієрогліфи Шінкіокушинкай, на правому рукаві наш ведмідь.</p>
-            <p className="mt-4 max-w-[52ch] text-base leading-relaxed text-zinc-300">Перше прання роби в холодній воді й суши без машинки: бавовна сідає.</p>
+      {goods.length > 0 && (
+        <section className="border-t border-white/10 px-4 py-14 lg:px-10">
+          <div className="mx-auto max-w-[1000px]">
+            <h2 className="font-brand text-3xl font-semibold">Інший мерч</h2>
+            <ul className="mt-6">
+              {goods.map((g) => (
+                <li key={g.id} className="border-b border-white/10">
+                  <Link to="/shop" className="flex min-h-14 items-center justify-between gap-6 py-3 text-base hover:text-red-400">
+                    <span><span className="font-semibold">{g.title}</span>{g.sizes.length > 0 && <span className="block text-sm text-zinc-400">{g.sizes.join(', ')}</span>}</span>
+                    <span className="shrink-0 font-semibold tabular-nums">{formatUah(g.price_uah)}</span>
+                  </Link>
+                </li>
+              ))}
+            </ul>
           </div>
-        </div>
-      </section>
-
-      <section id="rozmiry" className="scroll-mt-20 border-t border-white/10 px-4 py-16 lg:px-8">
-        <div className="mx-auto max-w-[1000px]">
-          <h2 className="font-brand text-3xl font-semibold sm:text-4xl">Розміри й ціни</h2>
-          <p className="mt-3 max-w-[60ch] text-base text-zinc-300">Обхвати в сантиметрах. Якщо зріст між розмірами, бери більший. Нестандартний розмір шиють за домовленістю.</p>
-          <div className="mt-8 overflow-x-auto">
-            <table className="w-full min-w-[420px] border-collapse text-left text-base tabular-nums">
-              <thead className="text-sm text-zinc-400"><tr>{['Зріст', 'Груди', 'Стегна', 'Ціна'].map((h) => <th key={h} className="border-b border-white/20 py-3 pr-4 font-medium">{h}</th>)}</tr></thead>
-              <tbody>
-                {[...DOGI_LINES.child.sizes, ...DOGI_LINES.adult.sizes].map((s) => (
-                  <tr key={s.id} className={size === s.id ? 'bg-white text-black' : ''}>
-                    <td className="border-b border-white/10 py-3 pl-2 pr-4 font-semibold">{s.label}</td><td className="border-b border-white/10 py-3 pr-4">{s.chest}</td><td className="border-b border-white/10 py-3 pr-4">{s.hips}</td><td className="whitespace-nowrap border-b border-white/10 py-3 pr-2">{formatUah(s.price)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </div>
-      </section>
-
-      <section className="border-t border-white/10 px-4 py-16 lg:px-8">
-        <div className="mx-auto max-w-[1500px]">
-          <h2 className="font-brand text-3xl font-semibold sm:text-4xl">Наші в доґі</h2>
-          <div className="mt-8 grid gap-3 sm:grid-cols-3">
-            {[['/kids/hero-boy-smile.webp', 'Учень Black Bear Dojo в доґі'], ['/personal/igor-student.webp', 'Ігор Котляревський тренує учня'], ['/women/women-five.webp', 'Спортсменки клубу в доґі']].map(([src, alt]) => (
-              <img key={src} src={src} alt={alt} loading="lazy" className="aspect-[4/5] w-full rounded-lg object-cover" />
-            ))}
-          </div>
-          <p className="mt-8 text-base text-zinc-300">Захист, футболки й інше дивись у <Link to="/shop" className="text-white underline underline-offset-4">магазині клубу</Link>.</p>
-        </div>
-      </section>
+        </section>
+      )}
     </div>
   );
 };

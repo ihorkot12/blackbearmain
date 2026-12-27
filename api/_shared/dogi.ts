@@ -24,21 +24,32 @@ export const DOGI_LINES: Record<DogiLine, { title: string; short: string; about:
 
 export const DOGI_BELT_PRICE = 260;
 export const DOGI_BELTS = [
-  { id: 'white', title: 'Білий', color: '#ffffff' },
+  { id: 'white', title: 'Білий', note: 'початковий', color: '#ffffff' },
   { id: 'orange', title: 'Помаранчевий', color: '#e8640c' },
   { id: 'blue', title: 'Синій', color: '#123a9c' },
   { id: 'yellow', title: 'Жовтий', color: '#f0b90b' },
   { id: 'green', title: 'Зелений', color: '#0d6b3a' },
   { id: 'brown', title: 'Коричневий', color: '#4a2715' },
-] as const;
+] as { id: string; title: string; color: string; note?: string }[];
 
 /** Ціна вишивки і шеврона: null означає, що тренер ще не вніс її в адмінці. */
 export type DogiExtras = { patch: number | null; name: number | null };
 export type DogiChoice = { line: DogiLine; size: string; qty: number; belt: string | null; patch: boolean; name: string };
 export type DogiItem = { label: string; sum: number | null };
 
-export const cleanDogiName = (raw: unknown) =>
-  String(raw ?? '').replace(/[^\p{L}\p{M}'’ʼ\- ]/gu, '').replace(/\s+/g, ' ').trim().slice(0, 28);
+// Імʼя на куртці пишемо латиницею за офіційною таблицею (постанова КМУ № 55), великими літерами
+const LAT: Record<string, string> = { а: 'A', б: 'B', в: 'V', г: 'H', ґ: 'G', д: 'D', е: 'E', є: 'IE', ж: 'ZH', з: 'Z', и: 'Y', і: 'I', ї: 'I', й: 'I', к: 'K', л: 'L', м: 'M', н: 'N', о: 'O', п: 'P', р: 'R', с: 'S', т: 'T', у: 'U', ф: 'F', х: 'KH', ц: 'TS', ч: 'CH', ш: 'SH', щ: 'SHCH', ь: '', ю: 'IU', я: 'IA', ы: 'Y', э: 'E', ё: 'YO', ъ: '' };
+const FIRST: Record<string, string> = { є: 'YE', ї: 'YI', й: 'Y', ю: 'YU', я: 'YA' };
+export const latinName = (raw: unknown) => {
+  let out = '';
+  for (const c of String(raw ?? '').toLowerCase()) {
+    if (c === 'г' && out.endsWith('Z')) out += 'GH';
+    else if (c in LAT) out += (!out || /[ -]$/.test(out) ? FIRST[c] : undefined) ?? LAT[c];
+    else if (/[a-z -]/.test(c)) out += c.toUpperCase();
+  }
+  return out.replace(/ {2,}/g, ' ').replace(/^ /, '').slice(0, 28);
+};
+export const cleanDogiName = (raw: unknown) => latinName(raw).trim();
 
 /** Рядки чека. open: у чеку є позиція, ціну якої назве тренер. */
 export function dogiQuote(c: DogiChoice, extras: DogiExtras): { ok: boolean; items: DogiItem[]; unit: number; base: number; open: boolean; title: string; confirm: boolean } {
@@ -48,7 +59,7 @@ export function dogiQuote(c: DogiChoice, extras: DogiExtras): { ok: boolean; ite
   const belt = DOGI_BELTS.find((b) => b.id === c.belt);
   if (belt) items.push({ label: `Пояс, ${belt.title.toLowerCase()}`, sum: DOGI_BELT_PRICE });
   if (c.patch) items.push({ label: 'Клубний шеврон на рукав', sum: extras.patch });
-  if (c.name) items.push({ label: `Імʼя на комірі: ${c.name}`, sum: extras.name });
+  if (c.name) items.push({ label: `Напис на куртці: ${c.name}`, sum: extras.name });
   const unit = items.reduce((n, i) => n + (i.sum ?? 0), 0), qty = Math.min(10, Math.max(1, Math.round(c.qty) || 1));
   return { ok: true, items, unit, base: unit * qty, open: items.some((i) => i.sum === null), title: line.title, confirm: !!line.confirm };
 }
