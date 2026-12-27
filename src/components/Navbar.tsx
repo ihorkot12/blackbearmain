@@ -64,6 +64,7 @@ export const Navbar = () => {
   ];
   // Гра з Кумою: статична сторінка public/kuma, тому звичайне посилання, не <Link>
   const gameHref = '/gra';
+  const learnHref = '/encyclopedia/kuma';
 
   const handleAnchorClick = (e: React.MouseEvent<HTMLAnchorElement>, href: string) => {
     if (isMainPage && href.startsWith('#')) {
@@ -170,6 +171,10 @@ export const Navbar = () => {
                 </Link>
               );
             })}
+            <a href={learnHref} className="relative flex items-center gap-2 whitespace-nowrap text-[11px] font-bold uppercase tracking-[0.12em] text-white transition-colors duration-300 hover:text-red-500">
+              <span aria-hidden="true" className="flex h-5 w-5 items-center justify-center rounded-full bg-red-600 text-[11px] font-bold leading-none">技</span>
+              Навчання
+            </a>
             <a href={gameHref} className="relative flex items-center gap-2 text-[11px] font-bold uppercase tracking-[0.15em] text-white transition-colors duration-300 hover:text-red-500">
               <span aria-hidden="true" className="flex h-5 w-5 items-center justify-center rounded-full bg-red-600">
                 <span className="ml-[2px] border-y-[4px] border-l-[6px] border-y-transparent border-l-white" />
@@ -289,6 +294,12 @@ export const Navbar = () => {
                   );
                 })}
                 
+                <a
+                  href={learnHref}
+                  className="px-4 py-5 bg-red-600 rounded-2xl text-2xl font-black text-white uppercase tracking-tight active:bg-red-700 transition-colors"
+                >
+                  Навчання з Кумою
+                </a>
                 <a
                   href={gameHref}
                   className="px-4 py-5 bg-red-600 rounded-2xl text-2xl font-black text-white uppercase tracking-tight active:bg-red-700 transition-colors"

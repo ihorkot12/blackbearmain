@@ -225,7 +225,7 @@ const ThankYouOverlay = ({ onBack }: { onBack: () => void }) => (
 /** Два входи для дітей: гра та енциклопедія з Кумою. */
 const KUMA_LINKS = [
   { href: '/gra', title: 'Гра', text: 'Біжи й бий з Кумою', img: '/kuma/img/g-run.webp', pos: '50% 60%' },
-  { href: '/encyclopedia/kuma', title: 'Енциклопедія', text: 'Рухи, ката, пояси', img: '/kuma/img/t-maeC.webp', pos: '35% 30%' }
+  { href: '/encyclopedia/kuma', title: 'Навчання з Кумою', text: 'Рухи, ката, пояси', img: '/kuma/img/t-maeC.webp', pos: '35% 30%' }
 ];
 
 function KumaLinks({ className = '' }: { className?: string }) {
@@ -1195,7 +1195,7 @@ export const MainLanding = ({ initialContent }: { initialContent: any }) => {
               />
               <span className="flex flex-col items-start justify-center gap-3 p-7">
                 <span className={`${H3} block`}>Гра «Шлях Куми»</span>
-                <span className={`${BODY} block text-sm`}>Біжи, стрибай і бий босів разом із Кумою. Команди карате звучать японською. Безкоштовно, у браузері.</span>
+                <span className={`${BODY} block text-sm`}>Біжи, стрибай і бий босів разом із Кумою. Безкоштовно, у браузері.</span>
                 <span className="inline-flex h-12 items-center gap-2 rounded-2xl bg-red-600 px-6 text-[12px] font-black uppercase tracking-[0.12em] text-white transition-colors group-hover:bg-red-700">
                   Грати
                   <ChevronRight size={16} />
