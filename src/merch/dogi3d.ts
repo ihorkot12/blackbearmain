@@ -8,6 +8,8 @@ export type DogiView = {
   setPatch(on: boolean): void;
   setBelt(color: string | null): void;
   spin(on: boolean): void;
+  /** миттєво поставити кут, для запису обертання у відео */
+  angle(rad: number): void;
   look(view: 'front' | 'chest' | 'patch' | 'back'): void;
   dispose(): void;
 };
@@ -32,6 +34,8 @@ function clothMaterial(kind: 'jacket' | 'pants' | 'belt', color: string, tint: {
       kind === 'jacket'
         ? `if(e.x<.056){for(int i=0;i<7;i++){vec2 q=stitch(e.x,.0045+float(i)*.0068,e.y+float(i)*.0017,.0007);r+=q;}}
            vec2 q1=stitch(e.z,.0225,e.w,.0007),q2=stitch(e.z,.0265,e.w+.002,.0007),q3=stitch(e.z,.003,e.w,.0007);if(e.x>.05)r+=q1+q2+q3;
+           float ax=abs(p.x);if(ax>.29){for(int i=0;i<5;i++){vec2 q=stitch(e.z,.0085+float(i)*.0068,p.y+float(i)*.0017,.0007);r+=q*step(.45,ax);}
+           vec2 a1=stitch(ax,.3415,p.y,.0007),a2=stitch(ax,.3475,p.y+.002,.0007);r+=a1+a2;r.x+=-.0006*(1.-smoothstep(0.,.0018,abs(ax-.338)));}
            r.x+=e.x<.0535&&e.x>.0465?-.0010*(1.-abs(e.x-.05)/.0035):0.;`
         : kind === 'pants'
           ? `vec2 q1=stitch(e.z,.030,e.w,.0007),q2=stitch(e.z,.034,e.w+.002,.0007),q3=stitch(e.x,.006,e.y,.0007);r+=q1+q2+q3;
@@ -41,7 +45,7 @@ function clothMaterial(kind: 'jacket' | 'pants' | 'belt', color: string, tint: {
       .replace('#include <common>', `#include <common>\nvarying vec2 vC;varying vec4 vE;varying vec2 vO;uniform vec3 uTint;float gSt;\n${NOISE}
 vec2 rowsAt(vec2 p,vec4 e){vec2 r=vec2(0.);${rows}return r;}
 float weave(vec2 p){float w=.00105;vec2 q=p/w;float f=max(fwidth(q.x),fwidth(q.y)),k=clamp(1.3-f*1.6,0.,1.);if(k<=0.)return 0.;vec2 c=floor(q),g=fract(q)-.5;float o=mod(c.x+c.y,2.);float a=o>.5?cos(g.x*3.1416)*(.62+.38*cos(g.y*6.283)):cos(g.y*3.1416)*(.62+.38*cos(g.x*6.283));return a*.00019*k*(.8+.4*h21(c));}
-float crease(vec2 p){float n=fbm(p*17.),r=1.-abs(2.*fbm(p*vec2(9.,7.)+4.)-1.);return n*.0024+smoothstep(.55,1.,r)*.0007+fbm(p*62.)*.0003;}`)
+float crease(vec2 p){float n=fbm(p*17.),r=1.-abs(2.*fbm(p*vec2(9.,7.)+4.)-1.);return n*.0011+smoothstep(.6,1.,r)*.0005+fbm(p*70.)*.00016;}`)
       .replace('#include <map_fragment>', `#include <map_fragment>
  vec2 st=rowsAt(vC,vE);gSt=clamp(st.y,0.,1.);
  ${kind === 'belt' ? 'diffuseColor.rgb*=uTint;diffuseColor.rgb*=.93+.10*gSt;' : 'diffuseColor.rgb*=.985+.03*fbm(vC*40.);diffuseColor.rgb=mix(diffuseColor.rgb,vec3(1.),gSt*.35);diffuseColor.rgb*=1.-clamp(-st.x*620.,0.,.34);'}`)
@@ -70,7 +74,7 @@ function studio(r: T.WebGLRenderer) {
   box(2, 6, [6, 1, -1.5], 0xffffff, 7);
   box(2, 6, [-6, 0.5, -3], 0xeef2ff, 5);
   box(6, 2, [0, 6, 0], 0xffffff, 2.4);
-  box(3, 2.2, [4.5, -3.2, 2], 0xff2018, 0.28);
+  box(3, 2.2, [4.5, -3.2, 2], 0xff2018, 0.08);
   box(12, 12, [0, -6, 0], 0x1a1a1c, 1);
   const g = new T.PMREMGenerator(r), t = g.fromScene(s, 0.03).texture;
   g.dispose();
@@ -80,28 +84,28 @@ function studio(r: T.WebGLRenderer) {
 export async function createDogi(canvas: HTMLCanvasElement, base = '/dogi/'): Promise<DogiView> {
   const r = new T.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: 'high-performance' });
   r.toneMapping = T.ACESFilmicToneMapping;
-  r.toneMappingExposure = 1.12;
+  r.toneMappingExposure = 1.24;
   r.shadowMap.enabled = true;
   r.shadowMap.type = T.PCFShadowMap;
   const scene = new T.Scene(), cam = new T.PerspectiveCamera(26, 1, 0.1, 20), root = new T.Group();
   scene.add(root);
   scene.environment = studio(r);
-  scene.environmentIntensity = 0.42;
-  const key = new T.DirectionalLight(0xffffff, 2.7);
-  key.position.set(-3.2, 3.2, 2.1);
+  scene.environmentIntensity = 0.30;
+  const key = new T.DirectionalLight(0xffffff, 3.3);
+  key.position.set(-3.4, 2.9, 1.7);
   key.castShadow = true;
   key.shadow.mapSize.set(2048, 2048);
-  key.shadow.bias = -0.0004; key.shadow.normalBias = 0.006; key.shadow.radius = 5;
+  key.shadow.bias = -0.0004; key.shadow.normalBias = 0.006; key.shadow.radius = 7;
   Object.assign(key.shadow.camera, { left: -0.9, right: 0.9, top: 1.2, bottom: -1.2, near: 1, far: 9 });
-  const rim = new T.DirectionalLight(0xffffff, 1.5); rim.position.set(3, 1.8, -2.6);
-  const red = new T.DirectionalLight(0xff2a20, 0.09); red.position.set(3, -1.2, 1.2);
+  const rim = new T.DirectionalLight(0xffffff, 2.2); rim.position.set(3, 1.8, -2.6);
+  const red = new T.DirectionalLight(0xff2a20, 0.04); red.position.set(3, -1.2, 1.2);
   scene.add(key, key.target, rim, red);
   key.target.position.set(0, 0, 0);
 
   const tl = new T.TextureLoader();
   const load = (u: string, c = true) => tl.loadAsync(base + u).then((t) => { if (c) t.colorSpace = T.SRGBColorSpace; t.anisotropy = 8; return t; });
   const [buf, kan, pat] = await Promise.all([
-    fetch(base + 'dogi.bin').then((q) => { if (!q.ok) throw new Error('dogi'); return q.arrayBuffer(); }),
+    fetch(base + 'dogi2.bin').then((q) => { if (!q.ok) throw new Error('dogi'); return q.arrayBuffer(); }),
     load('kanji.webp', false), load('patch.webp'),
   ]);
   const hl = new Uint32Array(buf, 0, 1)[0], head = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 4, hl))) as { s: number; parts: Part[] }, o0 = 4 + hl;
@@ -146,10 +150,10 @@ export async function createDogi(canvas: HTMLCanvasElement, base = '/dogi/'): Pr
   }
 
   r.shadowMap.autoUpdate = false; r.shadowMap.needsUpdate = true; // доґі не рухається, тінь рахуємо один раз
-  let cap = 2, slow = 0, seen = 0; // на слабкому відео зменшуємо чіткість, поки крутиться, а в спокої повертаємо
+  const FULL = 3; let cap = 2, slow = 0, seen = 0, sharp = false; // у русі чіткість за потужністю пристрою, у спокої завжди повна
 
   // камера: тягнеш і крутиш, коліщатко або щипок наближає
-  let az = -0.42, el = 0.05, dist = 4.15, ty = -0.1, tAz = az, tEl = el, tD = dist, tY = -0.1, auto = true, idle = 0, dead = false, dirty = 3, vis = true;
+  let az = -0.42, el = 0.05, dist = 4.15, ty = -0.1, tAz = az, tEl = el, tD = dist, tY = -0.1, auto = true, idle = 0, dead = false, dirty = 3, vis = true, held = false;
   const ptr = new Map<number, [number, number]>(); let pinch = 0;
   const far = () => (canvas.clientWidth / Math.max(1, canvas.clientHeight) < 0.72 ? 4.9 : 4.35);
   const down = (e: PointerEvent) => { ptr.set(e.pointerId, [e.clientX, e.clientY]); canvas.setPointerCapture(e.pointerId); auto = false; idle = 0; pinch = 0; };
@@ -163,20 +167,22 @@ export async function createDogi(canvas: HTMLCanvasElement, base = '/dogi/'): Pr
   const up = (e: PointerEvent) => { ptr.delete(e.pointerId); pinch = 0; };
   const wheel = (e: WheelEvent) => { if (!e.ctrlKey && Math.abs(e.deltaY) < 1) return; e.preventDefault(); tD = T.MathUtils.clamp(tD * Math.exp(e.deltaY * 0.0012), 1.1, 5); auto = false; idle = 0; };
   canvas.addEventListener('pointerdown', down); canvas.addEventListener('pointermove', move); canvas.addEventListener('pointerup', up); canvas.addEventListener('pointercancel', up); canvas.addEventListener('wheel', wheel, { passive: false });
-  const size = () => { const w = canvas.clientWidth, h = canvas.clientHeight; if (!w || !h) return; r.setPixelRatio(Math.min(devicePixelRatio || 1, cap)); r.setSize(w, h, false); cam.aspect = w / h; cam.updateProjectionMatrix(); if (tD > 3.6) tD = far(); dirty = 3; };
+  let sized = false;
+  const size = () => { const w = canvas.clientWidth, h = canvas.clientHeight; if (!w || !h) return; r.setPixelRatio(Math.min(devicePixelRatio || 1, sharp ? FULL : cap)); r.setSize(w, h, false); cam.aspect = w / h; cam.updateProjectionMatrix(); if (tD > 3.6 && !sized) { tD = far(); sized = true; } dirty = 3; };
   const ro = new ResizeObserver(size); ro.observe(canvas); size(); dist = tD;
   const io = new IntersectionObserver(([x]) => { vis = x.isIntersecting; }); io.observe(canvas);
-  const calm = matchMedia('(prefers-reduced-motion: reduce)').matches; if (calm) auto = false;
+  const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
   let last = performance.now();
   const draw = () => {
     if (dead) return; requestAnimationFrame(draw); const nw = performance.now(), dt = Math.min(0.05, (nw - last) / 1000); last = nw; if (!vis || document.hidden) return;
-    if (!auto && !calm && !ptr.size) { idle += dt; if (idle > 9 && tD > 3) auto = true; }
-    if (auto) tAz += dt * 0.32;
+    if (!auto && !ptr.size && !held) { idle += dt; if (idle > 6 && tD > 3) auto = true; }
+    if (auto) tAz += dt * (calm ? 0.18 : 0.5);
     const k = 1 - Math.exp(-dt * 7); az += (tAz - az) * k; el += (tEl - el) * k; dist += (tD - dist) * k; ty += (tY - ty) * k;
-    const mv = Math.abs(tAz - az) + Math.abs(tEl - el) + Math.abs(tD - dist) + Math.abs(tY - ty); if (mv > 2e-4) dirty = 2; if (dirty-- <= 0) { dirty = 0; return; }
+    const mv = Math.abs(tAz - az) + Math.abs(tEl - el) + Math.abs(tD - dist) + Math.abs(tY - ty); if (mv > 2e-4) { dirty = 2; if (sharp) { sharp = false; size(); } }
+    if (dirty-- <= 0) { dirty = 0; if (sharp) return; sharp = true; size(); dirty = 0; }
     cam.position.set(Math.sin(az) * Math.cos(el) * dist, ty + Math.sin(el) * dist, Math.cos(az) * Math.cos(el) * dist); cam.lookAt(0, ty, 0);
     r.render(scene, cam);
-    if (++seen > 20 && cap > 1) { slow = slow * 0.92 + dt * 0.08; if (seen > 60 && slow > 0.029) { cap = cap > 1.5 ? 1.25 : 1; seen = 0; slow = 0; size(); } }
+    if (!sharp && ++seen > 20 && cap > 1.25) { slow = slow * 0.92 + dt * 0.08; if (seen > 60 && slow > 0.029) { cap = cap > 1.5 ? 1.5 : 1.25; seen = 0; slow = 0; size(); } }
   };
   draw();
   const near = (a: number) => tAz + Math.atan2(Math.sin(a - tAz), Math.cos(a - tAz));
@@ -188,7 +194,8 @@ export async function createDogi(canvas: HTMLCanvasElement, base = '/dogi/'): Pr
     },
     setPatch(on) { meshes.d_patch.visible = on; dirty = 3; },
     setBelt(c) { if (c) tint.value.set(c); dirty = 3; },
-    spin(on) { auto = on; },
+    spin(on) { held = !on; auto = on; if (on && tD < 3) { tD = far(); tY = -0.1; tEl = 0.03; } },
+    angle(rad) { held = true; auto = false; az = tAz = rad; el = tEl = 0.05; dist = tD; ty = tY;  cam.position.set(Math.sin(az) * Math.cos(el) * dist, ty + Math.sin(el) * dist, Math.cos(az) * Math.cos(el) * dist); cam.lookAt(0, ty, 0); r.render(scene, cam); },
     look(v) { auto = false; idle = 0; const z = { front: [0, 0.03, far(), -0.1], chest: [0.12, 0.05, 1.8, 0.4], patch: [-1.72, 0.42, 1.75, 0.31], back: [Math.PI, 0.05, far(), -0.1] }[v]; tAz = near(z[0]); tEl = z[1]; tD = z[2]; tY = z[3]; },
     dispose() { dead = true; ro.disconnect(); io.disconnect(); canvas.removeEventListener('pointerdown', down); canvas.removeEventListener('pointermove', move); canvas.removeEventListener('pointerup', up); canvas.removeEventListener('pointercancel', up); canvas.removeEventListener('wheel', wheel); r.dispose(); },
   };

@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { ArrowLeft, CreditCard, HandCoins, Minus, Plus, Rotate3d } from 'lucide-react';
+import { ArrowLeft, CreditCard, HandCoins, Minus, Pause, Play, Plus, Rotate3d } from 'lucide-react';
 import { DOGI_BELTS, DOGI_BELT_PRICE, DOGI_LINES, cleanDogiName, dogiQuote, type DogiExtras, type DogiLine } from '../../api/_shared/dogi';
 import { grossUp } from '../../api/_shared/card-fee';
 import SEO from '../components/SEO';
@@ -30,6 +30,7 @@ const Stage = ({ name, patch, belt, look, onLook }: { name: string; patch: boole
   const canvas = useRef<HTMLCanvasElement>(null);
   const view = useRef<DogiView | null>(null);
   const [state, setState] = useState<'load' | 'ready' | 'fail'>('load');
+  const [spin, setSpin] = useState(true);
   useEffect(() => {
     let gone = false;
     if (!canvas.current) return;
@@ -61,7 +62,7 @@ const Stage = ({ name, patch, belt, look, onLook }: { name: string; patch: boole
 
   return (
     <div className="relative h-[64svh] min-h-[420px] overflow-hidden bg-[radial-gradient(ellipse_at_50%_42%,#2a2a2d_0%,#111112_46%,#000_78%)] lg:h-[calc(100svh-4rem)]">
-      <img src="/dogi/dogi.webp" alt="Біле доґі Шінкіокушинкай з клубним шевроном" width={1240} height={1720} className={`absolute inset-0 h-full w-full object-contain ${state === 'ready' ? 'opacity-0' : 'opacity-100'}`} />
+      <img src="/dogi/dogi2.webp" alt="Біле доґі Шінкіокушинкай з клубним шевроном" width={1240} height={1720} className={`absolute inset-0 h-full w-full object-contain ${state === 'ready' ? 'opacity-0' : 'opacity-100'}`} />
       <canvas ref={canvas} aria-label="Доґі у 3D. Тягни, щоб покрутити" role="img" className={`absolute inset-0 h-full w-full cursor-grab touch-pan-y active:cursor-grabbing ${state === 'ready' ? 'opacity-100' : 'opacity-0'}`} />
       <div className="pointer-events-none absolute inset-x-0 bottom-0 flex flex-col items-center gap-2 bg-gradient-to-t from-black via-black/80 to-transparent px-4 pb-4 pt-12">
         <p className="flex items-center gap-2 text-sm text-zinc-200">
@@ -70,8 +71,11 @@ const Stage = ({ name, patch, belt, look, onLook }: { name: string; patch: boole
         </p>
         {state === 'ready' && (
           <div className="pointer-events-auto flex gap-1">
+            <button type="button" aria-label={spin ? 'Зупинити' : 'Крутити'} onClick={() => { view.current?.spin(!spin); setSpin(!spin); }} className="flex h-11 w-11 items-center justify-center rounded-lg bg-white text-black hover:bg-zinc-200 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white">
+              {spin ? <Pause size={20} fill="currentColor" aria-hidden="true" /> : <Play size={20} fill="currentColor" aria-hidden="true" />}
+            </button>
             {LOOKS.map((l) => (
-              <button key={l.id} type="button" onClick={() => onLook(l.id)} className="min-h-11 rounded-lg px-3 text-sm font-semibold text-zinc-200 hover:bg-white/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-white sm:px-4">
+              <button key={l.id} type="button" onClick={() => onLook(l.id)} className="min-h-11 rounded-lg px-2.5 text-sm font-semibold text-zinc-200 hover:bg-white/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-white sm:px-4">
                 {l.label}
               </button>
             ))}
