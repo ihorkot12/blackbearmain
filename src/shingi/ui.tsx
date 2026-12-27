@@ -5,16 +5,16 @@ export const BOT_USERNAME = 'shingii_bot';
 
 /* Палітра лендингу /shin-gi: #0A0A0A, #F2F2F0, червоний #A3101A, золото #C9A227, лінії #242422. */
 
-export const display = "font-['Oswald',_'Arial_Narrow',_sans-serif] uppercase tracking-[0.1em]";
+export const display = "font-['Oswald',_'Arial_Narrow',_sans-serif] uppercase tracking-[0.04em]";
 
 export const inputCls =
-  "w-full bg-[#111110] border border-[#242422] px-3 py-2.5 text-[15px] text-[#F2F2F0] placeholder:text-[#5a5a57] focus:border-[#C9A227] focus:outline-none disabled:opacity-50";
+  "w-full min-h-12 bg-[#111110] border border-[#55554f] px-3 py-2.5 text-[16px] text-[#F2F2F0] placeholder:text-[#8d8d87] focus:border-[#C9A227] focus:outline-none disabled:opacity-50";
 
 export const btnCls = (kind: 'primary' | 'ghost' = 'primary') =>
-  `${display} inline-flex items-center justify-center gap-2 px-5 py-3 text-[13px] font-semibold transition-colors disabled:opacity-40 disabled:cursor-not-allowed ${
+  `${display} inline-flex min-h-12 items-center justify-center gap-2 px-5 py-3 text-[14px] font-semibold transition-colors disabled:opacity-40 disabled:cursor-not-allowed ${
     kind === 'primary'
       ? 'bg-[#8B0000] border border-[#8B0000] text-white hover:bg-[#A3101A] hover:border-[#A3101A]'
-      : 'border border-[#242422] text-[#F2F2F0] hover:border-[#C9A227] hover:text-[#C9A227]'
+      : 'border border-[#55554f] text-[#F2F2F0] hover:border-[#C9A227] hover:text-[#C9A227]'
   }`;
 
 export const Card = ({ children, className = '' }: { children: React.ReactNode; className?: string }) => (
@@ -72,18 +72,10 @@ export const BeltDot = ({ belt, label }: { belt?: string | null; label?: string 
 
 /** Кроки реєстрації: 1 Вхід · 2 Анкета · 3 Бійці · 4 Заявка. */
 export const Stepper = ({ steps, current }: { steps: string[]; current: number }) => (
-  <ol className="flex flex-wrap items-center gap-x-2 gap-y-1">
+  <ol className="grid grid-cols-4 gap-2">
     {steps.map((s, i) => (
-      <li key={s} className="flex items-center gap-2">
-        <span
-          className={`${display} grid h-6 w-6 place-items-center border text-[12px] ${
-            i < current ? 'border-[#C9A227] bg-[#C9A227] text-black' : i === current ? 'border-[#C9A227] text-[#C9A227]' : 'border-[#242422] text-[#85857f]'
-          }`}
-        >
-          {i < current ? '✓' : i + 1}
-        </span>
-        <span className={`${display} text-[12px] ${i === current ? 'text-[#F2F2F0]' : 'text-[#85857f]'}`}>{s}</span>
-        {i < steps.length - 1 && <span className="mx-1 h-px w-5 bg-[#242422]" />}
+      <li key={s} aria-current={i === current ? 'step' : undefined} className={`border-t-[3px] pt-2 text-[14px] ${i < current ? 'border-[#C9A227] text-[#cfcfca]' : i === current ? 'border-[#F2F2F0] font-semibold text-white' : 'border-[#3a3a37] text-[#a3a39d]'}`}>
+        {s}
       </li>
     ))}
   </ol>
@@ -91,9 +83,9 @@ export const Stepper = ({ steps, current }: { steps: string[]; current: number }
 
 export const Label = ({ text, children, hint }: { text: string; children: React.ReactNode; hint?: string }) => (
   <label className="block">
-    <span className={`${display} mb-1 block text-[11px] text-[#8a8a86]`}>{text}</span>
+    <span className="mb-1.5 block text-[14px] text-[#cfcfca]">{text}</span>
     {children}
-    {hint && <span className="mt-1 block text-[12px] text-[#85857f]">{hint}</span>}
+    {hint && <span className="mt-1.5 block text-[14px] leading-snug text-[#a3a39d]">{hint}</span>}
   </label>
 );
 
@@ -104,7 +96,7 @@ export const Badge = ({ tone, children }: { tone: 'gold' | 'red' | 'green' | 'gr
     green: 'border-emerald-500/40 text-emerald-300',
     grey: 'border-[#242422] text-[#8a8a86]',
   };
-  return <span className={`${display} inline-block whitespace-nowrap border px-2 py-0.5 text-[11px] ${map[tone]}`}>{children}</span>;
+  return <span className={`${display} inline-block whitespace-nowrap border px-2 py-0.5 text-[13px] ${map[tone]}`}>{children}</span>;
 };
 
 export const Spinner = () => (

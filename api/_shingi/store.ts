@@ -33,11 +33,16 @@ export async function getEventById(id: number): Promise<EventRow | null> {
   return rows[0] || null;
 }
 
+/** День події вже минув: заявки, оплата й нагадування для неї не діють, навіть якщо статус забули змінити. */
+export const isPast = (event: Pick<EventRow, 'event_date'>) => event.event_date < kyivToday();
+
+/** Найближча оголошена подія. Минулу не повертаємо, щоб сайт не кликав на вчорашню дату. */
 export async function getCurrentEvent(): Promise<EventRow | null> {
   const rows = await query<EventRow>(
     `SELECT * FROM shingi_events
-     WHERE status IN ('announced', 'registration', 'groups_published')
+     WHERE status IN ('announced', 'registration', 'groups_published') AND event_date >= $1::date
      ORDER BY event_date ASC LIMIT 1`,
+    [kyivToday()],
   );
   return rows[0] || null;
 }
@@ -45,6 +50,16 @@ export async function getCurrentEvent(): Promise<EventRow | null> {
 export async function getLatestEvent(): Promise<EventRow | null> {
   const rows = await query<EventRow>(
     `SELECT * FROM shingi_events WHERE status <> 'cancelled' ORDER BY event_date DESC LIMIT 1`,
+  );
+  return rows[0] || null;
+}
+
+/** Подія для кабінету: найближча, а між подіями остання проведена. Чернетку організатора учасники не бачать. */
+export async function getMemberEvent(): Promise<EventRow | null> {
+  const current = await getCurrentEvent();
+  if (current) return current;
+  const rows = await query<EventRow>(
+    `SELECT * FROM shingi_events WHERE status IN ('announced', 'registration', 'groups_published', 'done') ORDER BY event_date DESC LIMIT 1`,
   );
   return rows[0] || null;
 }
@@ -59,7 +74,7 @@ export async function resolveEvent(eventId: unknown): Promise<EventRow | null> {
 /** Подія для публічного API: без нотаток адмінів, з готовими текстами внеску (`fee_info`) для сайту, бота й оферти. */
 export const publicEvent = (event: EventRow) => {
   const { notes: _notes, ...rest } = event;
-  return { ...rest, fee_info: feeInfo(event) };
+  return { ...rest, past: isPast(event), fee_info: feeInfo(event) };
 };
 
 export async function eventCounters(event: EventRow) {

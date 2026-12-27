@@ -1,7 +1,9 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { AlertTriangle, CheckCircle2, Download, Plus, RefreshCw, Users, X } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, Download, Minus, Plus, Printer, RefreshCw, Users, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { BELT_CODES, BELT_LABELS, beltCategory, type BeltCode } from '../../api/_shingi/belts';
+import { MERGE_LIMITS } from '../../api/_shingi/rules';
+import { printCertificates, printGroups } from './print';
 import { FEE_KINDS, FEE_KIND_LABELS, feeInfo } from '../../api/_shingi/fee';
 
 /* ───────────── API ───────────── */
@@ -89,6 +91,8 @@ const PAYMENT_STATUS_TONE: Record<string, string> = {
 
 const fmtDate = (iso?: string | null) =>
   iso ? new Date(`${iso}T12:00:00`).toLocaleDateString('uk-UA', { weekday: 'short', day: 'numeric', month: 'long' }) : '—';
+
+const kyivToday = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Europe/Kyiv' });
 
 const fmtMoney = (n?: number | null) => `${(n ?? 0).toLocaleString('uk-UA')} грн`;
 
@@ -234,7 +238,7 @@ const EventTab = ({ event, onSaved, onCreated, onDeleted }: { event: EventRow; o
   const [form, setForm] = useState(() => eventToForm(event));
   const [saving, setSaving] = useState(false);
   const [creating, setCreating] = useState(false);
-  const [draft, setDraft] = useState({ title: 'SHIN GI · Kyokushin Open', slug: '', event_date: '' });
+  const [draft, setDraft] = useState({ title: 'SHIN GI · Kyokushin Open', event_date: '' });
   const [delOpen, setDelOpen] = useState(false);
   const [delSlug, setDelSlug] = useState('');
   const [deleting, setDeleting] = useState(false);
@@ -293,8 +297,15 @@ const EventTab = ({ event, onSaved, onCreated, onDeleted }: { event: EventRow; o
 
   const create = async () => {
     try {
-      const res = await api<{ event: EventRow }>('admin/events', { method: 'POST', body: draft });
-      toast.success('Подію створено');
+      // умови беремо з цієї події, щоб не вводити їх щоразу; дедлайни сервер порахує від нової дати
+      const res = await api<{ event: EventRow }>('admin/events', {
+        method: 'POST',
+        body: {
+          ...draft, fee_uah: event.fee_uah, fee_kind: event.fee_kind, fee_label: event.fee_label,
+          limit_kids: event.limit_kids, limit_open: event.limit_open, address: event.address, schedule_json: event.schedule_json,
+        },
+      });
+      toast.success('Подію створено як чернетку. Перевірте умови й відкрийте реєстрацію.');
       setCreating(false);
       onCreated(res.event.id);
     } catch (e) {
@@ -302,8 +313,47 @@ const EventTab = ({ event, onSaved, onCreated, onDeleted }: { event: EventRow; o
     }
   };
 
+  const past = event.event_date < kyivToday();
+  const finish = async () => {
+    try {
+      await api(`admin/events/${event.id}`, { method: 'PUT', body: { status: 'done' } });
+      toast.success('Подію завершено');
+      onSaved();
+    } catch (e) {
+      fail(e);
+    }
+  };
+
   return (
     <div className="space-y-4">
+      {past && !['done', 'cancelled'].includes(event.status) && (
+        <div className="rounded-3xl border border-amber-500/40 bg-amber-500/10 p-4 sm:p-6">
+          <p className="font-bold text-amber-200">Ця подія вже минула ({fmtDate(event.event_date)})</p>
+          <p className="mt-1 text-sm text-zinc-300">На сайті її більше не видно, заявки закриті. Завершіть її та створіть наступну.</p>
+          <div className="mt-4 flex flex-wrap gap-3">
+            <button className={btnPrimary} onClick={() => setCreating(true)}><Plus size={14} /> Нова подія</button>
+            <button className={btnSecondary} onClick={finish}>Завершити цю</button>
+          </div>
+        </div>
+      )}
+      {creating && (
+        <div className={card}>
+          <p className="mb-4 text-sm text-zinc-300">Внесок, ліміти, час і адреса перейдуть із події, яку ви зараз дивитесь.</p>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Field label="Назва">
+              <input className={input} value={draft.title} onChange={(e) => setDraft({ ...draft, title: e.target.value })} />
+            </Field>
+            <Field label="Дата" hint="Заявки закриються за 10 днів, внесок за 7, групи за 5. Потім можна змінити">
+              <input type="date" className={input} value={draft.event_date} onChange={(e) => setDraft({ ...draft, event_date: e.target.value })} />
+            </Field>
+          </div>
+          <div className="mt-4 flex gap-3">
+            <button className={btnPrimary} onClick={create} disabled={!draft.event_date || !draft.title}>Створити</button>
+            <button className={btnSecondary} onClick={() => setCreating(false)}>Скасувати</button>
+          </div>
+        </div>
+      )}
+
       {c && (
         <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
           <Stat label="Клубів" value={c.clubs} />
@@ -313,7 +363,7 @@ const EventTab = ({ event, onSaved, onCreated, onDeleted }: { event: EventRow; o
             value={c.free.kids === null && c.free.open === null ? '∞' : `${c.free.kids ?? '∞'} / ${c.free.open ?? '∞'}`}
             sub="Kids / Open"
           />
-          <Stat label="До події" value={c.days_to.event === null ? '—' : `${c.days_to.event} дн.`} sub={fmtDate(event.event_date)} />
+          <Stat label="До події" value={c.days_to.event === null ? '—' : c.days_to.event < 0 ? 'минула' : c.days_to.event === 0 ? 'сьогодні' : `${c.days_to.event} дн.`} sub={fmtDate(event.event_date)} />
         </div>
       )}
 
@@ -350,13 +400,13 @@ const EventTab = ({ event, onSaved, onCreated, onDeleted }: { event: EventRow; o
           <p className="self-end rounded-xl border border-white/10 bg-white/[0.03] p-3 text-sm text-zinc-300 sm:col-span-2">
             На сайті буде: <b>{feeInfo({ fee_uah: Number(form.fee_uah), fee_kind: form.fee_kind, fee_label: form.fee_label }).sentence}</b>
           </p>
-          <Field label="Дедлайн заявок" hint="За брифом: D−10">
+          <Field label="Дедлайн заявок" hint="Зазвичай за 10 днів до події">
             <input type="date" className={input} value={form.deadline_apps} onChange={(e) => set('deadline_apps', e.target.value)} />
           </Field>
-          <Field label="Дедлайн внеску" hint="За брифом: D−7">
+          <Field label="Дедлайн внеску" hint="Зазвичай за 7 днів">
             <input type="date" className={input} value={form.deadline_pay} onChange={(e) => set('deadline_pay', e.target.value)} />
           </Field>
-          <Field label="Публікація груп" hint="За брифом: D−5">
+          <Field label="Публікація груп" hint="Зазвичай за 5 днів">
             <input type="date" className={input} value={form.groups_publish_date} onChange={(e) => set('groups_publish_date', e.target.value)} />
           </Field>
           <div className="grid grid-cols-2 gap-3">
@@ -394,26 +444,6 @@ const EventTab = ({ event, onSaved, onCreated, onDeleted }: { event: EventRow; o
         </div>
       </div>
 
-      {creating && (
-        <div className={card}>
-          <div className="grid gap-4 sm:grid-cols-3">
-            <Field label="Назва">
-              <input className={input} value={draft.title} onChange={(e) => setDraft({ ...draft, title: e.target.value })} />
-            </Field>
-            <Field label="Slug" hint="Латиниця, цифри, дефіс. Напр. shin-gi-2">
-              <input className={input} value={draft.slug} onChange={(e) => setDraft({ ...draft, slug: e.target.value.toLowerCase() })} />
-            </Field>
-            <Field label="Дата" hint="Дедлайни заповняться за D−10 / D−7 / D−5">
-              <input type="date" className={input} value={draft.event_date} onChange={(e) => setDraft({ ...draft, event_date: e.target.value })} />
-            </Field>
-          </div>
-          <div className="mt-4 flex gap-3">
-            <button className={btnPrimary} onClick={create} disabled={!draft.slug || !draft.event_date || !draft.title}>Створити</button>
-            <button className={btnSecondary} onClick={() => setCreating(false)}>Скасувати</button>
-          </div>
-        </div>
-      )}
-
       <div className="rounded-3xl border border-red-500/20 bg-red-500/5 p-4 sm:p-6">
         <h4 className="mb-2 text-[11px] font-black uppercase tracking-widest text-red-300">Видалення події</h4>
         <p className="text-sm text-zinc-400">
@@ -426,7 +456,7 @@ const EventTab = ({ event, onSaved, onCreated, onDeleted }: { event: EventRow; o
           </div>
         ) : (
           <div className="mt-4 space-y-3">
-            <Field label={`Для підтвердження введіть slug події: ${event.slug}`}>
+            <Field label={`Щоб підтвердити, введіть код події: ${event.slug}`}>
               <input className={input} value={delSlug} onChange={(e) => setDelSlug(e.target.value)} placeholder={event.slug} autoComplete="off" />
             </Field>
             <div className="flex flex-wrap gap-3">
@@ -838,6 +868,15 @@ const GroupsTab = ({ event, onChanged }: { event: EventRow; onChanged: () => voi
     }
   };
 
+  const print = async () => {
+    try {
+      const res = await api<{ entries: any[] }>(`admin/entries?event_id=${event.id}`);
+      printGroups(event, res.entries);
+    } catch (e) {
+      fail(e);
+    }
+  };
+
   if (!data) return <Loading />;
   const groups: any[] = data.groups;
   const singles = groups.filter((g) => g.single).length;
@@ -850,6 +889,7 @@ const GroupsTab = ({ event, onChanged }: { event: EventRow; onChanged: () => voi
             {busy ? <RefreshCw size={14} className="animate-spin" /> : <Users size={14} />} Сформувати групи
           </button>
           <button className={btnSecondary} onClick={() => build(true)} disabled={busy}>Скинути ручні та сформувати</button>
+          <button className={btnSecondary} onClick={print} disabled={groups.length === 0 || data.unassigned > 0}><Printer size={14} /> Друк списків</button>
           {!confirmPublish ? (
             <button className={btnSecondary} onClick={() => setConfirmPublish(true)} disabled={busy || groups.length === 0 || data.unassigned > 0}>
               Опублікувати…
@@ -884,7 +924,23 @@ const GroupsTab = ({ event, onChanged }: { event: EventRow; onChanged: () => voi
               <h4 className="font-black tracking-tight">{groupLabel(g.key)}</h4>
               <Badge tone={g.single ? 'bg-amber-500/15 text-amber-300' : 'bg-zinc-700/40 text-zinc-300'}>{g.size}</Badge>
             </div>
-            {g.single && <p className="mb-2 text-[11px] text-amber-300">Одиночний — потребує ручного об’єднання</p>}
+            {g.single && (g.hints?.length > 0 ? (
+              <div className="mb-3 rounded-xl border border-amber-500/30 bg-amber-500/10 p-3">
+                <p className="text-sm font-bold text-amber-200">Немає пари. Можна поставити сюди:</p>
+                <div className="mt-2 flex flex-col gap-2">
+                  {g.hints.map((h: any) => (
+                    <button key={h.key} className="min-h-11 rounded-xl bg-zinc-800 px-3 py-2 text-left text-sm hover:bg-zinc-700" onClick={() => move(g.members[0].entry_id, h.key)}>
+                      <b>{groupLabel(h.key)}</b>
+                      <span className="block text-[13px] text-zinc-300">різниця до {h.weightDiff} кг{h.ageDiff && g.block === 'kids' ? `, ${h.ageDiff} р. за віком` : ''}{h.catDiff ? ', сусідня категорія пояса' : ', пояси тієї ж категорії'}</span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            ) : (
+              <p className="mb-3 text-sm text-amber-200">
+                Безпечної пари немає: різниця понад {g.block === 'kids' ? `${MERGE_LIMITS.kids.weight} кг або ${MERGE_LIMITS.kids.age} р.` : `${MERGE_LIMITS.open.weight} кг`} чи далека категорія. Попередьте тренера або переведіть вручну.
+              </p>
+            ))}
             <div className="space-y-2">
               {g.members.map((m: any) => (
                 <div key={m.entry_id} className="rounded-xl border border-white/5 bg-white/[0.03] p-3 text-sm">
@@ -908,6 +964,142 @@ const GroupsTab = ({ event, onChanged }: { event: EventRow; onChanged: () => voi
           </div>
         ))}
       </div>
+    </div>
+  );
+};
+
+/* ───────────── День події ───────────── */
+
+/** Хто прийшов, хто ні, скільки боїв провів. Кнопки великі: відмічають з телефона біля татамі. */
+const DayTab = ({ event, onChanged }: { event: EventRow; onChanged: () => void }) => {
+  const [rows, setRows] = useState<any[] | null>(null);
+  const [block, setBlock] = useState('');
+  const [query, setQuery] = useState('');
+  const [busy, setBusy] = useState<Set<number>>(new Set());
+  const [closing, setClosing] = useState(false);
+
+  const load = useCallback(async () => {
+    try {
+      const res = await api<{ entries: any[] }>(`admin/entries?event_id=${event.id}`);
+      setRows(res.entries.filter((r) => ['submitted', 'paid', 'fought', 'no_show'].includes(r.status)));
+    } catch (e) {
+      fail(e);
+      setRows([]);
+    }
+  }, [event.id]);
+  useEffect(() => {
+    setRows(null);
+    load();
+  }, [load]);
+
+  const put = async (r: any, bodies: Array<Record<string, unknown>>) => {
+    if (busy.has(r.id)) return;
+    setBusy((b) => new Set(b).add(r.id));
+    try {
+      for (const body of bodies) {
+        const res = await api<{ entry: any; cash_payment_created?: boolean }>(`admin/entries/${r.id}`, { method: 'PUT', body });
+        if (res.cash_payment_created) toast.success(`${r.full_name}: готівку записано`);
+        setRows((list) => (list || []).map((x) => (x.id === r.id ? { ...x, status: res.entry.status, fights_count: res.entry.fights_count, payment_status: res.cash_payment_created ? 'success' : x.payment_status } : x)));
+      }
+    } catch (e) {
+      fail(e);
+      load();
+    }
+    setBusy((b) => {
+      const next = new Set(b);
+      next.delete(r.id);
+      return next;
+    });
+  };
+
+  const paidFor = (r: any) => event.fee_uah === 0 || r.payment_status === 'success' || r.status === 'paid';
+  const waiting = (r: any) => (event.fee_uah > 0 && r.payment_status === 'success' ? 'paid' : 'submitted');
+  const mark = (r: any, status: 'fought' | 'no_show') =>
+    put(r, [r.status === status ? { status: waiting(r), fights_count: 0 } : status === 'no_show' ? { status, fights_count: 0 } : { status }]);
+  const cash = (r: any) => put(r, r.status === 'fought' ? [{ status: 'paid' }, { status: 'fought' }] : [{ status: 'paid' }]);
+
+  const close = async () => {
+    try {
+      await api(`admin/events/${event.id}`, { method: 'PUT', body: { status: 'done' } });
+      toast.success('Подію завершено. Грамоти лежать у вкладці «Друк і файли».');
+      setClosing(false);
+      onChanged();
+    } catch (e) {
+      fail(e);
+    }
+  };
+
+  if (!rows) return <Loading />;
+  const came = rows.filter((r) => r.status === 'fought').length;
+  const absent = rows.filter((r) => r.status === 'no_show').length;
+  const shown = rows.filter((r) => (!block || r.block === block) && (!query || `${r.full_name} ${r.club}`.toLowerCase().includes(query.toLowerCase())));
+  const groups = new Map<string, any[]>();
+  shown.forEach((r) => groups.set(r.group_key || '', [...(groups.get(r.group_key || '') ?? []), r]));
+  const sorted = [...groups].sort(([a], [b]) => (a === '' ? 1 : b === '' ? -1 : a.localeCompare(b, 'uk', { numeric: true })));
+  const act = 'min-h-11 rounded-xl px-4 text-sm font-bold transition-colors disabled:opacity-50';
+
+  return (
+    <div className="space-y-4">
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <Stat label="Прийшли" value={`${came} з ${rows.length}`} />
+        <Stat label="Не прийшли" value={absent} />
+        <Stat label="Ще не відмічені" value={rows.length - came - absent} />
+        <Stat label="Боїв проведено" value={Math.round(rows.reduce((n, r) => n + (r.fights_count || 0), 0) / 2)} sub="Рахуємо по двоє бійців на бій" />
+      </div>
+
+      <div className={`${card} flex flex-col gap-3 sm:flex-row sm:items-end`}>
+        <div className="flex gap-2">
+          {[['', 'Усі'], ['kids', 'Kids'], ['open', 'Open']].map(([v, l]) => (
+            <button key={v} aria-pressed={block === v} onClick={() => setBlock(v)} className={`${act} ${block === v ? 'bg-white text-black' : 'bg-zinc-800 text-zinc-200'}`}>{l}</button>
+          ))}
+        </div>
+        <input className={`${input} min-h-11 flex-1`} value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Знайти бійця або клуб" aria-label="Знайти бійця або клуб" />
+        <button className={btnSecondary} onClick={load}><RefreshCw size={14} /> Оновити</button>
+      </div>
+
+      {rows.length === 0 && <div className={`${card} text-center text-zinc-400`}>На цю подію ще немає заявок</div>}
+
+      {sorted.map(([key, list]) => (
+        <section key={key || 'none'} className={card}>
+          <h4 className="mb-3 text-base font-bold">{key ? groupLabel(key) : 'Без групи'}</h4>
+          <ul className="divide-y divide-white/10">
+            {list.map((r) => (
+              <li key={r.id} className="flex flex-col gap-3 py-3 lg:flex-row lg:items-center lg:justify-between">
+                <div className="min-w-0">
+                  <p className="font-bold">{r.full_name}</p>
+                  <p className="text-sm text-zinc-400">{r.club}, {r.age ?? '?'} р., {r.weight_kg ?? '?'} кг</p>
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  {!paidFor(r) && <button className={`${act} bg-amber-500/20 text-amber-200 hover:bg-amber-500/30`} disabled={busy.has(r.id)} onClick={() => cash(r)}>Готівка {fmtMoney(event.fee_uah)}</button>}
+                  <button aria-pressed={r.status === 'fought'} disabled={busy.has(r.id)} onClick={() => mark(r, 'fought')} className={`${act} ${r.status === 'fought' ? 'bg-emerald-600 text-white' : 'bg-zinc-800 text-zinc-100 hover:bg-zinc-700'}`}>Прийшов</button>
+                  <button aria-pressed={r.status === 'no_show'} disabled={busy.has(r.id)} onClick={() => mark(r, 'no_show')} className={`${act} ${r.status === 'no_show' ? 'bg-red-600 text-white' : 'bg-zinc-800 text-zinc-100 hover:bg-zinc-700'}`}>Не прийшов</button>
+                  {r.status === 'fought' && (
+                    <div className="flex items-center rounded-xl bg-zinc-800" role="group" aria-label={`Бої: ${r.full_name}`}>
+                      <button aria-label="Менше боїв" className="flex h-11 w-11 items-center justify-center disabled:opacity-40" disabled={busy.has(r.id) || !r.fights_count} onClick={() => put(r, [{ fights_count: r.fights_count - 1 }])}><Minus size={16} /></button>
+                      <span className="min-w-14 text-center text-sm font-bold tabular-nums">{r.fights_count || 0} боїв</span>
+                      <button aria-label="Додати бій" className="flex h-11 w-11 items-center justify-center disabled:opacity-40" disabled={busy.has(r.id) || r.fights_count >= 50} onClick={() => put(r, [{ fights_count: (r.fights_count || 0) + 1 }])}><Plus size={16} /></button>
+                    </div>
+                  )}
+                </div>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ))}
+
+      {rows.length > 0 && event.status !== 'done' && (
+        <div className={`${card} flex flex-wrap items-center gap-3`}>
+          {!closing ? (
+            <button className={btnSecondary} onClick={() => setClosing(true)}>Завершити подію</button>
+          ) : (
+            <>
+              <p className="w-full text-sm text-zinc-300">{rows.length - came - absent > 0 ? `Ще не відмічено: ${rows.length - came - absent}. ` : ''}Після завершення подія піде в історію тренерів.</p>
+              <button className={btnPrimary} onClick={close}>Так, завершити</button>
+              <button className={btnSecondary} onClick={() => setClosing(false)}>Скасувати</button>
+            </>
+          )}
+        </div>
+      )}
     </div>
   );
 };
@@ -1317,8 +1509,28 @@ const ExportTab = ({ event }: { event: EventRow }) => {
     }
     setBusy('');
   };
+  const print = async (what: 'groups' | 'cert' | 'certFought') => {
+    try {
+      const { entries } = await api<{ entries: any[] }>(`admin/entries?event_id=${event.id}`);
+      if (what === 'groups') printGroups(event, entries);
+      else printCertificates(event, entries, what === 'certFought');
+    } catch (e) {
+      fail(e);
+    }
+  };
   return (
+    <div className="space-y-4">
     <div className={`${card} space-y-4`}>
+      <h4 className="text-lg font-bold">Друк</h4>
+      <p className="text-sm text-zinc-300">Списки груп із порожньою графою для боїв і грамоти, по одній на аркуш А4. Відкриється вікно, звідти можна зберегти PDF.</p>
+      <div className="flex flex-wrap gap-3">
+        <button className={btnPrimary} onClick={() => print('groups')}><Printer size={14} /> Списки груп</button>
+        <button className={btnSecondary} onClick={() => print('cert')}><Printer size={14} /> Грамоти всім заявленим</button>
+        <button className={btnSecondary} onClick={() => print('certFought')}><Printer size={14} /> Грамоти тим, хто прийшов</button>
+      </div>
+    </div>
+    <div className={`${card} space-y-4`}>
+      <h4 className="text-lg font-bold">Файл</h4>
       <p className="text-sm text-zinc-400">
         У файлі: усі заявки (крім чернеток і знятих) з клубом, тренером, віком, вагою, поясом і групою. В Excel додатково — аркуш «Групи» (склад кожної групи) і аркуш «Оплати».
       </p>
@@ -1330,6 +1542,7 @@ const ExportTab = ({ event }: { event: EventRow }) => {
           {busy === 'csv' ? <RefreshCw size={14} className="animate-spin" /> : <Download size={14} />} CSV (лише заявки)
         </button>
       </div>
+    </div>
     </div>
   );
 };
@@ -1947,13 +2160,14 @@ const BroadcastsTab = ({ event }: { event: EventRow }) => {
 const SUBTABS: Array<{ id: string; label: string; disabled?: string }> = [
   { id: 'event', label: 'Подія' },
   { id: 'entries', label: 'Заявки' },
-  { id: 'clubs', label: 'Клуби й бійці' },
   { id: 'groups', label: 'Групи' },
+  { id: 'day', label: 'День події' },
   { id: 'payments', label: 'Оплати' },
-  { id: 'stats', label: 'Статистика' },
-  { id: 'export', label: 'Експорт' },
+  { id: 'clubs', label: 'Клуби й бійці' },
   { id: 'questions', label: 'Питання' },
   { id: 'broadcasts', label: 'Розсилки' },
+  { id: 'export', label: 'Друк і файли' },
+  { id: 'stats', label: 'Статистика' },
 ];
 
 export const AdminShinGi = () => {
@@ -1966,7 +2180,10 @@ export const AdminShinGi = () => {
     try {
       const res = await api<{ events: EventRow[] }>('admin/events');
       setEvents(res.events);
-      setEventId((current) => select ?? current ?? res.events.find((e) => e.status !== 'cancelled')?.id ?? res.events[0]?.id ?? null);
+      // відкриваємо найближчу подію, а не найдальшу за датою
+      const today = kyivToday();
+      const next = res.events.filter((e) => !['cancelled', 'done'].includes(e.status) && e.event_date >= today).pop();
+      setEventId((current) => select ?? current ?? next?.id ?? res.events.find((e) => e.status !== 'cancelled')?.id ?? res.events[0]?.id ?? null);
       setError('');
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Помилка завантаження');
@@ -2032,6 +2249,7 @@ export const AdminShinGi = () => {
           {tab === 'entries' && <EntriesTab event={event} />}
           {tab === 'clubs' && <ClubsTab event={event} />}
           {tab === 'groups' && <GroupsTab event={event} onChanged={() => load()} />}
+          {tab === 'day' && <DayTab event={event} onChanged={() => load()} />}
           {tab === 'payments' && <PaymentsTab event={event} />}
           {tab === 'stats' && <StatsTab event={event} />}
           {tab === 'export' && <ExportTab event={event} />}

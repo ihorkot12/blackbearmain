@@ -35,7 +35,10 @@ import {
   ACTIVE_ENTRY_STATUSES,
   decorateEntry,
   eventCounters,
+  getCurrentEvent,
   getEventById,
+  getMemberEvent,
+  isPast,
   isTelegramAdmin,
   profileView,
   publicEvent,
@@ -91,7 +94,7 @@ function ensureDeadline(deadline: string | null, message: string) {
 
 /** Оплата доступна, поки відкрита реєстрація (або групи вже опубліковані) і не минув дедлайн внеску. */
 const paymentsOpen = (event: EventRow) =>
-  ['registration', 'groups_published'].includes(event.status) && (!event.deadline_pay || kyivToday() <= event.deadline_pay);
+  ['registration', 'groups_published'].includes(event.status) && !isPast(event) && (!event.deadline_pay || kyivToday() <= event.deadline_pay);
 
 const FIGHTER_COLUMNS = `x.full_name, x.sex, x.birth_date, x.age_years, x.weight_kg, x.belt, x.guardian_name, x.guardian_phone, x.notes`;
 const FIGHTER_RECORD = `full_name text, sex text, birth_date date, age_years int, weight_kg numeric, belt text, guardian_name text, guardian_phone text, notes text`;
@@ -104,9 +107,13 @@ export const publicRoutes: Route[] = [
     // ?event_id= — конкретна подія (для оферти на кожен івент, у тому числі завершений); без нього — активна
     handler: async (ctx) => {
       const requested = toInt(ctx.query.event_id);
-      const event = requested && requested > 0 ? await getEventById(requested) : await resolveEvent(null);
+      const event = requested && requested > 0 ? await getEventById(requested) : await getCurrentEvent();
       const visible = requested ? ['announced', 'registration', 'groups_published', 'done'] : ['announced', 'registration', 'groups_published'];
-      if (!event || !visible.includes(event.status)) return { event: null };
+      if (!event || !visible.includes(event.status)) {
+        // між подіями дати немає, але умови внеску лишаються чинними з останньої
+        const last = await getMemberEvent();
+        return { event: null, fee_info: last ? feeInfo(last) : null };
+      }
       return { event: publicEvent(event), counters: await eventCounters(event) };
     },
   },
@@ -366,7 +373,7 @@ export const publicRoutes: Route[] = [
 
       const event = await getEventById(eventId);
       if (!event) throw new HttpError(404, 'Подію не знайдено');
-      if (event.status !== 'registration') throw new HttpError(409, 'Реєстрація на цю подію зараз не відкрита', 'registration_closed');
+      if (event.status !== 'registration' || isPast(event)) throw new HttpError(409, 'Реєстрація на цю подію зараз не відкрита', 'registration_closed');
       ensureDeadline(event.deadline_apps, 'Дедлайн подачі заявок минув');
 
       const fighters = await query('SELECT * FROM shingi_fighters WHERE id = ANY($1::int[]) AND profile_id = $2', [ids, ctx.profile!.id]);
@@ -448,8 +455,9 @@ export const publicRoutes: Route[] = [
     auth: 'member',
     handler: async (ctx) => {
       const profile = ctx.profile!;
-      const event = await resolveEvent(ctx.query.event_id);
-      if (!event) return { profile: profileView(profile), event: null };
+      const requested = toInt(ctx.query.event_id);
+      const event = requested && requested > 0 ? await getEventById(requested) : await getMemberEvent();
+      if (!event || event.status === 'draft') return { profile: profileView(profile), event: null, entries: [], payments: [], history: [], messages: [] };
 
       const rows = await query(
         `SELECT e.id, e.event_id, e.fighter_id, e.block, e.block_override, e.weight_kg, e.belt, e.status, e.group_key, e.fights_count,

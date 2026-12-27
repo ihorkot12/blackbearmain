@@ -98,3 +98,37 @@ export function plausibilityWarnings(p: { age: number | null; weight_kg: number 
   }
   return warnings;
 }
+
+/* ───────────── одиночні бійці ───────────── */
+
+export type MergeGroup = { key: string; members: Array<{ age: number; weight_kg: number | null; belt: string }> };
+export type MergeHint = { key: string; ageDiff: number; weightDiff: number; catDiff: number };
+
+/** Наскільки різними можуть бути суперники, щоб група ще була чесною й безпечною. */
+export const MERGE_LIMITS = { kids: { age: 2, weight: 7, cat: 1 }, open: { age: 99, weight: 12, cat: 1 } } as const;
+
+/**
+ * Куди можна перевести одиночного бійця: той самий блок і стать, найближчі вік, вага й категорія пояса.
+ * Порівнюємо з кожним у групі й беремо найгіршу різницю, щоб ніхто не опинився проти значно важчого.
+ */
+export function mergeHints(key: string, fighter: { age: number; weight_kg: number | null; belt: string }, groups: MergeGroup[]): MergeHint[] {
+  const [block, sex, ageB] = key.split('|');
+  const limits = MERGE_LIMITS[block as Block];
+  if (!limits || fighter.weight_kg === null) return [];
+  const cat = (belt: string) => 'ABC'.indexOf(beltCat(belt));
+  const out: MergeHint[] = [];
+  for (const group of groups) {
+    const [b, s, a] = group.key.split('|');
+    if (group.key === key || b !== block || s !== sex || group.members.length === 0) continue;
+    if (block === 'open' && a !== ageB) continue; // 14–17 і 18+ не змішуємо
+    if (group.members.some((m) => m.weight_kg === null)) continue;
+    const worst = (f: (m: MergeGroup['members'][number]) => number) => Math.max(...group.members.map(f));
+    const ageDiff = worst((m) => Math.abs(m.age - fighter.age));
+    const weightDiff = Math.round(worst((m) => Math.abs((m.weight_kg as number) - (fighter.weight_kg as number))) * 10) / 10;
+    const catDiff = worst((m) => Math.abs(cat(m.belt) - cat(fighter.belt)));
+    if (ageDiff > limits.age || weightDiff > limits.weight || catDiff > limits.cat) continue;
+    out.push({ key: group.key, ageDiff, weightDiff, catDiff });
+  }
+  const score = (h: MergeHint) => (block === 'kids' ? h.ageDiff * 3 : 0) + h.weightDiff + h.catDiff * 4;
+  return out.sort((x, y) => score(x) - score(y));
+}

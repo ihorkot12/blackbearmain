@@ -33,6 +33,7 @@ import {
 import { publicBaseUrl, webhookSecret } from './bot.js';
 import { getBotToken, tgCall } from './telegram-client.js';
 import { parseFighters } from './parser.js';
+import { groupLabel, mergeHints } from './rules.js';
 import { GROUPABLE_ENTRY_STATUSES, getEventById, eventCounters, type EventRow } from './store.js';
 
 const actor = (ctx: Ctx) => ctx.admin || 'admin';
@@ -94,11 +95,13 @@ type EntryRow = GroupableEntry & {
   club: string | null;
   coach_full_name: string | null;
   profile_id: number;
+  status: string;
+  fights_count: number;
 };
 
 async function loadGroupEntries(event: EventRow): Promise<{ entries: EntryRow[]; skipped: Array<{ id: number; full_name: string; reason: string }> }> {
   const rows = await query(
-    `SELECT e.id, e.block, e.weight_kg, e.belt, e.group_key, e.group_manual, e.profile_id,
+    `SELECT e.id, e.block, e.weight_kg, e.belt, e.group_key, e.group_manual, e.profile_id, e.status, e.fights_count,
             f.full_name, f.sex, f.birth_date, f.age_years, p.club, p.coach_full_name
      FROM shingi_entries e
      JOIN shingi_fighters f ON f.id = e.fighter_id
@@ -128,6 +131,8 @@ async function loadGroupEntries(event: EventRow): Promise<{ entries: EntryRow[];
       club: row.club,
       coach_full_name: row.coach_full_name,
       profile_id: row.profile_id,
+      status: row.status,
+      fights_count: row.fights_count ?? 0,
     });
   }
   return { entries, skipped };
@@ -155,6 +160,8 @@ const serializeGroups = (entries: EntryRow[], groups: ReturnType<typeof buildGro
         weight_kg: e.weight_kg,
         belt: e.belt,
         manual: Boolean(e.group_manual),
+        status: e.status,
+        fights_count: e.fights_count,
       };
     }),
   }));
@@ -174,6 +181,10 @@ const csvLine = (cells: unknown[]) =>
       return /[",\r\n;]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
     })
     .join(',');
+
+const STATUS_TEXT: Record<string, string> = {
+  draft: 'Чернетка', submitted: 'Очікує оплати', paid: 'Оплачено', withdrawn: 'Знято', no_show: 'Не прийшов', fought: 'Бився',
+};
 
 const notReady = (stage: number, what: string) => async (): Promise<never> => {
   throw new HttpError(501, `${what} з'явиться на етапі ${stage}`, 'not_implemented');
@@ -211,9 +222,10 @@ export const adminRoutes: Route[] = [
     handler: async (ctx) => {
       const b = ctx.body || {};
       const title = capped(b.title, 200);
-      const slug = capped(b.slug, 80);
-      if (!title || !slug || !/^[a-z0-9-]+$/.test(slug)) throw new HttpError(400, 'Вкажіть назву та slug (латиниця, цифри, дефіс)');
-      if (!isIsoDate(b.event_date)) throw new HttpError(400, 'Вкажіть дату події (РРРР-ММ-ДД)');
+      if (!isIsoDate(b.event_date)) throw new HttpError(400, 'Вкажіть дату події');
+      // технічну назву для адреси складаємо самі, організатору про неї думати не треба
+      const slug = capped(b.slug, 80) || `shin-gi-${b.event_date}`;
+      if (!title || !/^[a-z0-9-]+$/.test(slug)) throw new HttpError(400, 'Вкажіть назву події');
       const status = b.status ?? 'draft';
       if (!(EVENT_STATUSES as readonly string[]).includes(status)) throw new HttpError(400, 'Невідомий статус події');
       const d = b.event_date;
@@ -240,7 +252,7 @@ export const adminRoutes: Route[] = [
         await logAction(actor(ctx), 'event.create', 'event', rows[0].id, { slug });
         return new Reply(201, { event: rows[0] });
       } catch (error: any) {
-        if (error?.code === '23505') throw new HttpError(409, 'Подія з таким slug уже є');
+        if (error?.code === '23505') throw new HttpError(409, 'На цю дату подія вже є');
         throw error;
       }
     },
@@ -712,7 +724,9 @@ export const adminRoutes: Route[] = [
       const { entries, skipped } = await loadGroupEntries(event);
       const assignments = entries.map((e) => ({ entryId: e.id, group_key: e.group_key || groupKeyFor(e, opts), group_manual: Boolean(e.group_manual) }));
       const groups = serializeGroups(entries, buildGroups(entries, assignments));
-      return { event_status: event.status, groups, skipped, unassigned: entries.filter((e) => !e.group_key).length };
+      // одиночним одразу підказуємо, з ким їх можна поставити без великої різниці у вазі, віці й поясі
+      const hinted = groups.map((g) => (g.single ? { ...g, hints: mergeHints(g.key, g.members[0], groups).slice(0, 3) } : g));
+      return { event_status: event.status, groups: hinted, skipped, unassigned: entries.filter((e) => !e.group_key).length };
     },
   },
   {
@@ -1022,7 +1036,7 @@ export const adminRoutes: Route[] = [
       const event = await eventFromQuery(ctx);
       const format = ctx.query.format === 'csv' ? 'csv' : 'xlsx';
       const rows = await query(
-        `SELECT e.id, e.status, e.block, e.weight_kg, e.belt, e.group_key,
+        `SELECT e.id, e.status, e.block, e.weight_kg, e.belt, e.group_key, e.fights_count,
                 f.full_name, f.sex, f.birth_date, f.age_years,
                 p.club, p.coach_full_name, p.federation, p.city, p.phone
          FROM shingi_entries e
@@ -1032,12 +1046,12 @@ export const adminRoutes: Route[] = [
          ORDER BY p.club, f.full_name`,
         [event.id],
       );
-      const header = ['№', 'Клуб', 'Тренер', 'Федерація', 'Місто', 'Телефон', 'Боєць', 'Стать', 'Вік', 'Вага, кг', 'Пояс', 'Кат.', 'Блок', 'Статус', 'Група'];
+      const header = ['№', 'Клуб', 'Тренер', 'Федерація', 'Місто', 'Телефон', 'Боєць', 'Стать', 'Вік', 'Вага, кг', 'Пояс', 'Кат.', 'Блок', 'Статус', 'Група', 'Боїв'];
       const table = rows.map((r, i) => [
         i + 1, r.club, r.coach_full_name, r.federation, r.city, r.phone, r.full_name,
         r.sex === 'm' ? 'ч' : 'ж', resolveAge(r, event.event_date), r.weight_kg,
         isBeltCode(r.belt) ? BELT_LABELS[r.belt] : r.belt, isBeltCode(r.belt) ? beltCategory(r.belt) : '',
-        r.block === 'kids' ? 'Kids' : 'Open', r.status, r.group_key,
+        r.block === 'kids' ? 'Kids' : 'Open', STATUS_TEXT[r.status] ?? r.status, r.group_key ? groupLabel(r.group_key) : '', r.fights_count ?? 0,
       ]);
       const filename = `shingi-${event.slug}-${event.event_date}`;
 
@@ -1059,7 +1073,7 @@ export const adminRoutes: Route[] = [
       groupsSheet.addRow(['Група', 'Боєць', 'Клуб', 'Тренер', 'Вік', 'Вага, кг', 'Пояс']).font = { bold: true };
       for (const g of serializeGroups(grouped.entries, buildGroups(grouped.entries, assignments))) {
         for (const m of g.members) {
-          groupsSheet.addRow([g.key, safeCell(m.full_name), safeCell(m.club), safeCell(m.coach), m.age, m.weight_kg, BELT_LABELS[m.belt]]);
+          groupsSheet.addRow([groupLabel(g.key), safeCell(m.full_name), safeCell(m.club), safeCell(m.coach), m.age, m.weight_kg, BELT_LABELS[m.belt]]);
         }
       }
       groupsSheet.columns.forEach((column) => { column.width = 18; });

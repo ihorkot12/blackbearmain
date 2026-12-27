@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
+import { mergeHints } from '../../api/_shingi/rules.js';
 import { beltCategory } from '../../api/_shingi/belts.js';
 import {
   ageBucket,
@@ -101,5 +102,31 @@ describe('групи', () => {
     const reset = assignGroups(entries, undefined, true);
     assert.equal(reset[0].group_key, 'kids|m|10|30-35|B');
     assert.equal(reset[0].group_manual, false);
+  });
+});
+
+describe('пара для одиночного бійця', () => {
+  const g = (key: string, members: Array<[number, number, string]>) => ({ key, members: members.map(([age, weight_kg, belt]) => ({ age, weight_kg, belt })) });
+  const me = { age: 11, weight_kg: 37, belt: 'k9' };
+  const key = 'kids|m|11|35-40|A';
+
+  it('пропонує найближчу за віком і вагою групу', () => {
+    const hints = mergeHints(key, me, [g(key, [[11, 37, 'k9']]), g('kids|m|10|30-35|A', [[10, 33, 'k10']]), g('kids|m|12|35-40|A', [[12, 38, 'k9']])]);
+    assert.deepEqual(hints.map((h) => h.key), ['kids|m|12|35-40|A', 'kids|m|10|30-35|A']);
+  });
+
+  it('не ставить проти іншої статі, блоку, значно важчого чи далекого пояса', () => {
+    const hints = mergeHints(key, me, [
+      g('kids|f|11|35-40|A', [[11, 37, 'k9']]),
+      g('open|m|18+|40-50|A', [[18, 44, 'k9']]),
+      g('kids|m|12|45-50|A', [[12, 47, 'k9']]),
+      g('kids|m|11|35-40|C', [[11, 37, 'k3']]),
+      g('kids|m|12|35-40|B', [[12, 38, 'k8'], [12, 45, 'k8']]),
+    ]);
+    assert.deepEqual(hints, []);
+  });
+
+  it('в Open не змішує 14–17 і 18+', () => {
+    assert.deepEqual(mergeHints('open|m|14-17|60-70|C', { age: 16, weight_kg: 65, belt: 'k4' }, [g('open|m|18+|60-70|C', [[25, 66, 'k4']])]), []);
   });
 });
