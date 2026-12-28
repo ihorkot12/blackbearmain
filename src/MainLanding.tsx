@@ -84,7 +84,17 @@ const HERO_VIDEO = {
 };
 
 function HeroVideo({ reduce, className, alt }: { reduce: boolean | null; className: string; alt: string }) {
-  if (reduce) {
+  // Відео важить ~800 КБ: спершу текст і фото, ролик після завантаження сторінки
+  const [play, setPlay] = useState(false);
+  useEffect(() => {
+    if (reduce) return;
+    let t = 0;
+    const later = () => { t = window.setTimeout(() => setPlay(true), 1200); };
+    if (document.readyState === 'complete') later();
+    else window.addEventListener('load', later, { once: true });
+    return () => { window.clearTimeout(t); window.removeEventListener('load', later); };
+  }, [reduce]);
+  if (reduce || !play) {
     return <img src={PHOTOS.hero} alt={alt} fetchPriority="high" decoding="async" className={className} />;
   }
   return (
@@ -233,8 +243,8 @@ const ThankYouOverlay = ({ onBack }: { onBack: () => void }) => (
 
 /** Два входи для дітей: гра та енциклопедія з Кумою. */
 const KUMA_LINKS = [
-  { href: '/gra', title: 'Гра', text: 'Біжи й бий з Кумою', alt: 'Гра про карате: ведмедик Кума біжить від вовка', img: '/kuma/img/g-run.webp', pos: '50% 60%' },
-  { href: '/encyclopedia/kuma', title: 'Навчання з Кумою', text: 'Рухи, ката, пояси', alt: 'Ведмідь Кума показує удар мае-гері в залі карате', img: '/kuma/img/t-maeC.webp', pos: '35% 30%' }
+  { href: '/gra', title: 'Гра', text: 'Біжи й бий з Кумою', alt: 'Гра про карате: ведмедик Кума біжить від вовка', img: '/home/kuma-gra.webp', pos: '50% 60%' },
+  { href: '/encyclopedia/kuma', title: 'Навчання з Кумою', text: 'Рухи, ката, пояси', alt: 'Ведмідь Кума показує удар мае-гері в залі карате', img: '/home/kuma-navchannia.webp', pos: '35% 30%' }
 ];
 
 function KumaLinks({ className = '' }: { className?: string }) {
