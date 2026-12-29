@@ -575,10 +575,8 @@ export const MainLanding = ({ initialContent }: { initialContent: any }) => {
               </Reveal>
             </div>
 
-            <div className="relative lg:ml-auto lg:w-full lg:max-w-[440px] lg:pb-28 xl:max-w-[470px]">
-              {/* на компʼютері ті самі два входи стоять над фото, у межах першого екрана */}
-              <KumaLinks className="mb-3 max-lg:hidden min-[1380px]:mb-5" />
-              <MerchCard className="mb-5 max-lg:hidden min-[1380px]:hidden" />
+            <div className="lg:ml-auto lg:w-full lg:max-w-[440px] xl:max-w-[470px]">
+              <div className="relative lg:pb-28">
               <motion.div
                 className="relative hidden lg:block"
                 initial={reduce ? false : { opacity: 0, x: 40 }}
@@ -648,6 +646,10 @@ export const MainLanding = ({ initialContent }: { initialContent: any }) => {
                   </div>
                 </div>
               </Reveal>
+              </div>
+              {/* на компʼютері гра, навчання й мерч стоять під фото, щоб не затуляти тренера з учнем */}
+              <KumaLinks className="mt-5 max-lg:hidden" />
+              <MerchCard className="mt-3 max-lg:hidden min-[1380px]:hidden" />
             </div>
           </div>
         </div>
