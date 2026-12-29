@@ -8,7 +8,8 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { PAGE_SEO, SITE_NAME, SITE_URL, type PageSeo } from '../src/lib/seoPages';
 import { clubGraph, shuliavkaGraph } from '../src/lib/structuredData';
 import { DOGI_BELT_PRICE, DOGI_LINES } from '../api/_shared/dogi';
-import { dogiProduct, MERCH_FAQ } from '../src/merch/merchSeo';
+import { GEAR, GEAR_IDS } from '../api/_shared/gear';
+import { dogiProduct, GEAR_FAQ, gearProducts, MERCH_FAQ } from '../src/merch/merchSeo';
 
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 const src = readFileSync('dist/index.html', 'utf8');
@@ -16,7 +17,7 @@ const src = readFileSync('dist/index.html', 'utf8');
 const LINKS: [string, string][] = [
   ['/', 'Карате в Києві'], ['/kids-4-7', 'Карате для дітей 4–7 років'], ['/juniors-7-12', 'Карате для дітей 7–12 років'], ['/teens-12-plus', 'Карате для підлітків 12+'],
   ['/women-karate', 'Карате для дівчат і жінок'], ['/karate-dlia-doroslykh', 'Карате для дорослих'], ['/kiokushynkai-karate-kyiv', 'Кіокушинкай карате в Києві'], ['/sektsiia-dlia-dytyny', 'Спортивна секція для дитини в Києві'], ['/personal-training', 'Персональні тренування з карате'], ['/karate-shuliavka', 'Карате на Шулявці'], ['/karate-syrets', 'Карате на Сирці'],
-  ['/merch', 'Кімоно для карате'], ['/shin-gi', 'Спаринги SHIN GI'], ['/encyclopedia', 'Кіокушинкай карате'], ['/encyclopedia/z-iakoho-viku', 'З якого віку на карате'], ['/encyclopedia/kuma', 'Карате для дітей з Кумою'], ['/gra', 'Гра про карате']
+  ['/merch', 'Кімоно для карате'], ['/zakhyst-dlia-karate', 'Рукавички й щитки для карате'], ['/shin-gi', 'Спаринги SHIN GI'], ['/encyclopedia', 'Кіокушинкай карате'], ['/encyclopedia/z-iakoho-viku', 'З якого віку на карате'], ['/encyclopedia/kuma', 'Карате для дітей з Кумою'], ['/gra', 'Гра про карате']
 ];
 
 function text(p: PageSeo) {
@@ -25,6 +26,10 @@ function text(p: PageSeo) {
     more = Object.values(DOGI_LINES).map((l) => `<h2>${esc(l.title)}</h2><table><tr><th>Розмір</th><th>Груди, см</th><th>Стегна, см</th><th>Ціна, грн</th></tr>${l.sizes.map((s) => `<tr><td>${esc(s.label)}</td><td>${s.chest}</td><td>${s.hips}</td><td>${s.price}</td></tr>`).join('')}</table>`).join('')
       + `<p>Пояс: ${DOGI_BELT_PRICE} грн.</p>` + MERCH_FAQ.map((f) => `<h3>${esc(f.q)}</h3><p>${esc(f.a)}</p>`).join('');
   }
+  if (p.path === '/zakhyst-dlia-karate') {
+    more = GEAR_IDS.map((id) => `<h2>${esc(GEAR[id].title)}, ${GEAR[id].price} грн</h2><img src="/gear/${GEAR[id].photos[0]}-600.webp" width="300" height="300" loading="lazy" alt="${esc(GEAR[id].alt)}"><p>${esc(GEAR[id].about)}</p><p>Розміри: ${GEAR[id].sizes.map((s) => s.id + (s.note ? ` (${s.note})` : '')).join(', ')}.</p>`).join('')
+      + GEAR_FAQ.map((f) => `<h3>${esc(f.q)}</h3><p>${esc(f.a)}</p>`).join('');
+  }
   return `<noscript><main style="position:relative;z-index:1;max-width:720px;text-align:left"><h1>${esc(p.title.split(' | ')[0])}</h1><p>${esc(p.description)}</p>${more}`
     + `<p>Шулявка: вул. Сім'ї Бродських, 31/33, метро «Шулявська», 095 475 65 00. Сирець: вул. Віктора Некрасова, 1-3, 095 568 06 04.</p>`
     + `<ul>${LINKS.map(([h, t]) => `<li><a href="${h}">${t}</a></li>`).join('')}</ul></main></noscript>`;
@@ -32,7 +37,7 @@ function text(p: PageSeo) {
 
 function build(p: PageSeo) {
   const url = `${SITE_URL}${p.path === '/' ? '/' : p.path}`;
-  const ld = p.path === '/merch' ? clubGraph([dogiProduct()]) : p.path === '/personal-training' ? shuliavkaGraph() : clubGraph();
+  const ld = p.path === '/merch' ? clubGraph([dogiProduct()]) : p.path === '/zakhyst-dlia-karate' ? clubGraph(gearProducts()) : p.path === '/personal-training' ? shuliavkaGraph() : clubGraph();
   const tags: Record<string, string> = {
     'name="description"': p.description, 'property="og:url"': url, 'property="og:title"': p.title, 'property="og:description"': p.description, 'property="og:image"': p.image, 'name="twitter:image"': p.image
   };

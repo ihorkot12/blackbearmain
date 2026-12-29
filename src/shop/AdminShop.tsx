@@ -146,29 +146,29 @@ const ProductForm = ({ draft, onClose, onSaved }: { draft: Draft; onClose: () =>
 
 // Шеврон і вишивка імені на доґі: порожнє поле означає «ціну називає тренер»
 const DogiPrices = () => {
-  const [v, setV] = useState<{ patch: string; name: string } | null>(null);
+  const [v, setV] = useState<{ patch: string; name: string; gloves: string; shins: string } | null>(null);
   const [note, setNote] = useState('');
   useEffect(() => {
-    fetch('/api/shop/dogi').then((r) => r.json()).then((d) => setV({ patch: d.extras?.patch?.toString() ?? '', name: d.extras?.name?.toString() ?? '' })).catch(() => setNote('Не вдалося завантажити ціни'));
+    fetch('/api/shop/dogi').then((r) => r.json()).then((d) => setV({ patch: d.extras?.patch?.toString() ?? '', name: d.extras?.name?.toString() ?? '', gloves: d.gear?.gloves?.toString() ?? '', shins: d.gear?.shins?.toString() ?? '' })).catch(() => setNote('Не вдалося завантажити ціни'));
   }, []);
   const save = async () => {
     if (!v) return;
     setNote('Зберігаємо…');
-    const res = await fetch('/api/admin/shop/dogi', { method: 'PUT', headers: authHeaders(), body: JSON.stringify(v) });
+    const res = await fetch('/api/admin/shop/dogi', { method: 'PUT', headers: authHeaders(), body: JSON.stringify({ patch: v.patch, name: v.name, gear: { gloves: v.gloves, shins: v.shins } }) });
     const data = await res.json().catch(() => ({}));
     setNote(res.ok ? 'Збережено' : data.error || 'Не вдалося зберегти');
   };
   return (
     <div className="rounded-2xl border border-white/10 bg-zinc-950 p-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="font-bold">Доґі на сторінці мерчу</p>
+        <p className="font-bold">Доґі й захист на сторінці мерчу</p>
         <a href="/merch" target="_blank" rel="noreferrer" className="text-sm text-zinc-400 underline underline-offset-4">Відкрити сторінку</a>
       </div>
-      <p className="mt-1 text-sm text-zinc-500">Ціни кімоно й пояса вже стоять. Тут додай ціну шеврона і вишивки. Порожнє поле: ціну називає тренер.</p>
-      <div className="mt-3 grid gap-3 sm:grid-cols-[1fr_1fr_auto]">
-        {(['patch', 'name'] as const).map((k) => (
+      <p className="mt-1 text-sm text-zinc-500">Ціни кімоно й пояса вже стоять. Тут ціна шеврона, вишивки, рукавичок і щитків. Порожній шеврон чи вишивка: ціну називає тренер.</p>
+      <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-[1fr_1fr_1fr_1fr_auto]">
+        {(['patch', 'name', 'gloves', 'shins'] as const).map((k) => (
           <label key={k} className="text-xs text-zinc-500">
-            {k === 'patch' ? 'Шеврон, грн' : 'Вишивка імені, грн'}
+            {{ patch: 'Шеврон, грн', name: 'Вишивка імені, грн', gloves: 'Рукавички, грн', shins: 'Щитки, грн' }[k]}
             <input className={`${field} mt-1`} inputMode="numeric" value={v?.[k] ?? ''} disabled={!v} onChange={(e) => setV((x) => x && { ...x, [k]: e.target.value.replace(/\D/g, '') })} />
           </label>
         ))}

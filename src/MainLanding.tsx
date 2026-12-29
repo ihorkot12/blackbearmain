@@ -24,6 +24,7 @@ import {
 import SEO, { SITE_URL } from './components/SEO';
 import { PAGE_SEO } from './lib/seoPages';
 import { DOGI_LINES } from '../api/_shared/dogi';
+import { GEAR_PRICES } from '../api/_shared/gear';
 import { clubGraph, faqPage } from './lib/structuredData';
 import { startEngagementTracking } from './lib/engagement';
 import { resizedImage } from './lib/images';
@@ -273,6 +274,8 @@ function KumaLinks({ className = '' }: { className?: string }) {
 }
 
 const MERCH_FROM = Math.min(...Object.values(DOGI_LINES).flatMap((l) => l.sizes.map((x) => x.price)));
+
+const GEAR_FROM = Math.min(...Object.values(GEAR_PRICES));
 
 /** Мерч у рамці на першому екрані: там, де меню сховане за кнопкою. */
 function MerchCard({ className = '' }: { className?: string }) {
@@ -1210,7 +1213,8 @@ export const MainLanding = ({ initialContent }: { initialContent: any }) => {
                 ['Карате на Шулявці', '4–7, 7–12, 12+ років, місяць', '2500 грн', '/karate-shuliavka'],
                 ['Карате на Сирці', '4–6, 7–9, 10+ років, місяць', '2300 грн', '/karate-syrets'],
                 ['Карате для дорослих', 'Група новачків, Вт і Чт о 19:00', 'за дзвінком', '/karate-dlia-doroslykh'],
-                ['Кімоно', 'Дитяче, від', `${MERCH_FROM} грн`, '/merch']
+                ['Кімоно', 'Дитяче, від', `${MERCH_FROM} грн`, '/merch'],
+                ['Рукавички й щитки', 'Дитячі, від', `${GEAR_FROM} грн`, '/zakhyst-dlia-karate']
               ] as const).map(([name, note, price, href]) => (
                 <tr key={href + name} className={`border-t ${HAIRLINE}`}>
                   <th scope="row" className="py-4 pr-4 font-bold"><a className="underline decoration-white/35 underline-offset-4 hover:text-red-500" href={href}>{name}</a><span className="mt-1 block text-sm font-medium text-zinc-400">{note}</span></th>

@@ -175,7 +175,8 @@ export default function App() {
           <Route path="/account/delete" element={<AccountDelete />} />
           <Route path="/documents" element={<DocumentsPage />} />
           <Route path="/documents/:key" element={<DocumentsPage />} />
-          <Route path="/merch" element={<MerchPage />} />
+          <Route path="/merch" element={<MerchPage key="merch" />} />
+          <Route path="/zakhyst-dlia-karate" element={<MerchPage key="gear" gearFirst />} />
           <Route path="/shop" element={<ShopPage />} />
           <Route path="/shop/order/:reference" element={<ShopOrderPage />} />
           <Route path="/login" element={<Portal />} />

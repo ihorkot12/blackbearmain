@@ -1,12 +1,14 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { ArrowLeft, CreditCard, HandCoins, Minus, Plus } from 'lucide-react';
-import { DOGI_BELTS, DOGI_BELT_PRICE, DOGI_LINES, cleanDogiName, dogiQuote, latinName, type DogiExtras, type DogiLine } from '../../api/_shared/dogi';
+import { DOGI_BELTS, DOGI_BELT_PRICE, DOGI_LINES, cleanDogiName, latinName, type DogiExtras, type DogiLine } from '../../api/_shared/dogi';
+import { GEAR, GEAR_IDS, GEAR_PRICES, merchQuote, type GearId, type GearLine, type GearPrices } from '../../api/_shared/gear';
 import { grossUp } from '../../api/_shared/card-fee';
 import SEO from '../components/SEO';
 import { PAGE_SEO, SITE_URL } from '../lib/seoPages';
 import { clubGraph, faqPage } from '../lib/structuredData';
-import { dogiProduct, MERCH_FAQ } from './merchSeo';
+import { dogiProduct, GEAR_FAQ, gearProducts, MERCH_FAQ } from './merchSeo';
+import { FighterMap, GearSheet, type Spot } from './FighterMap';
 import { goBack } from '../lib/appMode';
 import { isNative, openPayment } from '../native/bridge';
 import { formatUah, type ShopProduct } from '../shop/shopApi';
@@ -22,7 +24,8 @@ const chip = (on: boolean) =>
     on ? 'border-white bg-white text-black' : 'border-white/35 text-zinc-100 hover:border-white'
   }`;
 
-export const MerchPage = () => {
+/** gearFirst: сторінка захисту, той самий магазин, але рукавички й щитки стоять першими. */
+export const MerchPage = ({ gearFirst = false }: { gearFirst?: boolean }) => {
   const navigate = useNavigate();
   const [line, setLine] = useState<DogiLine>('child');
   const [size, setSize] = useState('');
@@ -31,7 +34,10 @@ export const MerchPage = () => {
   const [nameRaw, setNameRaw] = useState('');
   const [qty, setQty] = useState(1);
   const [pay, setPay] = useState<'online' | 'club'>('online');
-  const [info, setInfo] = useState<{ extras: DogiExtras; feePercent: number; card: boolean; coaches?: { id: number; name: string }[] } | null>(null);
+  const [gear, setGear] = useState<GearLine[]>([]);
+  const [open, setOpen] = useState<GearId | null>(null);
+  const [spin, setSpin] = useState(false); // ліворуч: боєць із точками чи оберт доґі
+  const [info, setInfo] = useState<{ gear?: GearPrices; extras: DogiExtras; feePercent: number; card: boolean; coaches?: { id: number; name: string }[] } | null>(null);
   const [look, setLook] = useState<{ id: BoyLook; n: number } | null>(null);
   const [person, setPerson] = useState(() => {
     try { return localStorage.getItem('parent_name') || ''; } catch { return ''; }
@@ -56,7 +62,9 @@ export const MerchPage = () => {
   const def = DOGI_LINES[line], coaches = info?.coaches ?? [];
   const extras = info?.extras ?? { patch: null, name: null };
   const name = cleanDogiName(nameRaw);
-  const quote = useMemo(() => dogiQuote({ line, size, qty, belt, patch, name }, extras), [line, size, qty, belt, patch, name, extras]);
+  const prices = info?.gear ?? GEAR_PRICES;
+  const quote = useMemo(() => merchQuote(size ? { line, size, qty, belt, patch, name } : null, gear, extras, prices), [line, size, qty, belt, patch, name, extras, gear, prices]);
+  const ready = !!size || gear.length > 0;
   const online = pay === 'online' && !!info?.card;
   const bill = grossUp(quote.base, online ? info!.feePercent : 0);
   const from = Math.min(...def.sizes.map((s) => s.price));
@@ -65,12 +73,12 @@ export const MerchPage = () => {
     setLine(l);
     if (!DOGI_LINES[l].sizes.some((s) => s.id === size)) setSize('');
   };
-  const show = (id: BoyLook) => setLook((x) => ({ id, n: (x?.n ?? 0) + 1 }));
+  const show = (id: BoyLook) => { setSpin(true); setLook((x) => ({ id, n: (x?.n ?? 0) + 1 })); };
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
-    if (!size) {
+    if (!ready) {
       setError('Обери розмір');
       return;
     }
@@ -89,7 +97,7 @@ export const MerchPage = () => {
       const res = await fetch('/api/shop/orders', {
         method: 'POST',
         headers,
-        body: JSON.stringify({ kind: 'dogi', line, size, qty, belt, patch, nameText: name, pay: online ? 'online' : 'club', name: person, phone, delivery, npCity, npBranch, comment, coachId: coach || undefined, website, app: isNative() }),
+        body: JSON.stringify({ kind: 'dogi', line, size, qty, belt, patch, nameText: name, gear, pay: online ? 'online' : 'club', name: person, phone, delivery, npCity, npBranch, comment, coachId: coach || undefined, website, app: isNative() }),
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data.error || 'Не вдалося оформити замовлення');
@@ -115,20 +123,30 @@ export const MerchPage = () => {
     const o = new IntersectionObserver(([x]) => setAtTotal(x.isIntersecting || x.boundingClientRect.top < 0));
     o.observe(total.current);
     return () => o.disconnect();
-  }, [!!size]);
+  }, [ready]);
   useEffect(() => {
     if (!nameBox.current) return;
     const o = new IntersectionObserver(([x]) => { if (x.isIntersecting) { setSeen(true); o.disconnect(); } }, { rootMargin: '0px 0px -120px 0px' });
     o.observe(nameBox.current);
     return () => o.disconnect();
   }, []);
-  const next = () => (!size ? pick : seen ? order : beltBox).current?.scrollIntoView({ behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' });
+  const go = (to: React.RefObject<HTMLElement | null>) => to.current?.scrollIntoView({ behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' });
+  const gearBox = useRef<HTMLElement>(null);
+  const next = () => go(!ready ? (gearFirst ? gearBox : pick) : seen || !size ? order : beltBox);
+  const onSpot = (id: Spot) => { if (id === 'dogi') go(pick); else if (id === 'belt') go(beltBox); else setOpen(id); };
+  const saveGear = (item: GearLine, toOrder: boolean) => {
+    setGear((list) => [...list.filter((x) => x.id !== item.id), item].sort((a, b) => GEAR_IDS.indexOf(a.id) - GEAR_IDS.indexOf(b.id)));
+    setOpen(null); setError('');
+    if (toOrder) setTimeout(() => go(order), 80);
+  };
+  const gearNote = (id: GearId) => { const g = gear.find((x) => x.id === id); return g ? `${g.size}${g.qty > 1 ? ` × ${g.qty}` : ''}, додано` : formatUah(prices[id]); };
 
-  const seo = PAGE_SEO['/merch'];
+  const path = gearFirst ? '/zakhyst-dlia-karate' : '/merch';
+  const seo = PAGE_SEO[path], faq = gearFirst ? GEAR_FAQ : MERCH_FAQ;
   return (
     <div className="min-h-screen bg-black text-white">
-      <SEO title={seo.title} description={seo.description} keywords={seo.keywords} image={seo.image} imageAlt={seo.imageAlt} url={`${SITE_URL}/merch`}
-        jsonLd={clubGraph([dogiProduct(), faqPage(MERCH_FAQ)])} />
+      <SEO title={seo.title} description={seo.description} keywords={seo.keywords} image={seo.image} imageAlt={seo.imageAlt} url={`${SITE_URL}${path}`}
+        jsonLd={clubGraph([...(gearFirst ? gearProducts() : [dogiProduct()]), faqPage(faq)])} />
 
       <header className="sticky top-0 z-30 border-b border-white/10 bg-black" style={{ paddingTop: 'env(safe-area-inset-top)' }}>
         <div className="mx-auto flex h-16 max-w-[1500px] items-center gap-3 px-4 lg:px-8">
@@ -142,11 +160,40 @@ export const MerchPage = () => {
 
       <main className="mx-auto max-w-[1500px] lg:grid lg:grid-cols-[minmax(0,1fr)_minmax(460px,1fr)]">
         <div className="lg:sticky lg:top-16 lg:self-start">
-          <BoySpin name={name || EXAMPLE} look={look} />
+          <div className="relative">
+            {spin ? <BoySpin name={name || EXAMPLE} look={look} /> : (
+              <FighterMap near={open} onPick={onSpot} picked={{ dogi: !!size, belt: !!belt, gloves: gear.some((g) => g.id === 'gloves'), shins: gear.some((g) => g.id === 'shins') }}
+                notes={{ dogi: size ? `розмір ${size}` : `від ${formatUah(from)}`, belt: belt ? DOGI_BELTS.find((b) => b.id === belt)!.title.toLowerCase() : formatUah(DOGI_BELT_PRICE), gloves: gearNote('gloves'), shins: gearNote('shins') }} />
+            )}
+            <div className="absolute left-3 top-3 z-10 grid grid-cols-1 gap-1.5 lg:left-6 lg:top-6">
+              {([[false, 'Уся форма'], [true, 'Доґі 360°']] as const).map(([v, t]) => (
+                <button key={t} type="button" aria-pressed={spin === v} onClick={() => { setSpin(v); if (!v) setLook(null); }} className={`min-h-11 rounded-lg border px-3 text-left text-sm font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white ${spin === v ? 'border-white bg-white text-black' : 'border-white/40 bg-black/70 text-white hover:border-white'}`}>{t}</button>
+              ))}
+            </div>
+          </div>
         </div>
 
-        <form onSubmit={submit} className="space-y-9 px-4 pb-32 pt-8 lg:border-l lg:border-white/10 lg:px-10 lg:pb-16 lg:pt-12">
-          <h1 className="font-brand text-5xl font-semibold leading-none sm:text-6xl">Мерч<span className="mt-3 block font-sans text-lg font-medium leading-snug text-zinc-300">Кімоно для карате кіокушинкай, дитячі й дорослі</span></h1>
+        <form onSubmit={submit} className="flex flex-col gap-9 px-4 pb-32 pt-8 lg:border-l lg:border-white/10 lg:px-10 lg:pb-16 lg:pt-12">
+          <h1 className="font-brand text-5xl font-semibold leading-none sm:text-6xl">{gearFirst ? <span className="block text-4xl sm:text-5xl">Захист для карате дитячий</span> : 'Мерч'}<span className="mt-3 block font-sans text-lg font-medium leading-snug text-zinc-300">{gearFirst ? 'Рукавички й щитки для кіокушинкай, білі, на зріст від 110 см' : 'Кімоно для карате кіокушинкай, рукавички й щитки'}</span></h1>
+
+          <section ref={gearBox} aria-labelledby="zakhyst" className={`scroll-mt-20 ${gearFirst ? '' : 'order-1'}`}>
+            <h2 id="zakhyst" className="font-brand text-2xl font-semibold sm:text-3xl">{gearFirst ? 'Рукавички й щитки' : 'Захист для карате, дитячий'}</h2>
+            <div className="mt-5 grid grid-cols-2 gap-3">
+              {GEAR_IDS.map((id) => {
+                const on = gear.some((g) => g.id === id);
+                return (
+                  <button key={id} type="button" onClick={() => setOpen(id)} className={`group overflow-hidden rounded-lg border text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white ${on ? 'border-white' : 'border-white/25 hover:border-white'}`}>
+                    <img src={`/gear/${GEAR[id].photos[0]}-600.webp`} alt={GEAR[id].alt} width={600} height={600} loading={gearFirst ? 'eager' : 'lazy'} className="aspect-square w-full bg-white object-contain" />
+                    <span className="block p-3">
+                      <span className="block text-base font-semibold leading-snug">{GEAR[id].title}</span>
+                      <span className="mt-1 block font-brand text-xl font-semibold tabular-nums">{formatUah(prices[id])}</span>
+                      <span className={`mt-1 block text-sm ${on ? 'font-semibold text-white' : 'text-zinc-300 underline decoration-white/35 underline-offset-4 group-hover:text-white'}`}>{on ? gearNote(id) : 'Обрати розмір'}</span>
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          </section>
 
           <section ref={pick} aria-labelledby="dogi" className="scroll-mt-20">
             <div className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1">
@@ -165,7 +212,7 @@ export const MerchPage = () => {
                 {def.sizes.map((s) => {
                   const on = size === s.id, td = `border-b py-3 pr-3 first:pl-3 last:text-right ${on ? 'border-white' : 'border-white/10'}`;
                   return (
-                    <tr key={s.id} onClick={() => { setSize(s.id); setError(''); }} className={`cursor-pointer ${on ? 'bg-white text-black' : 'hover:bg-white/10'}`}>
+                    <tr key={s.id} onClick={() => { setSize(on ? '' : s.id); setError(''); }} className={`cursor-pointer ${on ? 'bg-white text-black' : 'hover:bg-white/10'}`}>
                       <td className={td}><button type="button" aria-pressed={on} className="font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-current">{s.label}</button></td>
                       <td className={td}>{s.chest}</td><td className={td}>{s.hips}</td><td className={`${td} whitespace-nowrap font-semibold`}>{formatUah(s.price)}</td>
                     </tr>
@@ -201,18 +248,18 @@ export const MerchPage = () => {
             <p id="napys-note" className="mt-2 text-sm text-zinc-400">Чорним, унизу куртки зліва. Пиши українською, літери самі стануть англійськими. Звір із закордонним паспортом.{extras.name === null ? ' Ціну напису назве тренер.' : ` Напис: ${formatUah(extras.name)}.`}</p>
           </div>
 
-          {!size && (
-            <button type="button" onClick={next} className="hidden min-h-14 w-full items-center justify-center rounded-lg bg-red-600 px-6 text-lg font-bold text-white transition-colors hover:bg-red-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white lg:flex">Обрати розмір</button>
+          {!ready && (
+            <button type="button" onClick={next} className="order-2 hidden min-h-14 w-full items-center justify-center rounded-lg bg-red-600 px-6 text-lg font-bold text-white transition-colors hover:bg-red-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white lg:flex">Обрати розмір</button>
           )}
-          {size && <>
-          <div ref={order} className="flex scroll-mt-20 items-center justify-between">
-            <span className="text-base font-semibold">Кількість</span>
+          {ready && <div ref={order} className="order-2 flex scroll-mt-20 flex-col gap-9">
+          {size && <div className="flex items-center justify-between">
+            <span className="text-base font-semibold">Скільки доґі</span>
             <div className="flex items-center rounded-lg border border-white/35">
               <button type="button" aria-label="Менше" onClick={() => setQty((q) => Math.max(1, q - 1))} className="flex h-12 w-12 items-center justify-center"><Minus size={18} /></button>
               <span className="w-8 text-center text-lg font-semibold tabular-nums">{qty}</span>
               <button type="button" aria-label="Більше" onClick={() => setQty((q) => Math.min(10, q + 1))} className="flex h-12 w-12 items-center justify-center"><Plus size={18} /></button>
             </div>
-          </div>
+          </div>}
 
           {coaches.length > 0 && (
             <fieldset ref={coachBox} aria-invalid={error === 'Обери тренера'}>
@@ -222,7 +269,7 @@ export const MerchPage = () => {
                   <button key={c.id} type="button" aria-pressed={coach === c.id} onClick={() => { setCoach(c.id); setError(''); }} className={`${chip(coach === c.id)} py-2 text-left`}>{c.name}</button>
                 ))}
               </div>
-              <p className={`mt-2 text-sm ${error === 'Обери тренера' ? 'text-red-400' : 'text-zinc-400'}`}>{error === 'Обери тренера' ? 'Обери, у кого займається той, для кого доґі.' : 'У кого займається той, для кого доґі.'}</p>
+              <p className={`mt-2 text-sm ${error === 'Обери тренера' ? 'text-red-400' : 'text-zinc-400'}`}>{error === 'Обери тренера' ? 'Обери, у кого займається той, для кого замовлення.' : 'У кого займається той, для кого замовлення.'}</p>
             </fieldset>
           )}
 
@@ -260,8 +307,8 @@ export const MerchPage = () => {
               <dl className="space-y-2.5 text-base">
                 {quote.items.map((i) => (
                   <div key={i.label} className="flex justify-between gap-6">
-                    <dt className="text-zinc-300">{i.label}{qty > 1 ? ` × ${qty}` : ''}</dt>
-                    <dd className="shrink-0 tabular-nums">{i.sum === null ? 'назве тренер' : formatUah(i.sum * qty)}</dd>
+                    <dt className="text-zinc-300">{i.label}</dt>
+                    <dd className="shrink-0 tabular-nums">{i.sum === null ? 'назве тренер' : formatUah(i.sum)}</dd>
                   </div>
                 ))}
                 {bill.fee_uah > 0 && (
@@ -282,7 +329,7 @@ export const MerchPage = () => {
               {sending ? 'Оформлюємо' : online ? 'Замовити й оплатити' : 'Замовити'}
             </button>
           </section>
-          </>}
+          </div>}
         </form>
       </main>
 
@@ -290,13 +337,15 @@ export const MerchPage = () => {
         <div className="fixed inset-x-0 bottom-0 z-30 border-t border-white/20 bg-black px-4 pt-3 lg:hidden" style={{ paddingBottom: 'calc(0.75rem + env(safe-area-inset-bottom))' }}>
           <div className="flex items-center justify-between gap-4">
             <p className="min-w-0 leading-tight">
-              <span className="block truncate text-sm text-zinc-300">{size ? `Розмір ${size}${belt ? ', з поясом' : ''}` : 'Доґі'}</span>
-              <span className="font-brand text-2xl font-semibold tabular-nums">{size ? formatUah(quote.base) : `від ${formatUah(from)}`}</span>
+              <span className="block truncate text-sm text-zinc-300">{ready ? [size && `Доґі ${size}`, ...gear.map((g) => GEAR[g.id].short)].filter(Boolean).join(', ') : gearFirst ? 'Рукавички й щитки' : 'Доґі'}</span>
+              <span className="font-brand text-2xl font-semibold tabular-nums">{ready ? formatUah(quote.base) : `від ${formatUah(gearFirst ? Math.min(...GEAR_IDS.map((id) => prices[id])) : from)}`}</span>
             </p>
-            <button type="button" onClick={next} className="flex min-h-12 shrink-0 items-center justify-center rounded-lg bg-red-600 px-6 text-base font-bold text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white">{!size ? 'Обрати розмір' : seen ? 'Оформити' : 'Далі'}</button>
+            <button type="button" onClick={next} className="flex min-h-12 shrink-0 items-center justify-center rounded-lg bg-red-600 px-6 text-base font-bold text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white">{!ready ? 'Обрати розмір' : seen || !size ? 'Оформити' : 'Далі'}</button>
           </div>
         </div>
       )}
+
+      {open && <GearSheet key={open} id={open} line={gear.find((g) => g.id === open)} prices={prices} onSave={saveGear} onRemove={() => { setGear((l) => l.filter((g) => g.id !== open)); setOpen(null); }} onClose={() => setOpen(null)} />}
 
       {goods.length > 0 && (
         <section className="border-t border-white/10 px-4 py-14 lg:px-10">
@@ -318,9 +367,9 @@ export const MerchPage = () => {
 
       <section aria-labelledby="merch-faq" className="border-t border-white/10 px-4 pb-32 pt-14 lg:px-10 lg:pb-20">
         <div className="mx-auto max-w-[1000px]">
-          <h2 id="merch-faq" className="font-brand text-3xl font-semibold">Як вибрати кімоно для карате</h2>
+          <h2 id="merch-faq" className="font-brand text-3xl font-semibold">{gearFirst ? 'Як вибрати захист для карате' : 'Як вибрати кімоно для карате'}</h2>
           <dl className="mt-6">
-            {MERCH_FAQ.map((f) => (
+            {faq.map((f) => (
               <div key={f.q} className="grid gap-x-10 gap-y-1 border-t border-white/15 py-4 sm:grid-cols-[2fr_3fr]">
                 <dt className="font-semibold">{f.q}</dt>
                 <dd className="text-zinc-300">{f.a}</dd>
@@ -328,6 +377,8 @@ export const MerchPage = () => {
             ))}
           </dl>
           <p className="mt-6 flex flex-wrap gap-x-6 text-base">
+            {gearFirst ? <a className="flex min-h-11 items-center underline decoration-white/35 underline-offset-4 hover:text-red-400" href="/merch">Кімоно для карате</a>
+              : <a className="flex min-h-11 items-center underline decoration-white/35 underline-offset-4 hover:text-red-400" href="/zakhyst-dlia-karate">Рукавички й щитки для карате</a>}
             <a className="flex min-h-11 items-center underline decoration-white/35 underline-offset-4 hover:text-red-400" href="/encyclopedia/poiasy">Порядок і кольори поясів</a>
             <a className="flex min-h-11 items-center underline decoration-white/35 underline-offset-4 hover:text-red-400" href="/karate-shuliavka">Зал на Шулявці</a>
             <a className="flex min-h-11 items-center underline decoration-white/35 underline-offset-4 hover:text-red-400" href="/karate-syrets">Зал на Сирці</a>

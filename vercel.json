@@ -265,6 +265,10 @@
       "destination": "/p/merch.html"
     },
     {
+      "source": "/zakhyst-dlia-karate",
+      "destination": "/p/zakhyst-dlia-karate.html"
+    },
+    {
       "source": "/encyclopedia",
       "destination": "/p/encyclopedia.html"
     },
