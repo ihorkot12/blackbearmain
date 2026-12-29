@@ -318,7 +318,8 @@ export const ShopOrderPage = () => {
             <h2 className="text-2xl font-black">{headline}</h2>
             <p className="mt-2 text-zinc-400 text-sm">Замовлення №{order.id}. {ORDER_STATUS_LABEL[order.status]}</p>
             <div className="mt-8 text-left rounded-2xl bg-zinc-950 border border-white/5 p-5 space-y-2 text-sm">
-              <p className="font-bold text-base">{order.product_title}{order.size ? `, ${order.size}` : ''} × {order.qty}</p>
+              <p className="font-bold text-base">{order.product_title}{order.size ? `, ${order.size}` : ''}{order.size || order.qty > 1 ? ` × ${order.qty}` : ''}</p>
+              {order.options && <ul className="space-y-1 text-zinc-300">{order.options.split('; ').map((o) => <li key={o}>{o}</li>)}</ul>}
               <p className="text-zinc-400">Сума: <span className="text-white font-bold">{formatUah(order.total_uah)}</span>{order.fee_uah ? ` (з них комісія банку ${formatUah(order.fee_uah)})` : ''}</p>
               <p className="text-zinc-400">{order.delivery === 'nova_poshta' ? 'Доставка Новою поштою' : 'Отримання в клубі у тренера'}</p>
             </div>

@@ -8,6 +8,7 @@ export type ShopProduct = {
   updated_at?: string;
   is_active?: boolean;
   sort_order?: number;
+  category?: string;
 };
 
 export type ShopOrder = {

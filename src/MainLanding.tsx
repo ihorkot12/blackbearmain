@@ -276,7 +276,7 @@ function KumaLinks({ className = '' }: { className?: string }) {
 
 const MERCH_FROM = Math.min(...Object.values(DOGI_LINES).flatMap((l) => l.sizes.map((x) => x.price)));
 
-const GEAR_FROM = Math.min(...Object.values(GEAR_PRICES));
+const GEAR_FROM = GEAR_PRICES.gloves;
 
 /** Мерч у рамці на першому екрані: там, де меню сховане за кнопкою. */
 function MerchCard({ className = '' }: { className?: string }) {

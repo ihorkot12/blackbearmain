@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
+import { GEAR_PRICE_ROWS, SHOP_CATEGORIES } from '../../api/_shared/gear';
 import { Plus, Pencil, Trash2, Package, Phone, X, ImagePlus } from 'lucide-react';
 import { ShopProduct, ShopOrder, productImageUrl, formatUah, ORDER_STATUS_LABEL } from './shopApi';
 
@@ -46,11 +47,12 @@ type Draft = {
   description: string;
   sort_order: string;
   is_active: boolean;
+  category: string;
   image?: string | null;
   preview?: string;
 };
 
-const emptyDraft: Draft = { title: '', price_uah: '', sizes: '', description: '', sort_order: '0', is_active: true };
+const emptyDraft: Draft = { title: '', price_uah: '', sizes: '', description: '', sort_order: '0', is_active: true, category: 'tshirts' };
 
 const field = 'w-full rounded-xl bg-zinc-900 border border-white/10 px-4 py-3 text-sm outline-none focus:border-red-600';
 
@@ -79,6 +81,7 @@ const ProductForm = ({ draft, onClose, onSaved }: { draft: Draft; onClose: () =>
       description: d.description,
       sort_order: Number(d.sort_order) || 0,
       is_active: d.is_active,
+      category: d.category,
     };
     if (d.image !== undefined) body.image = d.image;
     try {
@@ -123,7 +126,10 @@ const ProductForm = ({ draft, onClose, onSaved }: { draft: Draft; onClose: () =>
           </button>
         )}
 
-        <input className={field} placeholder="Назва, напр. Футболка BBD" value={d.title} onChange={(e) => setD({ ...d, title: e.target.value })} />
+        <label className="block text-xs text-zinc-500">Розділ на сторінці мерчу
+          <select className={`${field} mt-1 text-white`} value={d.category} onChange={(e) => setD({ ...d, category: e.target.value })}>{SHOP_CATEGORIES.map((c) => <option key={c.id} value={c.id}>{c.title}</option>)}</select>
+        </label>
+        <input className={field} placeholder="Назва, напр. Клубна футболка" value={d.title} onChange={(e) => setD({ ...d, title: e.target.value })} />
         <div className="grid grid-cols-2 gap-3">
           <input className={field} placeholder="Ціна, грн" inputMode="numeric" value={d.price_uah} onChange={(e) => setD({ ...d, price_uah: e.target.value.replace(/[^\d]/g, '') })} />
           <input className={field} placeholder="Порядок" inputMode="numeric" value={d.sort_order} onChange={(e) => setD({ ...d, sort_order: e.target.value.replace(/[^\d-]/g, '') })} />
@@ -144,38 +150,50 @@ const ProductForm = ({ draft, onClose, onSaved }: { draft: Draft; onClose: () =>
   );
 };
 
-// Шеврон і вишивка імені на доґі: порожнє поле означає «ціну називає тренер»
+// Шеврон і вишивка імені на доґі: порожнє поле означає «ціну називає тренер». Далі ціни екіпіровки й перемикач, чи продаємо товар.
+const EDITABLE = GEAR_PRICE_ROWS.filter((r) => r.key !== 'belt');
 const DogiPrices = () => {
-  const [v, setV] = useState<{ patch: string; name: string; gloves: string; shins: string } | null>(null);
+  const [v, setV] = useState<Record<string, string> | null>(null);
+  const [off, setOff] = useState<string[]>([]);
   const [note, setNote] = useState('');
   useEffect(() => {
-    fetch('/api/shop/dogi').then((r) => r.json()).then((d) => setV({ patch: d.extras?.patch?.toString() ?? '', name: d.extras?.name?.toString() ?? '', gloves: d.gear?.gloves?.toString() ?? '', shins: d.gear?.shins?.toString() ?? '' })).catch(() => setNote('Не вдалося завантажити ціни'));
+    fetch('/api/shop/dogi').then((r) => (r.ok ? r.json() : Promise.reject())).then((d) => {
+      setV({ patch: d.extras?.patch?.toString() ?? '', name: d.extras?.name?.toString() ?? '', ...Object.fromEntries(EDITABLE.map((r) => [r.key, d.gear?.[r.key]?.toString() ?? ''])) });
+      setOff(d.gearOff ?? []);
+    }).catch(() => setNote('Не вдалося завантажити ціни'));
   }, []);
   const save = async () => {
     if (!v) return;
     setNote('Зберігаємо…');
-    const res = await fetch('/api/admin/shop/dogi', { method: 'PUT', headers: authHeaders(), body: JSON.stringify({ patch: v.patch, name: v.name, gear: { gloves: v.gloves, shins: v.shins } }) });
+    const res = await fetch('/api/admin/shop/dogi', { method: 'PUT', headers: authHeaders(), body: JSON.stringify({ patch: v.patch, name: v.name, gear: Object.fromEntries(EDITABLE.map((r) => [r.key, v[r.key]])), off }) });
     const data = await res.json().catch(() => ({}));
+    if (res.ok) setV((x) => x && { ...x, ...Object.fromEntries(EDITABLE.map((r) => [r.key, String(data.gear[r.key])])) });
     setNote(res.ok ? 'Збережено' : data.error || 'Не вдалося зберегти');
   };
+  const price = (k: string, label: string) => (
+    <span className="w-28 shrink-0"><input aria-label={label} className={`${field} text-right`} inputMode="numeric" value={v?.[k] ?? ''} disabled={!v} onChange={(e) => { setNote(''); setV((x) => x && { ...x, [k]: e.target.value.replace(/\D/g, '') }); }} /></span>
+  );
   return (
-    <div className="rounded-2xl border border-white/10 bg-zinc-950 p-4">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="font-bold">Доґі й захист на сторінці мерчу</p>
-        <a href="/merch" target="_blank" rel="noreferrer" className="text-sm text-zinc-400 underline underline-offset-4">Відкрити сторінку</a>
-      </div>
-      <p className="mt-1 text-sm text-zinc-500">Ціни кімоно й пояса вже стоять. Тут ціна шеврона, вишивки, рукавичок і щитків. Порожній шеврон чи вишивка: ціну називає тренер.</p>
-      <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-[1fr_1fr_1fr_1fr_auto]">
-        {(['patch', 'name', 'gloves', 'shins'] as const).map((k) => (
-          <label key={k} className="text-xs text-zinc-500">
-            {{ patch: 'Шеврон, грн', name: 'Вишивка імені, грн', gloves: 'Рукавички, грн', shins: 'Щитки, грн' }[k]}
-            <input className={`${field} mt-1`} inputMode="numeric" value={v?.[k] ?? ''} disabled={!v} onChange={(e) => setV((x) => x && { ...x, [k]: e.target.value.replace(/\D/g, '') })} />
-          </label>
+    <details className="rounded-2xl border border-white/10 bg-zinc-950 p-4">
+      <summary className="min-h-8 cursor-pointer font-bold">Ціни екіпіровки, шеврона й вишивки</summary>
+      <p className="mt-1 text-sm text-zinc-500">Доґі й пояс уже з цінами BSW. Порожній шеврон чи вишивка: ціну називає тренер. Порожня екіпіровка: повернеться ціна BSW. Зніми галочку, і товар зникне з сайту.</p>
+      <ul className="mt-3 divide-y divide-white/10">
+        {([['patch', 'Шеврон'], ['name', 'Вишивка імені']] as const).map(([k, t]) => <li key={k} className="flex items-center justify-between gap-3 py-2 text-sm"><span>{t}</span>{price(k, `${t}, грн`)}</li>)}
+        {EDITABLE.map((r) => (
+          <li key={r.key} className="flex items-center justify-between gap-3 py-2 text-sm">
+            <label className={`flex min-h-11 min-w-0 items-center gap-3 ${off.includes(r.id) ? 'text-zinc-500 line-through' : ''}`}>
+              {r.key === r.id ? <input type="checkbox" className="h-5 w-5 shrink-0 accent-red-600" disabled={!v} checked={!off.includes(r.id)} onChange={(e) => { const on = e.target.checked; setNote(''); setOff((l) => (on ? l.filter((x) => x !== r.id) : [...l, r.id])); }} /> : <span className="w-5 shrink-0" />}
+              {r.label}
+            </label>
+            {price(r.key, `${r.label}, грн`)}
+          </li>
         ))}
-        <button onClick={save} disabled={!v} className="min-h-11 self-end rounded-xl bg-white px-5 text-sm font-bold text-black disabled:opacity-50">Зберегти</button>
+      </ul>
+      <div className="mt-3 flex flex-wrap items-center gap-4">
+        <button onClick={save} disabled={!v} className="min-h-11 rounded-xl bg-white px-5 text-sm font-bold text-black disabled:opacity-50">Зберегти</button>
+        {note && <p className="text-sm text-zinc-400" role="status">{note}</p>}
       </div>
-      {note && <p className="mt-2 text-sm text-zinc-400" role="status">{note}</p>}
-    </div>
+    </details>
   );
 };
 
@@ -229,7 +247,7 @@ export const AdminShop = () => {
           <p className="text-sm text-zinc-500">Мерч продається на сайті й у додатку. Оплата карткою через Monobank.</p>
         </div>
         <div className="flex gap-2">
-          <a href="/shop" target="_blank" rel="noreferrer" className="px-4 py-2.5 rounded-xl bg-white/5 text-sm font-bold">Відкрити магазин</a>
+          <a href="/merch" target="_blank" rel="noreferrer" className="px-4 py-2.5 rounded-xl bg-white/5 text-sm font-bold">Відкрити магазин</a>
           <button onClick={() => { setTab('products'); setDraft({ ...emptyDraft }); }} className="px-4 py-2.5 rounded-xl bg-red-600 text-sm font-bold flex items-center gap-2">
             <Plus size={16} />Товар
           </button>
@@ -271,7 +289,7 @@ export const AdminShop = () => {
                   {!p.is_active && <p className="text-xs text-zinc-500 mt-1">Прихований</p>}
                   <div className="mt-2 flex gap-2">
                     <button
-                      onClick={() => setDraft({ id: p.id, title: p.title, price_uah: String(p.price_uah), sizes: p.sizes.join(', '), description: p.description, sort_order: String(p.sort_order ?? 0), is_active: p.is_active !== false, image: p.has_image ? undefined : null })}
+                      onClick={() => setDraft({ id: p.id, title: p.title, price_uah: String(p.price_uah), sizes: p.sizes.join(', '), description: p.description, sort_order: String(p.sort_order ?? 0), is_active: p.is_active !== false, category: p.category || 'other', image: p.has_image ? undefined : null })}
                       className="px-3 py-1.5 rounded-lg bg-white/5 text-xs font-bold flex items-center gap-1"
                     >
                       <Pencil size={12} />Змінити

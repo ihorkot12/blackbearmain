@@ -7,9 +7,9 @@
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { PAGE_SEO, SITE_NAME, SITE_URL, type PageSeo } from '../src/lib/seoPages';
 import { clubGraph, shuliavkaGraph } from '../src/lib/structuredData';
-import { DOGI_BELT_PRICE, DOGI_LINES } from '../api/_shared/dogi';
-import { GEAR, GEAR_IDS } from '../api/_shared/gear';
-import { dogiProduct, GEAR_FAQ, gearProducts, MERCH_FAQ } from '../src/merch/merchSeo';
+import { DOGI_LINES } from '../api/_shared/dogi';
+import { GEAR, GEAR_IDS, GEAR_PRICES, GEAR_SECTIONS, gearFrom, gearTo } from '../api/_shared/gear';
+import { beltProduct, dogiProduct, GEAR_FAQ, gearProducts, MERCH_FAQ, PROTECTION_IDS } from '../src/merch/merchSeo';
 
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 const src = readFileSync('dist/index.html', 'utf8');
@@ -20,14 +20,16 @@ const LINKS: [string, string][] = [
   ['/merch', 'Кімоно для карате'], ['/zakhyst-dlia-karate', 'Рукавички й щитки для карате'], ['/shin-gi', 'Спаринги SHIN GI'], ['/encyclopedia', 'Кіокушинкай карате'], ['/encyclopedia/z-iakoho-viku', 'З якого віку на карате'], ['/encyclopedia/kuma', 'Карате для дітей з Кумою'], ['/gra', 'Гра про карате']
 ];
 
+const gearCost = (id: (typeof GEAR_IDS)[number]) => { const a = gearFrom(id, GEAR_PRICES), b = gearTo(id, GEAR_PRICES); return a === b ? `${a}` : `${a}–${b}`; };
+
 function text(p: PageSeo) {
   let more = '';
   if (p.path === '/merch') {
     more = Object.values(DOGI_LINES).map((l) => `<h2>${esc(l.title)}</h2><table><tr><th>Розмір</th><th>Груди, см</th><th>Стегна, см</th><th>Ціна, грн</th></tr>${l.sizes.map((s) => `<tr><td>${esc(s.label)}</td><td>${s.chest}</td><td>${s.hips}</td><td>${s.price}</td></tr>`).join('')}</table>`).join('')
-      + `<p>Пояс: ${DOGI_BELT_PRICE} грн.</p>` + MERCH_FAQ.map((f) => `<h3>${esc(f.q)}</h3><p>${esc(f.a)}</p>`).join('');
+      + GEAR_SECTIONS.map((x) => `<h2>${esc(x.title)}</h2><table><tr><th>Товар</th><th>Розміри</th><th>Ціна, грн</th></tr>${GEAR_IDS.filter((id) => GEAR[id].section === x.id).map((id) => `<tr><td>${esc(GEAR[id].title)}</td><td>${esc(GEAR[id].range)}</td><td>${gearCost(id)}</td></tr>`).join('')}</table>`).join('') + MERCH_FAQ.map((f) => `<h3>${esc(f.q)}</h3><p>${esc(f.a)}</p>`).join('');
   }
   if (p.path === '/zakhyst-dlia-karate') {
-    more = GEAR_IDS.map((id) => `<h2>${esc(GEAR[id].title)}, ${GEAR[id].price} грн</h2><img src="/gear/${GEAR[id].photos[0]}-600.webp" width="300" height="300" loading="lazy" alt="${esc(GEAR[id].alt)}"><p>${esc(GEAR[id].about)}</p><p>Розміри: ${GEAR[id].sizes.map((s) => s.id + (s.note ? ` (${s.note})` : '')).join(', ')}.</p>`).join('')
+    more = PROTECTION_IDS.map((id) => `<h2>${esc(GEAR[id].title)}, ${gearCost(id)} грн</h2><img src="/gear/${GEAR[id].photos[0]}-600.webp" width="300" height="300" loading="lazy" alt="${esc(GEAR[id].alt)}"><p>${esc(GEAR[id].about)}</p><p>Розміри: ${GEAR[id].sizes.map((s) => s.id + (s.note ? ` (${s.note})` : '')).join(', ')}.</p>`).join('')
       + GEAR_FAQ.map((f) => `<h3>${esc(f.q)}</h3><p>${esc(f.a)}</p>`).join('');
   }
   return `<noscript><main style="position:relative;z-index:1;max-width:720px;text-align:left"><h1>${esc(p.title.split(' | ')[0])}</h1><p>${esc(p.description)}</p>${more}`
@@ -37,7 +39,7 @@ function text(p: PageSeo) {
 
 function build(p: PageSeo) {
   const url = `${SITE_URL}${p.path === '/' ? '/' : p.path}`;
-  const ld = p.path === '/merch' ? clubGraph([dogiProduct()]) : p.path === '/zakhyst-dlia-karate' ? clubGraph(gearProducts()) : p.path === '/personal-training' ? shuliavkaGraph() : clubGraph();
+  const ld = p.path === '/merch' ? clubGraph([dogiProduct(), beltProduct()]) : p.path === '/zakhyst-dlia-karate' ? clubGraph(gearProducts()) : p.path === '/personal-training' ? shuliavkaGraph() : clubGraph();
   const tags: Record<string, string> = {
     'name="description"': p.description, 'property="og:url"': url, 'property="og:title"': p.title, 'property="og:description"': p.description, 'property="og:image"': p.image, 'name="twitter:image"': p.image
   };
