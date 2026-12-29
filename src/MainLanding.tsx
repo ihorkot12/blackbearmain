@@ -25,6 +25,7 @@ import SEO, { SITE_URL } from './components/SEO';
 import { PAGE_SEO } from './lib/seoPages';
 import { DOGI_LINES } from '../api/_shared/dogi';
 import { GEAR_PRICES } from '../api/_shared/gear';
+import { RouteCard } from './components/RouteCard';
 import { clubGraph, faqPage } from './lib/structuredData';
 import { startEngagementTracking } from './lib/engagement';
 import { resizedImage } from './lib/images';
@@ -1204,6 +1205,7 @@ export const MainLanding = ({ initialContent }: { initialContent: any }) => {
             <p className="mt-4 max-w-prose text-base leading-relaxed text-zinc-300">
               Ще вибираєте, <a className="underline decoration-white/35 underline-offset-4 hover:text-red-500" href="/sektsiia-dlia-dytyny">куди віддати дитину</a>? Там підказка за віком і характером, не лише про карате.
             </p>
+            <RouteCard className="mt-8" />
           </div>
           <table className="w-full self-start text-left text-base">
             <caption className="sr-only">Ціни на карате в Києві, клуб Black Bear Dojo</caption>
