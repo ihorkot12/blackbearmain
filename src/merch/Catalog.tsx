@@ -4,19 +4,15 @@ import { DOGI_LINES, type DogiLine } from '../../api/_shared/dogi';
 import { GEAR, GEAR_IDS, GEAR_SECTIONS, SHOP_CATEGORIES, gearFrom, gearPick, gearTo, type GearId, type GearLine, type GearPrices, type GoodsLine, type ShopCategory } from '../../api/_shared/gear';
 import { formatUah, productImageUrl, type ShopProduct } from '../shop/shopApi';
 import { range, type DogiPick } from './Sheets';
+import { SOON, SOON_TEXT, type SoonItem } from './soon';
 
-type Row = { key: string; title: string; sizes: string; price: string; low?: string; img: string | null; alt: string; picked?: string; onOpen: () => void };
-/** soon: що готуємо, поки в розділі немає товарів. Щойно товар зʼявиться в адмінці, напис зникне сам. */
-export type Category = { id: ShopCategory; title: string; groups: { title?: string; rows: Row[] }[]; from: string | null; img: string | null; soon: string };
+type Row = { key: string; title: string; sizes: string; price: string; low?: string; img: string | null; alt: string; picked?: string; soon?: boolean; onOpen: () => void };
+export type Category = { id: ShopCategory; title: string; groups: { title?: string; rows: Row[] }[]; from: string | null; img: string | null };
 
-const SOON: Partial<Record<ShopCategory, string>> = {
-  form: 'Клубний костюм Team Black Bear: худі та джогери. Готуємо, зʼявиться тут.',
-  tshirts: 'Клубна футболка Black Bear, дитяча й доросла. Готуємо, зʼявиться тут.',
-};
 const times = (n: number) => (n > 1 ? ` × ${n}` : '');
 
-export const catalog = ({ dogi, gear, cart, prices, off, goods, onDogi, onGear, onGoods }: {
-  dogi: DogiPick | null; gear: GearLine[]; cart: GoodsLine[]; prices: GearPrices; off: string[]; goods: ShopProduct[]; onDogi: (l: DogiLine) => void; onGear: (id: GearId) => void; onGoods: (g: ShopProduct) => void;
+export const catalog = ({ dogi, gear, cart, prices, off, goods, onDogi, onGear, onGoods, onSoon }: {
+  dogi: DogiPick | null; gear: GearLine[]; cart: GoodsLine[]; prices: GearPrices; off: string[]; goods: ShopProduct[]; onDogi: (l: DogiLine) => void; onGear: (id: GearId) => void; onGoods: (g: ShopProduct) => void; onSoon: (s: SoonItem) => void;
 }): Category[] => SHOP_CATEGORIES.map(({ id, title }) => {
   const mine = goods.filter((g) => (g.category || 'other') === id);
   const own: Row[] = mine.map((g) => {
@@ -40,7 +36,7 @@ export const catalog = ({ dogi, gear, cart, prices, off, goods, onDogi, onGear, 
     });
   }
   if (id === 'kit') {
-    img = '/gear/rukavytsi-600.webp';
+    img = '/gear/klub-sholom-zabralo-600.webp';
     for (const s of GEAR_SECTIONS) {
       groups.push({
         title: s.title,
@@ -52,25 +48,29 @@ export const catalog = ({ dogi, gear, cart, prices, off, goods, onDogi, onGear, 
       });
     }
   }
+  if (!own.length) {
+    const soon = SOON.filter((s) => s.cat === id).map((s): Row => ({ key: s.id, title: s.title, sizes: '', price: SOON_TEXT, soon: true, img: `/gear/${s.photos[0].src}-600.webp`, alt: s.photos[0].alt, onOpen: () => onSoon(s) }));
+    if (soon.length) { img = soon[soon.length - 1].img; groups.push({ rows: soon }); }
+  }
   if (own.length) groups.push({ title: groups.length > 1 ? 'Інше' : undefined, rows: own });
-  return { id, title, groups: groups.filter((g) => g.rows.length), from: cost.length ? `від ${formatUah(Math.min(...cost))}` : null, img, soon: SOON[id] ?? '' };
-}).filter((c) => c.groups.length || c.soon);
+  return { id, title, groups: groups.filter((g) => g.rows.length), from: cost.length ? `від ${formatUah(Math.min(...cost))}` : null, img };
+}).filter((c) => c.groups.length);
 
 const Emblem = ({ className }: { className: string }) => <span className={`flex items-center justify-center bg-zinc-900 ${className}`}><img src="/bbd-emblem.svg" alt="" width={64} height={64} className="h-3/5 w-3/5 max-w-[72px] opacity-90" /></span>;
 
 /** Плитки розділів: з них починається каталог. */
 export const CategoryTiles = ({ list, active, onPick }: { list: Category[]; active: ShopCategory | null; onPick: (id: ShopCategory) => void }) => (
   <nav aria-label="Розділи мерчу">
-    <ul className={`grid grid-cols-2 gap-2.5 lg:gap-4 ${list.length > 4 ? 'lg:grid-cols-5' : 'lg:grid-cols-4'}`}>
-      {list.map((c) => {
-        const on = active === c.id;
+    <ul className={`grid grid-cols-2 gap-2.5 lg:gap-4 ${list.length > 5 ? 'lg:grid-cols-3' : list.length > 4 ? 'lg:grid-cols-5' : 'lg:grid-cols-4'}`}>
+      {list.map((c, i) => {
+        const on = active === c.id, wide = i === list.length - 1 && i % 2 === 0; // непарна остання плитка на телефоні на всю ширину
         return (
-          <li key={c.id}>
-            <button type="button" aria-pressed={on} onClick={() => onPick(c.id)} className={`flex h-full w-full flex-col overflow-hidden rounded-lg border text-left transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white lg:flex-row lg:items-center ${on ? 'border-white bg-white text-black' : 'border-white/25 hover:border-white'}`}>
-              {c.img ? <img src={c.img} alt="" width={600} height={600} className="h-24 w-full bg-white object-cover object-[50%_30%] lg:h-28 lg:w-28 lg:shrink-0" /> : <Emblem className="h-24 w-full lg:h-28 lg:w-28 lg:shrink-0" />}
+          <li key={c.id} className={wide ? 'max-lg:col-span-2' : undefined}>
+            <button type="button" aria-pressed={on} onClick={() => onPick(c.id)} className={`flex h-full w-full ${wide ? 'max-lg:items-center' : 'max-lg:flex-col'} overflow-hidden rounded-lg border text-left transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white lg:flex-row lg:items-center ${on ? 'border-white bg-white text-black' : 'border-white/25 hover:border-white'}`}>
+              {c.img ? <img src={c.img} alt="" width={600} height={600} className={`h-24 ${wide ? 'w-24 shrink-0' : 'w-full'} bg-white object-cover object-[50%_30%] lg:h-28 lg:w-28 lg:shrink-0`} /> : <Emblem className="h-24 w-full lg:h-28 lg:w-28 lg:shrink-0" />}
               <span className="block px-3 py-2.5 lg:px-4">
                 <span className="block font-brand text-xl font-semibold leading-tight lg:text-2xl">{c.title}</span>
-                <span className={`mt-0.5 block text-sm tabular-nums ${on ? 'text-black/70' : 'text-zinc-300'}`}>{c.from ?? 'Скоро'}</span>
+                <span className={`mt-0.5 block text-sm tabular-nums ${on ? 'text-black/70' : 'text-zinc-300'}`}>{c.from ?? SOON_TEXT}</span>
               </span>
             </button>
           </li>
@@ -85,12 +85,6 @@ export const CategoryTable = ({ c, children }: { c: Category; children?: React.R
   <section aria-labelledby={`cat-${c.id}`}>
     <h2 id={`cat-${c.id}`} className="scroll-mt-20 font-brand text-3xl font-semibold leading-tight">{c.title}</h2>
     {children}
-    {!c.groups.length ? (
-      <div className="mt-3 flex items-center gap-3.5 border-t border-white/15 py-3">
-        <Emblem className="h-[72px] w-[72px] shrink-0 rounded-lg sm:h-20 sm:w-20" />
-        <p className="text-base text-zinc-200">{c.soon}</p>
-      </div>
-    ) : (
       <table className="mt-3 w-full border-collapse text-left">
         <caption className="sr-only">{c.title}: товари, розміри й ціни</caption>
         <thead className="sr-only"><tr><th scope="col">Товар</th><th scope="col">Розміри</th><th scope="col">Ціна</th></tr></thead>
@@ -104,21 +98,20 @@ export const CategoryTable = ({ c, children }: { c: Category; children?: React.R
                     {r.img ? <img src={r.img} alt={r.alt} width={600} height={600} loading="lazy" className="h-[72px] w-[72px] shrink-0 rounded-lg bg-white object-cover sm:h-20 sm:w-20" /> : <Emblem className="h-[72px] w-[72px] shrink-0 rounded-lg sm:h-20 sm:w-20" />}
                     <div className="min-w-0">
                       <button type="button" onClick={(e) => { e.stopPropagation(); r.onOpen(); }} className="text-left text-base font-semibold leading-snug focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-white">{r.title}</button>
-                      <p className="mt-0.5 text-sm text-zinc-400 xl:hidden">{r.sizes}</p>
+                      {r.sizes && <p className="mt-0.5 text-sm text-zinc-400 xl:hidden">{r.sizes}</p>}
                       {r.picked && <p className="mt-1 flex items-center gap-1.5 text-sm font-semibold"><span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-white text-black"><Check size={13} strokeWidth={3.5} aria-hidden="true" /></span>{r.picked}</p>}
                     </div>
                   </div>
                 </td>
                 <td className="hidden w-[170px] py-3 pr-4 text-sm text-zinc-300 xl:table-cell">{r.sizes}</td>
                 <td className="w-[1%] py-3 text-right xl:w-[170px]">
-                  <span className="block whitespace-nowrap font-brand text-lg font-semibold tabular-nums sm:text-xl">{r.low ? <><span className="sm:hidden">від {r.low}</span><span className="hidden sm:inline">{r.price}</span></> : r.price}</span>
-                  <span aria-hidden="true" className="mt-0.5 block text-sm font-semibold underline decoration-white/35 underline-offset-4 group-hover:text-red-400">{r.picked ? 'Змінити' : 'Обрати'}</span>
+                  <span className={`block whitespace-nowrap font-semibold ${r.soon ? 'text-sm text-zinc-300 sm:text-base' : 'font-brand text-lg tabular-nums sm:text-xl'}`}>{r.low ? <><span className="sm:hidden">від {r.low}</span><span className="hidden sm:inline">{r.price}</span></> : r.price}</span>
+                  <span aria-hidden="true" className="mt-0.5 block text-sm font-semibold underline decoration-white/35 underline-offset-4 group-hover:text-red-400">{r.soon ? 'Дивитись' : r.picked ? 'Змінити' : 'Обрати'}</span>
                 </td>
               </tr>
             ))}
           </tbody>
         ))}
       </table>
-    )}
   </section>
 );

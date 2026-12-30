@@ -10,7 +10,8 @@ import { clubGraph, faqPage } from '../lib/structuredData';
 import { beltProduct, dogiProduct, GEAR_FAQ, gearProducts, MERCH_FAQ } from './merchSeo';
 import { catalog, CategoryTable, CategoryTiles } from './Catalog';
 import { FighterMap, type Spot } from './FighterMap';
-import { DogiSheet, EXAMPLE, GearSheet, GoodsSheet, type DogiPick } from './Sheets';
+import { DogiSheet, EXAMPLE, GearSheet, GoodsSheet, SoonSheet, type DogiPick } from './Sheets';
+import type { SoonItem } from './soon';
 import { goBack } from '../lib/appMode';
 import { isNative, openPayment } from '../native/bridge';
 import { formatUah, type ShopProduct } from '../shop/shopApi';
@@ -52,6 +53,7 @@ export const MerchPage = ({ gearFirst = false }: { gearFirst?: boolean }) => {
   const [goods, setGoods] = useState<ShopProduct[]>([]);
   const [cart, setCart] = useState<GoodsLine[]>([]);
   const [openGoods, setOpenGoods] = useState<ShopProduct | null>(null);
+  const [openSoon, setOpenSoon] = useState<SoonItem | null>(null);
   // розділ каталогу; у посиланні /merch#kit відкриється одразу потрібний
   const [cat, setCat] = useState<ShopCategory | null>(() => SHOP_CATEGORIES.find((c) => typeof window !== 'undefined' && window.location.hash === `#${c.id}`)?.id ?? (gearFirst ? 'kit' : null));
   const [wide, setWide] = useState(() => typeof window === 'undefined' || window.matchMedia('(min-width: 1024px)').matches);
@@ -140,7 +142,7 @@ export const MerchPage = ({ gearFirst = false }: { gearFirst?: boolean }) => {
   const belt = dogi?.belt ? DOGI_BELTS.find((b) => b.id === dogi.belt)!.title.toLowerCase() : null;
   const from = Math.min(...DOGI_LINES.child.sizes.map((s) => s.price));
   const saveGoods = (item: GoodsLine, now: boolean) => { setCart((l) => [...l.filter((x) => x.id !== item.id), item]); setOpenGoods(null); toOrder(now); };
-  const cats = catalog({ dogi, gear, cart, prices, off, goods, onDogi: showDogi, onGear: setOpen, onGoods: setOpenGoods });
+  const cats = catalog({ dogi, gear, cart, prices, off, goods, onDogi: showDogi, onGear: setOpen, onGoods: setOpenGoods, onSoon: setOpenSoon });
   const list = useRef<HTMLDivElement>(null);
   const shown = cats.some((c) => c.id === cat) ? cats.filter((c) => c.id === cat) : cats;
   const pickCat = (id: ShopCategory | null) => {
@@ -183,7 +185,7 @@ export const MerchPage = ({ gearFirst = false }: { gearFirst?: boolean }) => {
 
       <div className="mx-auto max-w-[1500px] px-4 pt-7 lg:px-8 lg:pt-10">
         <h1 className={`font-brand font-semibold leading-none ${gearFirst ? 'text-4xl sm:text-5xl' : 'text-5xl sm:text-6xl'}`}>{gearFirst ? 'Захист для карате дитячий' : 'Мерч'}</h1>
-        <p className="mb-5 mt-3 text-lg leading-snug text-zinc-300 lg:mb-7">{gearFirst ? 'Рукавички, щитки, шоломи й нагрудники для кіокушинкай' : 'Кімоно для карате, клубна форма, футболки й екіпіровка'}</p>
+        <p className="mb-5 mt-3 text-lg leading-snug text-zinc-300 lg:mb-7">{gearFirst ? 'Рукавички, щитки, шоломи й нагрудники для кіокушинкай' : 'Кімоно для карате, клубна форма, футболки, піни й екіпіровка'}</p>
         <CategoryTiles list={cats} active={cat} onPick={pickCat} />
       </div>
 
@@ -283,6 +285,7 @@ export const MerchPage = ({ gearFirst = false }: { gearFirst?: boolean }) => {
         </div>
       )}
 
+      {openSoon && <SoonSheet item={openSoon} onClose={() => setOpenSoon(null)} />}
       {open && <GearSheet key={open} id={open} line={gear.find((g) => g.id === open)} prices={prices} onSave={saveGear} onRemove={() => { setGear((l) => l.filter((g) => g.id !== open)); setOpen(null); }} onClose={() => setOpen(null)} />}
 
       {openGoods && <GoodsSheet key={openGoods.id} g={openGoods} line={cart.find((x) => x.id === openGoods.id)} onSave={saveGoods} onRemove={() => { setCart((l) => l.filter((x) => x.id !== openGoods.id)); setOpenGoods(null); }} onClose={() => setOpenGoods(null)} />}

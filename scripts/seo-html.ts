@@ -10,6 +10,7 @@ import { clubGraph, shuliavkaGraph } from '../src/lib/structuredData';
 import { DOGI_LINES } from '../api/_shared/dogi';
 import { GEAR, GEAR_IDS, GEAR_PRICES, GEAR_SECTIONS, gearFrom, gearTo } from '../api/_shared/gear';
 import { beltProduct, dogiProduct, GEAR_FAQ, gearProducts, MERCH_FAQ, PROTECTION_IDS } from '../src/merch/merchSeo';
+import { SOON, SOON_TEXT } from '../src/merch/soon';
 
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 const src = readFileSync('dist/index.html', 'utf8');
@@ -26,7 +27,8 @@ function text(p: PageSeo) {
   let more = '';
   if (p.path === '/merch') {
     more = Object.values(DOGI_LINES).map((l) => `<h2>${esc(l.title)}</h2><table><tr><th>Розмір</th><th>Груди, см</th><th>Стегна, см</th><th>Ціна, грн</th></tr>${l.sizes.map((s) => `<tr><td>${esc(s.label)}</td><td>${s.chest}</td><td>${s.hips}</td><td>${s.price}</td></tr>`).join('')}</table>`).join('')
-      + GEAR_SECTIONS.map((x) => `<h2>${esc(x.title)}</h2><table><tr><th>Товар</th><th>Розміри</th><th>Ціна, грн</th></tr>${GEAR_IDS.filter((id) => GEAR[id].section === x.id).map((id) => `<tr><td>${esc(GEAR[id].title)}</td><td>${esc(GEAR[id].range)}</td><td>${gearCost(id)}</td></tr>`).join('')}</table>`).join('') + MERCH_FAQ.map((f) => `<h3>${esc(f.q)}</h3><p>${esc(f.a)}</p>`).join('');
+      + GEAR_SECTIONS.map((x) => `<h2>${esc(x.title)}</h2><table><tr><th>Товар</th><th>Розміри</th><th>Ціна, грн</th></tr>${GEAR_IDS.filter((id) => GEAR[id].section === x.id).map((id) => `<tr><td>${esc(GEAR[id].title)}</td><td>${esc(GEAR[id].range)}</td><td>${gearCost(id)}</td></tr>`).join('')}</table>`).join('')
+      + SOON.map((x) => `<h2>${esc(x.title)}</h2><img src="/gear/${x.photos[0].src}-600.webp" width="300" height="300" loading="lazy" alt="${esc(x.photos[0].alt)}"><p>${esc(x.about)} ${SOON_TEXT}.</p>`).join('') + MERCH_FAQ.map((f) => `<h3>${esc(f.q)}</h3><p>${esc(f.a)}</p>`).join('');
   }
   if (p.path === '/zakhyst-dlia-karate') {
     more = PROTECTION_IDS.map((id) => `<h2>${esc(GEAR[id].title)}, ${gearCost(id)} грн</h2><img src="/gear/${GEAR[id].photos[0]}-600.webp" width="300" height="300" loading="lazy" alt="${esc(GEAR[id].alt)}"><p>${esc(GEAR[id].about)}</p><p>Розміри: ${GEAR[id].sizes.map((s) => s.id + (s.note ? ` (${s.note})` : '')).join(', ')}.</p>`).join('')
