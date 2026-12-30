@@ -33,7 +33,7 @@ export const Reveal = ({
   y?: number;
   className?: string;
   /** Для контенту першого екрана: показувати одразу після монтування,
-   *  а не чекати на IntersectionObserver (інакше hero лишається невидимим). */
+   *  а не чекати на IntersectionObserver (інакше hero лишається невидимим). Лише рух, без прозорості: текст читається з першого кадру. */
   immediate?: boolean;
 }) => {
   const reduce = useReducedMotion();
@@ -42,8 +42,8 @@ export const Reveal = ({
     return (
       <motion.div
         className={className}
-        initial={{ opacity: 0, y }}
-        animate={{ opacity: 1, y: 0 }}
+        initial={{ y }}
+        animate={{ y: 0 }}
         transition={{ duration: DUR, delay, ease: EASE }}
       >
         {children}

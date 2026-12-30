@@ -500,7 +500,7 @@ export const MainLanding = ({ initialContent }: { initialContent: any }) => {
         <div className={`${CONTAINER} relative z-10`}>
           <div className="grid items-center gap-14 lg:grid-cols-[1.15fr_0.85fr] lg:gap-12 xl:gap-16">
             <div className="min-w-0">
-              <Reveal y={16}>
+              <Reveal immediate y={16}>
                 <div className="mb-8 inline-flex items-center gap-3 rounded-full border border-red-600/25 bg-red-600/10 px-4 py-2">
                   <span className="h-1.5 w-1.5 shrink-0 animate-pulse rounded-full bg-red-500" />
                   <span className="text-[10px] font-black uppercase tracking-[0.25em] text-red-400">
@@ -509,7 +509,7 @@ export const MainLanding = ({ initialContent }: { initialContent: any }) => {
                 </div>
               </Reveal>
 
-              <Reveal delay={0.08}>
+              <Reveal immediate delay={0.08}>
                 {/* hero_title з адмінки стає H1 (HTML), інакше — SEO-заголовок за замовчуванням */}
                 <h1 className="mb-7 text-[clamp(2.5rem,7vw,5.5rem)] font-black uppercase leading-[0.98] tracking-tight md:leading-[0.92]">
                   {content?.hero_title ? (
@@ -529,7 +529,7 @@ export const MainLanding = ({ initialContent }: { initialContent: any }) => {
                 </h1>
               </Reveal>
 
-              <Reveal delay={0.16}>
+              <Reveal immediate delay={0.16}>
                 <p className="mb-4 text-xl font-black uppercase leading-tight tracking-tight text-white sm:text-2xl md:text-3xl">
                   Формуємо дисципліну, <span className="text-zinc-400">силу та впевненість.</span>
                 </p>
@@ -539,7 +539,7 @@ export const MainLanding = ({ initialContent }: { initialContent: any }) => {
                 </p>
               </Reveal>
 
-              <Reveal delay={0.24}>
+              <Reveal immediate delay={0.24}>
                 <div className="mb-10 flex flex-col gap-3 sm:flex-row sm:gap-4">
                   <Button className="sm:whitespace-nowrap" onClick={() => openQuickLead('Hero CTA')}>
                     {content?.hero_button || 'Записатись на безкоштовне'}
@@ -558,12 +558,12 @@ export const MainLanding = ({ initialContent }: { initialContent: any }) => {
               </Reveal>
 
               {/* швидкий вхід у дитячу гру та енциклопедію: на телефоні під кнопкою запису */}
-              <Reveal delay={0.28} className="lg:hidden">
+              <Reveal immediate delay={0.28} className="lg:hidden">
                 <KumaLinks className="mb-3" />
                 <MerchCard className="mb-10" />
               </Reveal>
 
-              <Reveal delay={0.32}>
+              <Reveal immediate delay={0.32}>
                 <ul className="flex flex-wrap items-center gap-x-7 gap-y-3">
                   {['Чемпіони та призери України і Європи', 'Міжнародні турніри', 'Групи до 12 дітей', 'Два зали в Києві'].map(item => (
                     <li key={item} className="flex items-center gap-2 text-[11px] font-black uppercase tracking-[0.12em] text-zinc-500">
