@@ -1,6 +1,7 @@
 import bpy
 def cloth_mat(name,seams=None,base=(.014,.014,.0155),layers=(),sheen=.35,rough=.82,bump=.42,scale=620,rib=None,inside=None):
     """layers: (файл, вузол uv(vec)->(u,v,маска))"""
+    sheen*=.15; base=tuple(v*.62 for v in base)   # справжній чорний: без сивого ворсу
     m=bpy.data.materials.new(name); m.use_nodes=True; N=m.node_tree; n=N.nodes; L=N.links; P=n['Principled BSDF']
     P.inputs['Roughness'].default_value=rough; P.inputs['Sheen Weight'].default_value=sheen; P.inputs['Sheen Roughness'].default_value=.45; P.inputs['Specular IOR Level'].default_value=.35
     def at(a): x=n.new('ShaderNodeAttribute'); x.attribute_name=a; return x

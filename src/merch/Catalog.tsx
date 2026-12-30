@@ -47,7 +47,7 @@ export const catalog = ({ dogi, gear, cart, prices, off, goods, onDogi, onGear, 
     }
   }
   const soon = own.length ? [] : SOON.filter((x) => x.cat === id);
-  if (id !== 'other') img = `/merch3d/thumb-${id}.webp`;
+  if (id !== 'other') img = `/merch3d/thumb-${id}.webp?v=2`;
   if (own.length) groups.push({ title: groups.length > 1 ? 'Інше' : undefined, rows: own });
   return { id, title, groups: groups.filter((g) => g.rows.length), from: cost.length ? `від ${formatUah(Math.min(...cost))}` : null, img, soon };
 }).filter((c) => c.groups.length || c.soon.length);
