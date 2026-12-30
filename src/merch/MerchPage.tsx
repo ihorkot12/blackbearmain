@@ -8,10 +8,13 @@ import SEO from '../components/SEO';
 import { PAGE_SEO, SITE_URL } from '../lib/seoPages';
 import { clubGraph, faqPage } from '../lib/structuredData';
 import { beltProduct, dogiProduct, GEAR_FAQ, gearProducts, MERCH_FAQ } from './merchSeo';
-import { catalog, CategoryTable, CategoryTiles } from './Catalog';
+import { catalog, CategoryTable, CategoryTabs, SoonSection } from './Catalog';
 import { FighterMap, type Spot } from './FighterMap';
-import { DogiSheet, EXAMPLE, GearSheet, GoodsSheet, SoonSheet, type DogiPick } from './Sheets';
-import type { SoonItem } from './soon';
+import { DogiSheet, EXAMPLE, GearSheet, GoodsSheet, type DogiPick } from './Sheets';
+import { SOON, SPINS } from './soon';
+import { SpinView } from './SpinView';
+import { PinView } from './PinView';
+import type { PinId } from './pin3d';
 import { goBack } from '../lib/appMode';
 import { isNative, openPayment } from '../native/bridge';
 import { formatUah, type ShopProduct } from '../shop/shopApi';
@@ -26,6 +29,18 @@ const chip = (on: boolean) =>
     on ? 'border-white bg-white text-black' : 'border-white/35 text-zinc-100 hover:border-white'
   }`;
 
+/** Сцена на телефоні вантажиться, коли до неї доскролили. */
+const Near = ({ children, className }: { children: React.ReactNode; className: string }) => {
+  const box = useRef<HTMLDivElement>(null);
+  const [on, setOn] = useState(false);
+  useEffect(() => {
+    const o = new IntersectionObserver(([e]) => { if (e.isIntersecting) { setOn(true); o.disconnect(); } }, { rootMargin: '500px' });
+    o.observe(box.current!);
+    return () => o.disconnect();
+  }, []);
+  return <div ref={box} className={`${className} min-h-[64svh]`}>{on && children}</div>;
+};
+
 /** gearFirst: сторінка захисту, той самий магазин, але рукавички й щитки стоять першими. */
 export const MerchPage = ({ gearFirst = false }: { gearFirst?: boolean }) => {
   const navigate = useNavigate();
@@ -35,7 +50,6 @@ export const MerchPage = ({ gearFirst = false }: { gearFirst?: boolean }) => {
   const [gear, setGear] = useState<GearLine[]>([]);
   const [open, setOpen] = useState<GearId | null>(null);
   const [openDogi, setOpenDogi] = useState<DogiLine | null>(null);
-  const [spin, setSpin] = useState(false); // ліворуч: боєць із точками чи оберт доґі
   const [info, setInfo] = useState<{ gear?: GearPrices; gearOff?: string[]; extras: DogiExtras; feePercent: number; card: boolean; coaches?: { id: number; name: string }[] } | null>(null);
   const [look, setLook] = useState<{ id: BoyLook; n: number } | null>(null);
   const [person, setPerson] = useState(() => {
@@ -53,9 +67,9 @@ export const MerchPage = ({ gearFirst = false }: { gearFirst?: boolean }) => {
   const [goods, setGoods] = useState<ShopProduct[]>([]);
   const [cart, setCart] = useState<GoodsLine[]>([]);
   const [openGoods, setOpenGoods] = useState<ShopProduct | null>(null);
-  const [openSoon, setOpenSoon] = useState<SoonItem | null>(null);
-  // розділ каталогу; у посиланні /merch#kit відкриється одразу потрібний
-  const [cat, setCat] = useState<ShopCategory | null>(() => SHOP_CATEGORIES.find((c) => typeof window !== 'undefined' && window.location.hash === `#${c.id}`)?.id ?? (gearFirst ? 'kit' : null));
+  const [pin, setPin] = useState<PinId>('pin-kuma');
+  // розділ, який зараз на екрані: від нього залежить сцена ліворуч
+  const [cat, setCat] = useState<ShopCategory>(gearFirst ? 'kit' : 'dogi');
   const [wide, setWide] = useState(() => typeof window === 'undefined' || window.matchMedia('(min-width: 1024px)').matches);
   useEffect(() => {
     const m = window.matchMedia('(min-width: 1024px)'), on = () => setWide(m.matches);
@@ -142,29 +156,43 @@ export const MerchPage = ({ gearFirst = false }: { gearFirst?: boolean }) => {
   const belt = dogi?.belt ? DOGI_BELTS.find((b) => b.id === dogi.belt)!.title.toLowerCase() : null;
   const from = Math.min(...DOGI_LINES.child.sizes.map((s) => s.price));
   const saveGoods = (item: GoodsLine, now: boolean) => { setCart((l) => [...l.filter((x) => x.id !== item.id), item]); setOpenGoods(null); toOrder(now); };
-  const cats = catalog({ dogi, gear, cart, prices, off, goods, onDogi: showDogi, onGear: setOpen, onGoods: setOpenGoods, onSoon: setOpenSoon });
-  const list = useRef<HTMLDivElement>(null);
-  const shown = cats.some((c) => c.id === cat) ? cats.filter((c) => c.id === cat) : cats;
-  const pickCat = (id: ShopCategory | null) => {
-    const next = id === cat ? null : id;
-    setCat(next);
-    window.history.replaceState(window.history.state, '', `${window.location.pathname}${window.location.search}${next ? `#${next}` : ''}`);
-    if (next) setTimeout(() => go(list), 60);
+  const cats = catalog({ dogi, gear, cart, prices, off, goods, onDogi: showDogi, onGear: setOpen, onGoods: setOpenGoods });
+  if (gearFirst) cats.sort((a, b) => Number(b.id === 'kit') - Number(a.id === 'kit'));
+  const ids = cats.map((c) => c.id).join();
+  const toCat = (id: ShopCategory, smooth = true) => {
+    document.getElementById(`sec-${id}`)?.scrollIntoView({ behavior: smooth && !window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'smooth' : 'auto', block: 'start' });
+    window.history.replaceState(window.history.state, '', `${window.location.pathname}${window.location.search}#${id}`);
   };
+  useEffect(() => {
+    const spy = () => {
+      const line = window.innerHeight * 0.42;
+      let now = ids.split(',')[0] as ShopCategory;
+      for (const id of ids.split(',') as ShopCategory[]) { const e = document.getElementById(`sec-${id}`); if (e && e.getBoundingClientRect().top < line) now = id; }
+      setCat(now);
+    };
+    spy();
+    window.addEventListener('scroll', spy, { passive: true });
+    return () => window.removeEventListener('scroll', spy);
+  }, [ids]);
+  // посилання /merch#kit відкриває одразу потрібний розділ
+  useEffect(() => {
+    const id = SHOP_CATEGORIES.find((c) => window.location.hash === `#${c.id}`)?.id;
+    if (id) setTimeout(() => toCat(id, false), 60);
+  }, []);
 
-  const fighter = (
-          <div className="relative">
-            {spin || openDogi ? <BoySpin name={(openDogi ? draftName : name) || EXAMPLE} look={look} /> : (
-              <FighterMap near={open} onPick={onSpot} hide={off} picked={{ dogi: !!dogi, belt: !!belt || !!line('belt'), gloves: !!line('gloves'), shins: !!line('shins') }}
-                notes={{ dogi: dogi ? `розмір ${dogi.size}` : `від ${formatUah(from)}`, belt: belt ?? (line('belt') ? gearNote('belt') : formatUah(DOGI_BELT_PRICE)), gloves: gearNote('gloves'), shins: gearNote('shins') }} />
-            )}
-            <div className="absolute left-3 top-3 z-10 grid grid-cols-1 gap-1.5 lg:left-6 lg:top-6">
-              {([[false, 'Уся форма'], [true, 'Доґі 360°']] as const).map(([v, t]) => (
-                <button key={t} type="button" aria-pressed={spin === v} onClick={() => { setSpin(v); if (!v) setLook(null); }} className={`min-h-11 rounded-lg border px-3 text-left text-sm font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white ${spin === v ? 'border-white bg-white text-black' : 'border-white/40 bg-black/70 text-white hover:border-white'}`}>{t}</button>
-              ))}
-            </div>
-          </div>
-  );
+  const pins = SOON.filter((x) => x.cat === 'pins');
+  /** Сцена розділу: доґі, костюм і футболка крутяться, піни живі 3D, екіпіровка на бійці. */
+  const stage = (id: ShopCategory) => {
+    if (id === 'dogi') return <BoySpin name={(openDogi ? draftName : name) || EXAMPLE} look={look} />;
+    if (id === 'pins') { const p = pins.find((x) => x.id === pin)!; return <PinView id={pin} alt={p.alt} pins={pins.map((x) => ({ id: x.id as PinId, short: x.short }))} onPick={setPin} />; }
+    if (id === 'form' || id === 'tshirts') return <SpinView s={SPINS[id === 'form' ? 'kostium' : 'futbolka']} />;
+    if (id !== 'kit') return null;
+    return (
+      <FighterMap near={open} onPick={onSpot} hide={off} picked={{ dogi: !!dogi, belt: !!belt || !!line('belt'), gloves: !!line('gloves'), shins: !!line('shins') }}
+        notes={{ dogi: dogi ? `розмір ${dogi.size}` : `від ${formatUah(from)}`, belt: belt ?? (line('belt') ? gearNote('belt') : formatUah(DOGI_BELT_PRICE)), gloves: gearNote('gloves'), shins: gearNote('shins') }} />
+    );
+  };
+  const big: ShopCategory = openDogi ? 'dogi' : open ? 'kit' : cat;
 
   const path = gearFirst ? '/zakhyst-dlia-karate' : '/merch';
   const seo = PAGE_SEO[path], faq = gearFirst ? GEAR_FAQ : MERCH_FAQ;
@@ -183,22 +211,23 @@ export const MerchPage = ({ gearFirst = false }: { gearFirst?: boolean }) => {
         </div>
       </header>
 
-      <div className="mx-auto max-w-[1500px] px-4 pt-7 lg:px-8 lg:pt-10">
-        <h1 className={`font-brand font-semibold leading-none ${gearFirst ? 'text-4xl sm:text-5xl' : 'text-5xl sm:text-6xl'}`}>{gearFirst ? 'Захист для карате дитячий' : 'Мерч'}</h1>
-        <p className="mb-5 mt-3 text-lg leading-snug text-zinc-300 lg:mb-7">{gearFirst ? 'Рукавички, щитки, шоломи й нагрудники для кіокушинкай' : 'Кімоно для карате, клубна форма, футболки, піни й екіпіровка'}</p>
-        <CategoryTiles list={cats} active={cat} onPick={pickCat} />
-      </div>
+      <main className="mx-auto max-w-[1500px] lg:grid lg:grid-cols-[minmax(0,1fr)_minmax(460px,1fr)]">
+        {wide && <div className="lg:sticky lg:top-16 lg:self-start"><div key={stage(big) ? big : 'kit'} className="transition-opacity duration-500 starting:opacity-0">{stage(big) ?? stage('kit')}</div></div>}
 
-      <main className="mx-auto mt-8 max-w-[1500px] lg:mt-10 lg:grid lg:grid-cols-[minmax(0,1fr)_minmax(460px,1fr)] lg:border-t lg:border-white/10">
-        {wide && <div className="lg:sticky lg:top-16 lg:self-start">{fighter}</div>}
-
-        <form onSubmit={submit} className="flex flex-col gap-9 px-4 pb-32 lg:border-l lg:border-white/10 lg:px-10 lg:pb-16 lg:pt-10">
-          <div ref={list} className="flex scroll-mt-20 flex-col gap-11">
-            {shown.map((c) => <CategoryTable key={c.id} c={c}>{!wide && c.id === 'kit' && <div className="-mx-4 mt-3">{fighter}</div>}</CategoryTable>)}
-            {shown.length < cats.length && <button type="button" onClick={() => pickCat(null)} className="-mt-4 flex min-h-12 w-full items-center justify-center rounded-lg border border-white/35 px-6 text-base font-semibold hover:border-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white">Показати весь мерч</button>}
+        <form onSubmit={submit} className="flex flex-col gap-6 px-4 pb-32 lg:gap-9 lg:border-l lg:border-white/10 lg:px-10 lg:pb-16">
+          <div className="pt-6 lg:pt-10">
+            <h1 className={`font-brand font-semibold leading-none ${gearFirst ? 'text-4xl sm:text-5xl' : 'text-5xl sm:text-6xl'}`}>{gearFirst ? 'Захист для карате дитячий' : 'Мерч'}</h1>
+            <p className="mt-3 text-lg leading-snug text-zinc-300">{gearFirst ? 'Рукавички, щитки, шоломи й нагрудники для кіокушинкай' : 'Кімоно для карате, клубна форма, футболки, піни й екіпіровка'}</p>
+          </div>
+          <CategoryTabs list={cats} active={cat} onPick={toCat} />
+          <div className="flex flex-col gap-14">
+            {cats.map((c) => {
+              const view = !wide && <Near className="-mx-4 mt-3">{stage(c.id)}</Near>;
+              return c.soon.length ? <SoonSection key={c.id} c={c} active={pin} onPick={(id) => { setPin(id as PinId); if (!wide) toCat('pins'); }}>{view}</SoonSection> : <CategoryTable key={c.id} c={c}>{c.id !== 'other' && view}</CategoryTable>;
+            })}
           </div>
 
-          {ready && <div ref={order} className="flex scroll-mt-20 flex-col gap-9 border-t border-white/20 pt-8">
+          {ready && <div ref={order} className="flex scroll-mt-36 lg:scroll-mt-56 flex-col gap-9 border-t border-white/20 pt-8">
           <h2 className="font-brand text-3xl font-semibold leading-tight">Замовлення</h2>
 
           {coaches.length > 0 && (
@@ -285,7 +314,6 @@ export const MerchPage = ({ gearFirst = false }: { gearFirst?: boolean }) => {
         </div>
       )}
 
-      {openSoon && <SoonSheet item={openSoon} onClose={() => setOpenSoon(null)} />}
       {open && <GearSheet key={open} id={open} line={gear.find((g) => g.id === open)} prices={prices} onSave={saveGear} onRemove={() => { setGear((l) => l.filter((g) => g.id !== open)); setOpen(null); }} onClose={() => setOpen(null)} />}
 
       {openGoods && <GoodsSheet key={openGoods.id} g={openGoods} line={cart.find((x) => x.id === openGoods.id)} onSave={saveGoods} onRemove={() => { setCart((l) => l.filter((x) => x.id !== openGoods.id)); setOpenGoods(null); }} onClose={() => setOpenGoods(null)} />}

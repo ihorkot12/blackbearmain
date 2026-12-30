@@ -4,7 +4,6 @@ import { DOGI_BELTS, DOGI_BELT_PRICE, DOGI_LINES, cleanDogiName, latinName, type
 import { GEAR, gearFrom, gearPrice, gearTo, type GearColor, type GearId, type GearLine, type GearPrices, type GoodsLine } from '../../api/_shared/gear';
 import { formatUah, productImageUrl, type ShopProduct } from '../shop/shopApi';
 import { NamePreview } from './BoySpin';
-import { SOON_TEXT, type SoonItem } from './soon';
 
 export type DogiPick = { line: DogiLine; size: string; belt: string | null; nameRaw: string; qty: number };
 export const EXAMPLE = 'NAZARENKO TARAS';
@@ -16,7 +15,7 @@ const pickBtn = (on: boolean) => `rounded-lg border text-base font-semibold lead
 
 /** Віконце товару: на телефоні виїжджає знизу, на компʼютері збоку. */
 const Sheet = ({ title, price, sum, picked, onSave, onRemove, onClose, children }: {
-  title: string; price: string; sum?: number | null; picked?: boolean; onSave?: (order: boolean) => boolean; onRemove?: () => void; onClose: () => void; children: React.ReactNode;
+  title: string; price: string; sum: number | null; picked: boolean; onSave: (order: boolean) => boolean; onRemove: () => void; onClose: () => void; children: React.ReactNode;
 }) => {
   const box = useRef<HTMLDialogElement>(null);
   useEffect(() => {
@@ -25,7 +24,7 @@ const Sheet = ({ title, price, sum, picked, onSave, onRemove, onClose, children 
     html.style.overflow = 'hidden';
     return () => { html.style.overflow = was; };
   }, []);
-  const save = (order: boolean) => { if (!onSave?.(order)) setTimeout(() => box.current?.querySelector('[role=alert]')?.scrollIntoView({ block: 'center' })); };
+  const save = (order: boolean) => { if (!onSave(order)) setTimeout(() => box.current?.querySelector('[role=alert]')?.scrollIntoView({ block: 'center' })); };
   return (
     <dialog ref={box} aria-labelledby="sheet-title" onCancel={(e) => { e.preventDefault(); onClose(); }} onClick={(e) => { if (e.target === box.current) onClose(); }}
       className="fixed inset-x-0 bottom-0 top-auto m-0 max-h-[88svh] w-full max-w-none overflow-y-auto overscroll-contain rounded-t-2xl border-t border-white/25 bg-zinc-950 p-0 text-white backdrop:bg-black/55 lg:inset-y-0 lg:left-auto lg:right-0 lg:h-full lg:max-h-none lg:w-[min(560px,48vw)] lg:rounded-none lg:border-l lg:border-t-0 lg:backdrop:bg-black/25">
@@ -41,10 +40,10 @@ const Sheet = ({ title, price, sum, picked, onSave, onRemove, onClose, children 
           {children}
           {picked && <button type="button" onClick={onRemove} className="mt-2 flex min-h-11 w-full items-center justify-center text-base text-zinc-300 underline decoration-white/35 underline-offset-4 hover:text-white">Прибрати із замовлення</button>}
         </div>
-        {onSave ? <div className="sticky bottom-0 mt-4 border-t border-white/15 bg-zinc-950 px-5 pt-3 lg:px-8" style={{ paddingBottom: 'calc(0.75rem + env(safe-area-inset-bottom))' }}>
-          <button type="button" onClick={() => save(true)} className={`flex min-h-14 w-full items-center justify-center rounded-lg bg-red-600 px-6 text-lg font-bold hover:bg-red-700 ${focus}`}>Замовити{sum == null ? '' : `, ${formatUah(sum)}`}</button>
+        <div className="sticky bottom-0 mt-4 border-t border-white/15 bg-zinc-950 px-5 pt-3 lg:px-8" style={{ paddingBottom: 'calc(0.75rem + env(safe-area-inset-bottom))' }}>
+          <button type="button" onClick={() => save(true)} className={`flex min-h-14 w-full items-center justify-center rounded-lg bg-red-600 px-6 text-lg font-bold hover:bg-red-700 ${focus}`}>Замовити{sum === null ? '' : `, ${formatUah(sum)}`}</button>
           <button type="button" onClick={() => save(false)} className={`mt-2 flex min-h-12 w-full items-center justify-center rounded-lg border border-white/35 px-6 text-base font-semibold hover:border-white ${focus}`}>Додати й обирати далі</button>
-        </div> : <div style={{ height: 'calc(1.5rem + env(safe-area-inset-bottom))' }} />}
+        </div>
       </div>
     </dialog>
   );
@@ -123,25 +122,6 @@ export const GearSheet = ({ id, line, prices, onSave, onRemove, onClose }: {
       </fieldset>
       <Qty label={g.pair ? 'Скільки пар' : 'Скільки'} qty={qty} set={setQty} />
       {!g.real && <p className="mt-4 text-sm text-zinc-400">Зображення для прикладу, сам товар може трохи відрізнятися.{g.colors && id !== 'belt' && g.colors[0].photo === undefined ? ' На ньому один із кольорів.' : ''}</p>}
-    </Sheet>
-  );
-};
-
-/** Товар, який ще їде: подивитись можна, замовити ще ні. */
-export const SoonSheet = ({ item, onClose }: { item: SoonItem; onClose: () => void }) => {
-  const [photo, setPhoto] = useState(0), p = item.photos[photo];
-  return (
-    <Sheet title={item.title} price={SOON_TEXT} onClose={onClose}>
-      <img src={`/gear/${p.src}-800.webp`} width={800} height={800} alt={p.alt} className="mt-4 aspect-square w-full rounded-lg bg-zinc-200 object-contain max-h-[44svh] lg:max-h-[56svh]" />
-      <div className="mt-2 grid grid-cols-4 gap-2">
-        {item.photos.map((x, i) => (
-          <button key={x.src} type="button" aria-label={`Фото ${i + 1}`} aria-pressed={photo === i} onClick={() => setPhoto(i)} className={`overflow-hidden rounded-lg border-2 ${focus} ${photo === i ? 'border-red-600' : 'border-transparent opacity-70 hover:opacity-100'}`}>
-            <img src={`/gear/${x.src}-600.webp`} alt="" width={600} height={600} className="aspect-square w-full object-cover" />
-          </button>
-        ))}
-      </div>
-      <p className="mt-4 text-base text-zinc-200">{item.about}</p>
-      <p className="mt-3 text-base text-zinc-400">Ціну напишемо тут, коли приїде.</p>
     </Sheet>
   );
 };

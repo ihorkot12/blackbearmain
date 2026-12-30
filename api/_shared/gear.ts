@@ -23,8 +23,8 @@ export const SHOP_CATEGORIES: { id: ShopCategory; title: string }[] = [
   { id: 'dogi', title: 'Доґі' },
   { id: 'form', title: 'Форма' },
   { id: 'tshirts', title: 'Футболки' },
-  { id: 'kit', title: 'Екіпіровка' },
   { id: 'pins', title: 'Піни' },
+  { id: 'kit', title: 'Екіпіровка' },
   { id: 'other', title: 'Інше' },
 ];
 /** Товар, заведений в адмінці, у кошику. */
