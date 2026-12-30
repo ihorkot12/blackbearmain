@@ -55,10 +55,12 @@ function build(p: PageSeo) {
   return h.replace('<div id="root"></div>', `<div id="root"></div>${text(p)}`);
 }
 
+// Кабінети й службові екрани React отримують app.html (перелік адрес у vercel.json). Невідомі адреси йдуть на public/404.html з кодом 404,
+// тож нову сторінку з src/App.tsx треба дописувати у vercel.json.
+writeFileSync('dist/app.html', src);
 mkdirSync('dist/p', { recursive: true });
 for (const p of Object.values(PAGE_SEO)) {
-  // index.html віддається і на решту адрес застосунку, тому canonical головної туди не вписуємо
-  if (p.path === '/') writeFileSync('dist/index.html', src.replace('<div id="root"></div>', `<div id="root"></div>${text(p)}`));
+  if (p.path === '/') writeFileSync('dist/index.html', build(p));
   else writeFileSync(`dist/p/${p.path.slice(1)}.html`, build(p));
 }
 console.log(`SEO: ${Object.keys(PAGE_SEO).length} сторінок ${SITE_NAME} із власними метатегами`);

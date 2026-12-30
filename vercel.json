@@ -1,5 +1,6 @@
 {
   "version": 2,
+  "trailingSlash": false,
   "images": {
     "sizes": [
       640,
@@ -305,8 +306,72 @@
       "destination": "/api/index.ts"
     },
     {
-      "source": "/(.*)",
-      "destination": "/index.html"
+      "source": "/app",
+      "destination": "/app.html"
+    },
+    {
+      "source": "/login",
+      "destination": "/app.html"
+    },
+    {
+      "source": "/portal",
+      "destination": "/app.html"
+    },
+    {
+      "source": "/auth",
+      "destination": "/app.html"
+    },
+    {
+      "source": "/admin",
+      "destination": "/app.html"
+    },
+    {
+      "source": "/parent",
+      "destination": "/app.html"
+    },
+    {
+      "source": "/dashboard",
+      "destination": "/app.html"
+    },
+    {
+      "source": "/profile",
+      "destination": "/app.html"
+    },
+    {
+      "source": "/register-member",
+      "destination": "/app.html"
+    },
+    {
+      "source": "/account/delete",
+      "destination": "/app.html"
+    },
+    {
+      "source": "/shop",
+      "destination": "/app.html"
+    },
+    {
+      "source": "/shop/order/:reference",
+      "destination": "/app.html"
+    },
+    {
+      "source": "/documents",
+      "destination": "/app.html"
+    },
+    {
+      "source": "/documents/:key",
+      "destination": "/app.html"
+    },
+    {
+      "source": "/shin-gi/register",
+      "destination": "/app.html"
+    },
+    {
+      "source": "/shin-gi/cabinet",
+      "destination": "/app.html"
+    },
+    {
+      "source": "/shin-gi/offer",
+      "destination": "/app.html"
     }
   ]
 }
