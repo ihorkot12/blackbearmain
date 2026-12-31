@@ -262,6 +262,18 @@
       "destination": "/p/personal-training.html"
     },
     {
+      "source": "/trener-ihor-kotliarevskyi",
+      "destination": "/p/trener-ihor-kotliarevskyi.html"
+    },
+    {
+      "source": "/trener-oleh-kramarenko",
+      "destination": "/p/trener-oleh-kramarenko.html"
+    },
+    {
+      "source": "/trenerka-yeva-breslavets",
+      "destination": "/p/trenerka-yeva-breslavets.html"
+    },
+    {
       "source": "/merch",
       "destination": "/p/merch.html"
     },

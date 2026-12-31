@@ -9,7 +9,7 @@
 import { PAGE_SEO, SITE_NAME } from './src/lib/seoPages';
 
 export const config = {
-  matcher: ['/', '/kids-4-7', '/juniors-7-12', '/teens-12-plus', '/women-karate', '/personal-training', '/merch', '/zakhyst-dlia-karate', '/encyclopedia']
+  matcher: ['/', '/kids-4-7', '/juniors-7-12', '/teens-12-plus', '/women-karate', '/personal-training', '/trener-ihor-kotliarevskyi', '/trener-oleh-kramarenko', '/trenerka-yeva-breslavets', '/merch', '/zakhyst-dlia-karate', '/encyclopedia']
 };
 
 const PREVIEW_BOT =

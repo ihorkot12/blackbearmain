@@ -1017,6 +1017,8 @@ export const TeenLanding = () => {
           <nav aria-label="Корисні сторінки" className="flex flex-wrap justify-center gap-x-5 text-sm font-medium text-zinc-400">
             <a href="/karate-shuliavka" className="flex min-h-11 items-center underline decoration-white/25 underline-offset-4 hover:text-white">Карате на Шулявці</a>
             <a href="/karate-syrets" className="flex min-h-11 items-center underline decoration-white/25 underline-offset-4 hover:text-white">Карате на Сирці</a>
+            <a href="/trener-ihor-kotliarevskyi" className="flex min-h-11 items-center underline decoration-white/25 underline-offset-4 hover:text-white">Тренер Ігор Котляревський</a>
+            <a href="/trener-oleh-kramarenko" className="flex min-h-11 items-center underline decoration-white/25 underline-offset-4 hover:text-white">Тренер Олег Крамаренко</a>
             <a href="/merch" className="flex min-h-11 items-center underline decoration-white/25 underline-offset-4 hover:text-white">Кімоно</a>
             <a href="/encyclopedia/poiasy" className="flex min-h-11 items-center underline decoration-white/25 underline-offset-4 hover:text-white">Пояси</a>
           </nav>

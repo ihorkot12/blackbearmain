@@ -25,6 +25,7 @@ const AppEntry = lazy(() => import('./AppEntry'));
 const AccountDelete = lazy(() => import('./AccountDelete'));
 const DocumentsPage = lazy(() => import('./club/ClubDocs').then(m => ({ default: m.DocumentsPage })));
 const ShopPage = lazy(() => import('./shop/ShopPage'));
+const CoachPage = lazy(() => import('./coach/CoachPage'));
 const MerchPage = lazy(() => import('./merch/MerchPage'));
 const ShopOrderPage = lazy(() => import('./shop/ShopPage').then((m) => ({ default: m.ShopOrderPage })));
 
@@ -190,6 +191,9 @@ export default function App() {
           <Route path="/juniors-7-12" element={<JuniorLanding />} />
           <Route path="/teens-12-plus" element={<TeenLanding />} />
           <Route path="/personal-training" element={<PersonalLanding />} />
+          <Route path="/trener-ihor-kotliarevskyi" element={<CoachPage key="ihor" id="ihor" />} />
+          <Route path="/trener-oleh-kramarenko" element={<CoachPage key="oleh" id="oleh" />} />
+          <Route path="/trenerka-yeva-breslavets" element={<CoachPage key="yeva" id="yeva" />} />
           <Route path="/women-karate" element={<WomenLanding />} />
           <Route path="/register-member" element={<RegisterMember />} />
           <Route path="/encyclopedia" element={<Encyclopedia />} />

@@ -22,6 +22,7 @@ import {
   Brain
 } from 'lucide-react';
 import SEO, { SITE_URL } from './components/SEO';
+import { coachPageFor } from './coach/coachData';
 import { PAGE_SEO } from './lib/seoPages';
 import { DOGI_LINES } from '../api/_shared/dogi';
 import { GEAR_PRICES } from '../api/_shared/gear';
@@ -1026,6 +1027,12 @@ export const MainLanding = ({ initialContent }: { initialContent: any }) => {
                                 <p className="text-sm leading-relaxed text-zinc-300">{c.bio}</p>
                               )}
                             </figure>
+                          )}
+                          {coachPageFor(c.name) && (
+                            <a href={coachPageFor(c.name)!.path} className="group/l mt-4 inline-flex min-h-11 items-center gap-1 self-start text-[15px] font-medium text-zinc-300 underline decoration-red-600 underline-offset-4 hover:text-white">
+                              Детальніше: групи, ціна, де тренує
+                              <ChevronRight size={16} className="text-red-500 transition-transform group-hover/l:translate-x-1" aria-hidden />
+                            </a>
                           )}
                         </div>
                       </article>

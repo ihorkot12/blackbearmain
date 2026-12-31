@@ -10,6 +10,7 @@ import { clubGraph, shuliavkaGraph } from '../src/lib/structuredData';
 import { DOGI_LINES } from '../api/_shared/dogi';
 import { GEAR, GEAR_IDS, GEAR_PRICES, GEAR_SECTIONS, gearFrom, gearTo } from '../api/_shared/gear';
 import { beltProduct, dogiProduct, GEAR_FAQ, gearProducts, MERCH_FAQ, PROTECTION_IDS } from '../src/merch/merchSeo';
+import { COACH_PAGES, coachGraph } from '../src/coach/coachData';
 import { SOON, SOON_TEXT } from '../src/merch/soon';
 
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -17,7 +18,7 @@ const src = readFileSync('dist/index.html', 'utf8');
 
 const LINKS: [string, string][] = [
   ['/', 'Карате в Києві'], ['/kids-4-7', 'Карате для дітей 4–7 років'], ['/juniors-7-12', 'Карате для дітей 7–12 років'], ['/teens-12-plus', 'Карате для підлітків 12+'],
-  ['/women-karate', 'Карате для дівчат і жінок'], ['/karate-dlia-doroslykh', 'Карате для дорослих'], ['/kiokushynkai-karate-kyiv', 'Кіокушинкай карате в Києві'], ['/sektsiia-dlia-dytyny', 'Спортивна секція для дитини в Києві'], ['/personal-training', 'Персональні тренування з карате'], ['/karate-shuliavka', 'Карате на Шулявці'], ['/karate-syrets', 'Карате на Сирці'],
+  ['/women-karate', 'Карате для дівчат і жінок'], ['/karate-dlia-doroslykh', 'Карате для дорослих'], ['/kiokushynkai-karate-kyiv', 'Кіокушинкай карате в Києві'], ['/sektsiia-dlia-dytyny', 'Спортивна секція для дитини в Києві'], ['/personal-training', 'Персональні тренування з карате'], ['/karate-shuliavka', 'Карате на Шулявці'], ['/karate-syrets', 'Карате на Сирці'], ...COACH_PAGES.map((c): [string, string] => [c.path, `${c.headline}: ${c.name}`]),
   ['/merch', 'Кімоно для карате'], ['/zakhyst-dlia-karate', 'Рукавички й щитки для карате'], ['/shin-gi', 'Спаринги SHIN GI'], ['/encyclopedia', 'Кіокушинкай карате'], ['/encyclopedia/z-iakoho-viku', 'З якого віку на карате'], ['/encyclopedia/kuma', 'Карате для дітей з Кумою'], ['/gra', 'Гра про карате']
 ];
 
@@ -34,6 +35,12 @@ function text(p: PageSeo) {
     more = PROTECTION_IDS.map((id) => `<h2>${esc(GEAR[id].title)}, ${gearCost(id)} грн</h2><img src="/gear/${GEAR[id].photos[0]}-600.webp" width="300" height="300" loading="lazy" alt="${esc(GEAR[id].alt)}"><p>${esc(GEAR[id].about)}</p><p>Розміри: ${GEAR[id].sizes.map((s) => s.id + (s.note ? ` (${s.note})` : '')).join(', ')}.</p>`).join('')
       + GEAR_FAQ.map((f) => `<h3>${esc(f.q)}</h3><p>${esc(f.a)}</p>`).join('');
   }
+  const coach = COACH_PAGES.find((c) => c.path === p.path);
+  if (coach) {
+    more = `<img src="${coach.photo}" width="${coach.photoSize[0] / 2}" height="${coach.photoSize[1] / 2}" alt="${esc(coach.photoAlt)}"><p>${esc(coach.lead)}</p><h2>${coach.id === 'yeva' ? 'Про тренерку' : 'Про тренера'}</h2>${coach.about.map((t) => `<p>${esc(t)}</p>`).join('')}<ul>${coach.facts.map((f) => `<li>${esc(f)}</li>`).join('')}</ul>`
+      + `<h2>Групи і ціна</h2><ul>${coach.groups.map((g) => `<li>${esc(g.name)}: ${esc(g.days)}${g.time ? `, ${g.time}` : ''}</li>`).join('')}</ul><p>${coach.price ? `${coach.price} грн на місяць. ` : ''}${esc(coach.priceNote)}</p>`
+      + `<h2>Де тренує</h2><p>${esc(coach.place.title)}, ${esc(coach.place.address)}. ${esc(coach.place.district)}. ${esc(coach.near)} Телефон ${coach.phone}.</p>` + coach.faq.map((f) => `<h3>${esc(f.q)}</h3><p>${esc(f.a)}</p>`).join('');
+  }
   return `<noscript><main style="position:relative;z-index:1;max-width:720px;text-align:left"><h1>${esc(p.title.split(' | ')[0])}</h1><p>${esc(p.description)}</p>${more}`
     + `<p>Шулявка: вул. Сім'ї Бродських, 31/33, метро «Шулявська», 095 475 65 00. Сирець: вул. Віктора Некрасова, 1-3, 095 568 06 04.</p>`
     + `<ul>${LINKS.map(([h, t]) => `<li><a href="${h}">${t}</a></li>`).join('')}</ul></main></noscript>`;
@@ -41,7 +48,8 @@ function text(p: PageSeo) {
 
 function build(p: PageSeo) {
   const url = `${SITE_URL}${p.path === '/' ? '/' : p.path}`;
-  const ld = p.path === '/merch' ? clubGraph([dogiProduct(), beltProduct()]) : p.path === '/zakhyst-dlia-karate' ? clubGraph(gearProducts()) : p.path === '/personal-training' ? shuliavkaGraph() : clubGraph();
+  const coach = COACH_PAGES.find((c) => c.path === p.path);
+  const ld = coach ? clubGraph(coachGraph(coach)) : p.path === '/merch' ? clubGraph([dogiProduct(), beltProduct()]) : p.path === '/zakhyst-dlia-karate' ? clubGraph(gearProducts()) : p.path === '/personal-training' ? shuliavkaGraph() : clubGraph();
   const tags: Record<string, string> = {
     'name="description"': p.description, 'property="og:url"': url, 'property="og:title"': p.title, 'property="og:description"': p.description, 'property="og:image"': p.image, 'name="twitter:image"': p.image
   };

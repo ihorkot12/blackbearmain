@@ -3516,7 +3516,10 @@ async function startServer() {
       'junior_landing': 'Юніори (7-12 років)',
       'teen_landing': 'Підлітки (12+ років)',
       'personal_landing': 'Індивідуальні тренування',
-      'women_landing': 'Жіноче карате'
+      'women_landing': 'Жіноче карате',
+      'coach_ihor': 'Сторінка тренера: Ігор Котляревський',
+      'coach_oleh': 'Сторінка тренера: Олег Крамаренко',
+      'coach_yeva': 'Сторінка тренерки: Єва Бреславець'
     };
 
     const sourceName = sourceMap[source] || source || 'Головна';
