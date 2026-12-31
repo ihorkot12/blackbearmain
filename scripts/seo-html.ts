@@ -39,7 +39,7 @@ function text(p: PageSeo) {
   if (coach) {
     more = `<img src="${coach.photo}" width="${coach.photoSize[0] / 2}" height="${coach.photoSize[1] / 2}" alt="${esc(coach.photoAlt)}"><p>${esc(coach.lead)}</p><h2>${coach.id === 'yeva' ? 'Про тренерку' : 'Про тренера'}</h2>${coach.about.map((t) => `<p>${esc(t)}</p>`).join('')}<ul>${coach.facts.map((f) => `<li>${esc(f)}</li>`).join('')}</ul>`
       + `<h2>Групи і ціна</h2><ul>${coach.groups.map((g) => `<li>${esc(g.name)}: ${esc(g.days)}${g.time ? `, ${g.time}` : ''}</li>`).join('')}</ul><p>${coach.price ? `${coach.price} грн на місяць. ` : ''}${esc(coach.priceNote)}</p>`
-      + `<h2>Де тренує</h2><p>${esc(coach.place.title)}, ${esc(coach.place.address)}. ${esc(coach.place.district)}. ${esc(coach.near)} Телефон ${coach.phone}.</p>` + coach.faq.map((f) => `<h3>${esc(f.q)}</h3><p>${esc(f.a)}</p>`).join('');
+      + `<h2>Де тренує</h2><p>${esc(coach.place.title)}, ${esc(coach.place.address)}. ${esc(coach.place.district)}.${coach.place2 ? ` ${esc(coach.place2.title)}, ${esc(coach.place2.address)}. ${esc(coach.place2.district)}.` : ''} ${esc(coach.near)} Телефон ${coach.phone}.</p>` + coach.faq.map((f) => `<h3>${esc(f.q)}</h3><p>${esc(f.a)}</p>`).join('');
   }
   return `<noscript><main style="position:relative;z-index:1;max-width:720px;text-align:left"><h1>${esc(p.title.split(' | ')[0])}</h1><p>${esc(p.description)}</p>${more}`
     + `<p>Шулявка: вул. Сім'ї Бродських, 31/33, метро «Шулявська», 095 475 65 00. Сирець: вул. Віктора Некрасова, 1-3, 095 568 06 04.</p>`

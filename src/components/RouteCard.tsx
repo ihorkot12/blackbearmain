@@ -6,8 +6,17 @@ const TABS: [Tab, string][] = [['video', 'Від метро'], ['stairs', 'Як 
 const focus = 'focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white';
 
 /** Дорога до залу на Шулявці: маленька картка, відео й схема відкриваються віконцем завбільшки з телефон. */
-export const RouteCard = ({ className = '' }: { className?: string }) => {
+export const RouteCard = ({ className = '', big = false }: { className?: string; big?: boolean }) => {
   const [tab, setTab] = useState<Tab | null>(null);
+  if (big) return (
+    <div className={`mx-auto w-full max-w-[290px] ${className}`}>
+      <button type="button" onClick={() => setTab('video')} aria-label="Дивитись відео: від метро «Шулявська» до залу" className={`group relative block w-full overflow-hidden rounded-[28px] border border-white/15 ${focus}`}>
+        <img src="/route/vid-metro-do-zalu.webp" alt="Маршрут від метро «Шулявська» до залу карате Black Bear Dojo" width={720} height={1280} loading="lazy" className="block h-auto w-full" />
+        <span aria-hidden="true" className="absolute bottom-5 right-5 flex h-16 w-16 items-center justify-center rounded-full bg-red-600 text-white shadow-[0_0_40px_rgba(225,1,9,.6)] transition-transform group-hover:scale-110"><Play size={26} fill="currentColor" className="ml-1" /></span>
+      </button>
+      {tab && <RouteDialog tab={tab} setTab={setTab} />}
+    </div>
+  );
   return (
     <div className={`flex max-w-[460px] items-center gap-4 rounded-2xl border border-white/15 bg-zinc-950 p-3 ${className}`}>
       <button type="button" onClick={() => setTab('video')} aria-label="Дивитись відео: від метро «Шулявська» до залу" className={`group relative w-[84px] shrink-0 overflow-hidden rounded-lg ${focus}`}>

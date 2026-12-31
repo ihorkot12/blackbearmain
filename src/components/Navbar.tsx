@@ -99,12 +99,12 @@ export const Navbar = () => {
       <nav className={`fixed top-0 w-full z-50 transition-all duration-500 ${
         isScrolled 
           ? 'bg-black/95 backdrop-blur-xl h-[64px] border-b border-amber-500/30 shadow-2xl shadow-black mt-0' 
-          : `bg-gradient-to-r from-[#0F0F0F] to-[#1A0000] backdrop-blur-md h-[72px] border-b border-amber-500/10 ${isMainPage ? 'md:mt-6 mt-0' : 'mt-0'}`
+          : `bg-gradient-to-r from-[#0F0F0F] to-[#1A0000] backdrop-blur-md h-[72px] border-b border-amber-500/10 mt-0 md:mt-6`
       }`}>
         <div className="max-w-7xl mx-auto px-4 md:px-8 h-full flex items-center justify-between gap-3 overflow-visible">
           <Link 
             to="/" 
-            className="flex w-[112px] sm:w-[170px] md:w-auto shrink-0 items-center overflow-hidden cursor-pointer" 
+            className="flex w-[164px] sm:w-[255px] md:w-auto shrink-0 items-center overflow-hidden cursor-pointer" 
             onClick={() => {
               if (isMainPage) window.scrollTo({ top: 0, behavior: 'smooth' });
             }}
