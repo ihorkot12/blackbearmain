@@ -196,11 +196,17 @@ export const COACH_PAGES: CoachPageData[] = [
     area: 'Липки',
     dan: 1,
     lead: 'Призерка чемпіонату Європи 2026, чотириразова чемпіонка України. Веде карате для дітей англійською у British International School на Липках.',
-    photo: '/main/coach-yeva-breslavets.webp',
-    photoSize: [1200, 900],
-    photoAlt: 'Тренерка з карате на Липках Єва Бреславець з кубком і медаллю IPPON CUP, Black Bear Dojo',
-    photoPosition: '42% 20%',
+    photo: '/trenery/yeva-breslavets-trenerka-karate-lypky.webp',
+    photoSize: [808, 1010],
+    photoAlt: 'Тренерка з карате на Липках Єва Бреславець у бойовій стійці, Black Bear Dojo',
+    photoPosition: '50% 20%',
     facts: ['1 дан карате кіокушинкай', 'Призерка чемпіонату Європи 2026', 'Чемпіонка України 2021, 2023, 2024, 2025', '3 місце на IPPON CUP 2026, Вільнюс', 'Веде заняття англійською'],
+    shotsTitle: 'Єва на татамі',
+    shots: [
+      { src: '/trenery/yeva-breslavets-udar-nohoiu.webp', alt: 'Єва Бреславець бʼє ногою вгору, карате кіокушинкай', title: 'Високий удар', text: 'Починають усі з простих махів. Висота приходить з роками.' },
+      { src: '/main/coach-yeva-breslavets.webp', alt: 'Єва Бреславець з кубком і медаллю IPPON CUP 2026 у Вільнюсі', title: 'IPPON CUP, Вільнюс', text: 'Третє місце на кубку клубів, грудень 2026.', position: '42% 20%' },
+      { src: '/trenery/yeva-breslavets-ihor-kotliarevskyi.webp', alt: 'Єва Бреславець та Ігор Котляревський, тренери Black Bear Dojo', title: 'Поруч з Ігорем', text: 'Ігор заснував клуб. Він відповість на дзвінок і підкаже групу.' }
+    ],
     about: [
       'Єва виступає й зараз: у грудні 2026 року взяла бронзу на кубку клубів у Вільнюсі. Діти бачать тренерку, яка сама виходить на татамі.',
       'Команди й пояснення на її заняттях звучать англійською, а назви технік японською, як у всіх залах кіокушинкай.'
