@@ -52,8 +52,8 @@ const Belt = ({ dan, reduce }: { dan: number; reduce: boolean | null }) => (
   </div>
 );
 
-/** Руки затягують пояс, без обличчя. Ролик вантажиться й грає лише тоді, коли його видно */
-const BeltClip = ({ b, dan, reduce, className = '' }: { b: NonNullable<CoachPageData['belt']>; dan: number; reduce: boolean | null; className?: string }) => {
+/** Ролик на першому екрані: грає лише коли його видно, без звуку */
+const HeroVideo = ({ c, reduce }: { c: CoachPageData; reduce: boolean | null }) => {
   const video = useRef<HTMLVideoElement | null>(null);
   useEffect(() => {
     const v = video.current;
@@ -64,10 +64,9 @@ const BeltClip = ({ b, dan, reduce, className = '' }: { b: NonNullable<CoachPage
     return () => io.disconnect();
   }, [reduce]);
   return (
-    <div className={`relative overflow-hidden rounded-2xl border border-white/10 bg-black ${className}`}>
-      <video ref={video} src={b.src} poster={b.poster} aria-label={b.alt} muted loop playsInline preload="none" disablePictureInPicture className="block aspect-[2/1] w-full object-cover object-[50%_60%] lg:aspect-[5/2]" />
-      <span className="absolute bottom-2.5 left-3 rounded-md bg-black/70 px-2 py-0.5 text-base font-black text-[#e9bd55]">{dan} дан</span>
-    </div>
+    <video ref={video} poster={c.video!.poster} aria-label={c.photoAlt} muted loop playsInline preload="metadata" disablePictureInPicture
+      className="absolute inset-0 h-full w-full object-cover" style={{ objectPosition: c.video!.position }}
+    ><source src={c.video!.src} type="video/mp4" /></video>
   );
 };
 
@@ -86,17 +85,19 @@ const Portrait = ({ c, reduce }: { c: CoachPageData; reduce: boolean | null }) =
       <div className="pointer-events-none absolute -inset-10 rounded-full bg-red-600/20 blur-[90px]" aria-hidden />
       <motion.div style={reduce ? undefined : { rotateX: rx, rotateY: ry }} className="relative h-full">
         <motion.div
-          className="relative aspect-[var(--ratio)] overflow-hidden rounded-[28px] border border-white/10 bg-zinc-950 md:aspect-[4/5] lg:aspect-auto lg:h-full"
-          style={{ '--ratio': c.photoPhone.ratio, '--pos': c.photoPosition, '--pos-phone': c.photoPhone.position, '--zoom': c.photoZoom || '100%' } as React.CSSProperties}
+          className={`relative aspect-[var(--ratio)] overflow-hidden rounded-[28px] border border-white/10 bg-zinc-950 ${c.video ? 'md:aspect-[16/25]' : 'md:aspect-[4/5]'} lg:aspect-auto lg:h-full`}
+          style={{ '--ratio': c.video?.ratioPhone || c.photoPhone.ratio, '--pos': c.photoPosition, '--pos-phone': c.photoPhone.position, '--zoom': c.photoZoom || '100%' } as React.CSSProperties}
           initial={reduce ? false : { clipPath: 'inset(0 0 100% 0 round 28px)' }}
           animate={{ clipPath: 'inset(0 0 0% 0 round 28px)' }}
           transition={{ duration: 1.1, delay: 0.1, ease: EASE }}
         >
+          {c.video ? <HeroVideo c={c} reduce={reduce} /> : (
           <motion.img
             src={c.photo} alt={c.photoAlt} width={c.photoSize[0]} height={c.photoSize[1]} fetchPriority="high" decoding="async"
             className="h-full w-full object-cover object-[var(--pos-phone)] md:object-[var(--pos)] lg:absolute lg:inset-x-0 lg:top-0 lg:h-[var(--zoom)]"
             initial={reduce ? false : { scale: 1.14 }} animate={{ scale: 1 }} transition={{ duration: 1.8, ease: EASE }}
           />
+          )}
           <span aria-hidden className="absolute left-5 top-5 h-7 w-7 border-l-2 border-t-2 border-red-600" />
           <span aria-hidden className="absolute bottom-5 right-5 h-7 w-7 border-b-2 border-r-2 border-red-600" />
         </motion.div>
@@ -338,12 +339,11 @@ export default function CoachPage({ id }: { id: CoachPageData['id'] }) {
               <span className="block text-[clamp(1.85rem,9vw,4rem)] font-black uppercase leading-[0.98] tracking-tight lg:text-[clamp(3rem,5.4vw,4.9rem)]">{first} <br className="lg:hidden" />{last}</span>
             </h1>
           </Reveal>
-          <div className="grid gap-5 md:grid-cols-2 md:gap-8 lg:grid-cols-[1.02fr_0.8fr_1.12fr] lg:gap-6 xl:grid-cols-[0.98fr_0.82fr_1fr] xl:gap-8">
+          <div className={`grid gap-5 md:grid-cols-2 md:gap-8 lg:gap-6 xl:gap-8 ${c.video ? 'lg:grid-cols-[0.9fr_0.86fr_1.12fr] xl:grid-cols-[0.88fr_0.88fr_1fr]' : 'lg:grid-cols-[1.02fr_0.8fr_1.12fr] xl:grid-cols-[0.98fr_0.82fr_1fr]'}`}>
             <Portrait c={c} reduce={reduce} />
             <div className="flex min-w-0 flex-col">
-              <div className={c.belt ? 'lg:hidden' : ''}><Belt dan={c.dan} reduce={reduce} /></div>
-              {c.belt && <BeltClip b={c.belt} dan={c.dan} reduce={reduce} className="hidden lg:block" />}
-              <p className={`mt-4 text-lg leading-snug text-zinc-200 md:mt-6 md:text-2xl md:font-semibold md:leading-snug md:text-white ${c.belt ? '' : 'xl:text-[1.8rem] xl:leading-[1.3]'}`}>{c.lead.replace(/від 4 /, 'від 4\u00a0')}</p>
+              <Belt dan={c.dan} reduce={reduce} />
+              <p className={`mt-4 text-lg leading-snug text-zinc-200 md:mt-6 md:text-2xl md:font-semibold md:leading-snug md:text-white xl:text-[1.8rem] xl:leading-[1.3]`}>{c.lead.replace(/від 4 /, 'від 4\u00a0')}</p>
               <ul className="mt-4 grid grid-cols-2 gap-x-5 border-t border-white/15 md:mt-auto md:block lg:border-t-0 lg:pt-5">
                 <li className={`py-3 lg:border-t lg:border-white/15 lg:py-4 ${price && c.free ? '' : 'col-span-2'}`}>
                   {price
@@ -396,7 +396,6 @@ export default function CoachPage({ id }: { id: CoachPageData['id'] }) {
           <div>
             <Reveal><h2 className={H2}>{c.id === 'yeva' ? 'Про тренерку' : 'Про тренера'}</h2></Reveal>
             {c.about.map((t, i) => <Reveal key={t} delay={0.08 + i * 0.08}><p className={`mt-4 max-w-xl ${P} md:mt-6`}>{t}</p></Reveal>)}
-            {c.belt && <BeltClip b={c.belt} dan={c.dan} reduce={reduce} className="mt-6 lg:hidden" />}
           </div>
           <div className="self-center">
             {c.quote && (

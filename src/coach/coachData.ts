@@ -24,8 +24,8 @@ export type CoachPageData = {
   photoPhone: { ratio: string; position: string };
   /** збільшення фото на компʼютері, коли знизу в кадрі зайвий предмет */
   photoZoom?: string;
-  /** короткий ролик без обличчя: руки затягують пояс. Обличчя тільки зі справжніх фото */
-  belt?: { src: string; poster: string; alt: string };
+  /** зациклений ролик на першому екрані: голова зі справжнього фото, рухаються лише руки й пояс */
+  video?: { src: string; poster: string; position: string; ratioPhone: string };
   /** інше фото для маленької картки «Інші тренери», якщо на головному обличчя дрібне */
   cardPhoto?: { src: string; alt: string; position: string };
   /** повний список для schema.org і HTML для пошуковиків */
@@ -144,7 +144,7 @@ export const COACH_PAGES: CoachPageData[] = [
     photoPosition: '50% 20%',
     photoPhone: { ratio: '1 / 1', position: '50% 4%' },
     cardPhoto: { src: '/trenery/oleh-kramarenko-trener-karate-syrets.webp', alt: 'Олег Крамаренко з учнями й кубком чемпіонату Європи', position: '50% 30%' },
-    belt: { src: '/video/oleh-kramarenko-zatiahuie-poias.mp4', poster: '/trenery/oleh-kramarenko-poias.webp', alt: 'Олег Крамаренко затягує чорний пояс' },
+    video: { src: '/video/oleh-kramarenko-trener-karate-syrets.mp4', poster: '/trenery/oleh-kramarenko-video-poster.webp', position: '50% 35%', ratioPhone: '16 / 25' },
     facts: ['1 дан карате кіокушинкай', 'Чемпіон Європи', 'Чемпіон України', 'Майстер спорту', 'Готує дітей до українських і міжнародних турнірів'],
     factsShown: ['Майстер спорту', 'Готує дітей до українських і міжнародних турнірів'],
     wide: { src: '/trenery/oleh-kramarenko-z-uchniamy-karate.webp', alt: 'Олег Крамаренко з учнями на Сирці: четверо хлопців у кімоно бʼють прямий удар', title: 'Учні Олега', text: 'Новачки з білим поясом стоять поруч із призерами. З білого починали всі.', size: [2000, 1487] },
