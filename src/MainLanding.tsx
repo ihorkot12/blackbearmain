@@ -168,7 +168,7 @@ const DEFAULT_COACHES: any[] = [
     name: 'Єва Бреславець',
     role: 'Тренерка',
     bio: 'Веде заняття у британській школі англійською мовою. Сама виступає на міжнародних турнірах: у грудні 2026 року взяла бронзу на кубку клубів у Вільнюсі.',
-    photo: '/main/coach-yeva-breslavets.webp',
+    photo: '/trenery/yeva-breslavets-trenerka-karate.webp',
     achievements: ['1 дан кіокушинкай', 'Призерка чемпіонату Європи 2026', 'Чемпіонка України 2021, 2023, 2024, 2025', '3 місце, IPPON CUP 2026, Вільнюс'],
     place: 'Липки, вул. Драгомирова, 1. Виноградар, вул. Олександра Олеся, 6а',
     placeName: 'British International School Ukraine і дитячий центр «Місце знань»',

@@ -227,17 +227,18 @@ export const COACH_PAGES: CoachPageData[] = [
     area: 'Липки',
     dan: 1,
     lead: 'Призерка чемпіонату Європи 2026, чотириразова чемпіонка України. Тренує дітей від 4 років.',
-    photo: '/trenery/yeva-breslavets-udar-nohoiu.webp',
+    photo: '/trenery/yeva-breslavets-trenerka-karate.webp',
     photoSize: [1300, 1625],
-    photoAlt: 'Тренерка з карате на Липках і Виноградарі Єва Бреславець бʼє ногою вгору, Black Bear Dojo',
+    photoAlt: 'Єва Бреславець, тренерка з карате на Липках і Виноградарі, Black Bear Dojo',
     photoPosition: '50% 40%',
     photoPhone: { ratio: '4 / 5', position: '50% 50%' },
-    cardPhoto: { src: '/main/coach-yeva-breslavets.webp', alt: 'Єва Бреславець з кубком і медаллю IPPON CUP 2026', position: '36% 20%' },
+    cardPhoto: { src: '/trenery/yeva-breslavets-trenerka-karate.webp', alt: 'Єва Бреславець, тренерка Black Bear Dojo', position: '50% 12%' },
     facts: ['1 дан карате кіокушинкай', 'Призерка чемпіонату Європи 2026', 'Чемпіонка України 2021, 2023, 2024, 2025', '3 місце на IPPON CUP 2026, Вільнюс', 'У British International School веде заняття англійською'],
     factsShown: ['Призерка чемпіонату Європи 2026', 'Чемпіонка України 2021, 2023, 2024, 2025', '3 місце на IPPON CUP 2026, Вільнюс'],
     shotsTitle: 'Медалі й команда',
     shots: [
       { src: '/main/coach-yeva-breslavets.webp', alt: 'Єва Бреславець з кубком і медаллю IPPON CUP 2026 у Вільнюсі', title: 'IPPON CUP, Вільнюс', text: 'Третє місце на кубку клубів, грудень 2026.', position: '42% 20%', size: [1200, 900] },
+      { src: '/trenery/yeva-breslavets-udar-nohoiu.webp', alt: 'Єва Бреславець бʼє ногою вгору, кіокушинкай карате', title: 'Удар угору', text: 'Такого удару Єва вчить крок за кроком: спершу рівновага, потім висота.', size: [1300, 1625] },
       { src: '/trenery/yeva-breslavets-ihor-kotliarevskyi.webp', alt: 'Єва Бреславець та Ігор Котляревський, тренери Black Bear Dojo', title: 'Поруч з Ігорем', text: 'Ігор заснував клуб. Він відповість на дзвінок і підкаже групу.', size: [1000, 1261] }
     ],
     about: [
