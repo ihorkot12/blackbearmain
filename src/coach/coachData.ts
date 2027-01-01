@@ -233,6 +233,7 @@ export const COACH_PAGES: CoachPageData[] = [
     photoPosition: '26% 30%',
     photoPhone: { ratio: '4 / 5', position: '50% 50%' },
     cardPhoto: { src: '/trenery/yeva-breslavets-trenerka-karate.webp', alt: 'Єва Бреславець, тренерка Black Bear Dojo', position: '50% 12%' },
+    video: { src: '/video/yeva-breslavets-trenerka-karate.mp4', poster: '/trenery/yeva-breslavets-video-poster.webp', position: '36% 30%', ratioPhone: '4 / 5' },
     facts: ['1 дан карате кіокушинкай', 'Призерка чемпіонату Європи 2026', 'Чемпіонка України 2021, 2023, 2024, 2025', '3 місце на IPPON CUP 2026, Вільнюс', 'У British International School веде заняття англійською'],
     factsShown: ['Призерка чемпіонату Європи 2026', 'Чемпіонка України 2021, 2023, 2024, 2025', '3 місце на IPPON CUP 2026, Вільнюс'],
     shotsTitle: 'Медалі й команда',

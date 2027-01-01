@@ -1,3 +1,4 @@
+import { PageLoader } from './components/PageLoader';
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { homePath, isAppMode } from './lib/appMode';
 import AdminShop from './shop/AdminShop';
@@ -641,9 +642,7 @@ export const AdminPage = () => {
   })).filter(group => group.items.length > 0);
 
   if (!authChecked) return (
-    <div className="min-h-screen bg-[#050505] text-zinc-100 flex items-center justify-center">
-      <RefreshCw className="animate-spin text-red-600" size={48} />
-    </div>
+    <PageLoader />
   );
 
   return (

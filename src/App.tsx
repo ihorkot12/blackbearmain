@@ -4,6 +4,7 @@
  */
 
 import React, { useState, Suspense, lazy, useEffect } from 'react';
+import { PageLoader } from './components/PageLoader';
 import { Routes, Route, useLocation } from 'react-router-dom';
 
 const AdminPage = lazy(() => import('./Admin').then(m => ({ default: m.AdminPage })));
@@ -169,7 +170,7 @@ export default function App() {
       {/* у додатку реклами й стеження немає: так заявлено в App Store і Google Play */}
       {!isNative() && <PixelManager content={content} />}
       {isNative() && <AppLock />}
-      <Suspense fallback={<div className="min-h-screen bg-black flex items-center justify-center"><div className="w-8 h-8 border-4 border-red-600 border-t-transparent rounded-full animate-spin"></div></div>}>
+      <Suspense fallback={<PageLoader />}>
         <Routes>
           <Route path="/" element={<MainLanding initialContent={content} />} />
           <Route path="/app" element={<AppEntry />} />

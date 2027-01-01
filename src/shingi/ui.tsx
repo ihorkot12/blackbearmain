@@ -1,3 +1,4 @@
+import { PageLoader } from '../components/PageLoader';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { ApiError, sg } from './api';
 
@@ -100,9 +101,7 @@ export const Badge = ({ tone, children }: { tone: 'gold' | 'red' | 'green' | 'gr
 };
 
 export const Spinner = () => (
-  <div className="flex min-h-[40vh] items-center justify-center">
-    <div className="h-8 w-8 animate-spin rounded-full border-4 border-[#A3101A] border-t-transparent" />
-  </div>
+  <PageLoader full={false} />
 );
 
 /** Шрифти лендингу, noindex і назва вкладки — сторінки приватні. */
