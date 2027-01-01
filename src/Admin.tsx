@@ -42,7 +42,7 @@ import { Leads } from './admin/Leads';
 import { Journal, Notifications, Registrations } from './admin/Journals';
 import { clearMarks, dropMarks, keepMarks, pendingFor, usePendingMarks } from './admin/pendingMarks';
 import { PasswordDialog } from './components/PasswordDialog';
-import { RatingScreen } from './admin/RatingScreen';
+import { GameRating, RatingScreen } from './admin/RatingScreen';
 import { CoachRequestsPanel, useAbsences } from './admin/CoachRequests';
 import { AdminHome } from './admin/Home';
 import { EventsManager } from './admin/Events';
@@ -949,7 +949,7 @@ export const AdminPage = () => {
               {activeTab === 'today' && <TodayTraining onOpen={handleQuickAction} initialAction={initialAction} onActionComplete={() => setInitialAction(null)} />}
               {activeTab === 'attendance' && <AttendanceEditor role={role} coachId={coachId} initialAction={initialAction} onActionComplete={() => setInitialAction(null)} />}
               {activeTab === 'notifications' && <Notifications />}
-              {activeTab === 'rating' && <RatingScreen manager={role === 'manager'} />}
+              {activeTab === 'rating' && <><RatingScreen manager={role === 'manager'} />{role !== 'coach' && <GameRating />}</>}
               {activeTab === 'rank_management' && <RankManagement initialAction={initialAction} onActionComplete={() => setInitialAction(null)} />}
               {activeTab === 'homework' && <HomeworkCoachModule role={role} coachId={coachId} />}
               {activeTab === 'manual' && <KarateManual audience={role === 'coach' ? 'coach' : 'admin'} />}

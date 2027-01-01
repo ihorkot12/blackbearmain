@@ -29,6 +29,7 @@ import {
   type HomeworkLibraryExercise,
 } from './_homeworkLibrary.js';
 import shingiHandler from './_shingi/handler.js';
+import { registerGameRoutes } from './_shared/game.js';
 import { registerShopRoutes } from './_shop/routes.js';
 import { getVapidKeys, savePushSubscription, deletePushSubscription, sendPushToParticipant } from './_shared/web-push.js';
 import { nativeEndpoint, nativePushReady, validNativeToken } from './_shared/native-push.js';
@@ -4777,6 +4778,7 @@ async function startServer() {
 
   // Магазин мерчу (сайт і додаток)
   registerShopRoutes({ app, pool, requireAuth, requireAdmin, sendTelegramMessage, verifyToken: verifyAuthToken });
+  registerGameRoutes({ app, pool, secret: SESSION_SECRET, requireStaff });
   registerParticipantTools({ app, pool, requireStaff, requireAdmin, getParentParticipantId, getParentFamilyParticipantIds, logAuditAction });
   registerPaymentsAndAbsence({
     app, pool, requireStaff, getParentParticipantId, getParentFamilyParticipantIds, logAuditAction,

@@ -49,7 +49,7 @@ const MAY: Array<[string, RegExp]> = ([
   ['GET', '/api/admin/lesson-plans'], ['GET', '/api/admin/handbook'],
   ['GET', '/api/ratings'], ['POST', '/api/attendance'], ['POST', '/api/payments'], ['DELETE', `/api/payments/${ID}`],
   ['GET', '/api/admin/club-requests'], ['PATCH', `/api/admin/(cash-claims|illness-requests)/${ID}`], ['GET', `/api/admin/illness-requests/${ID}/file`],
-  ['GET', '/api/admin/journey'], ['PUT', `/api/admin/journey/${ID}`], ['GET|POST', '/api/admin/roster'], ['DELETE', `/api/admin/roster/${ID}`],
+  ['GET', '/api/admin/journey'], ['PUT', `/api/admin/journey/${ID}`], ['GET|POST', '/api/admin/roster'], ['GET', '/api/game/players'], ['POST', '/api/game/players/hide'], ['DELETE', `/api/admin/roster/${ID}`],
 ] as Array<[string, string]>).map(([m, p]) => [m, new RegExp(`^${p}/?$`)]);
 export const managerMay = (method: string, path: string) => MAY.some(([m, p]) => m.split('|').includes(method.toUpperCase() === 'HEAD' ? 'GET' : method.toUpperCase()) && p.test(path));
 

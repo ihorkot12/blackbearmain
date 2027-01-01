@@ -164,3 +164,36 @@ export const RatingScreen = ({ manager = false }: { manager?: boolean }) => {
     </div>
   );
 };
+
+/** Рейтинг гри «Шлях Куми»: імена вигадують діти, тому невдале можна прибрати з сайту. */
+export const GameRating = () => {
+  const [rows, setRows] = useState<any[] | null>(null);
+  const [error, setError] = useState('');
+  const headers = { Authorization: `Bearer ${localStorage.getItem('admin_token')}`, 'Content-Type': 'application/json' };
+  const load = () => fetch('/api/game/players', { headers }).then((r) => { if (!r.ok) throw new Error(); return r.json(); }).then((d) => { setRows(d); setError(''); }).catch(() => setError('Не вдалося завантажити рейтинг гри.'));
+  useEffect(() => { load(); }, []);
+  const hide = async (r: any) => {
+    const ok = await fetch('/api/game/players/hide', { method: 'POST', headers, body: JSON.stringify({ id: r.id, hidden: !r.hidden }) }).then((x) => x.ok).catch(() => false);
+    if (ok) load(); else setError('Не вдалося зберегти. Спробуйте ще раз.');
+  };
+  if (!error && rows && !rows.length) return null;
+  return (
+    <section className="rounded-3xl border border-white/10 bg-zinc-900/50 p-5 md:p-6" aria-label="Рейтинг гри">
+      <h3 className="text-xl font-bold">Гра «Шлях Куми»</h3>
+      <p className="mt-1 text-zinc-400">Імена вигадують гравці. Невдале імʼя можна прибрати з рейтингу на сайті.</p>
+      {error && <p role="alert" className="mt-3 text-red-400">{error}</p>}
+      {!rows && !error && <p className="mt-3 text-zinc-400">Завантажуємо…</p>}
+      {!!rows?.length && (
+        <ul className="mt-4 divide-y divide-white/10">
+          {rows.map((r) => (
+            <li key={r.id} className="flex flex-wrap items-center gap-x-4 gap-y-2 py-3">
+              <span className={`min-w-0 flex-1 truncate font-bold ${r.hidden ? 'text-zinc-500 line-through' : ''}`}>{r.name}</span>
+              <span className="text-sm tabular-nums text-zinc-400">тиждень {r.week ?? 0}, найкраще {r.score ?? 0}, забігів {r.runs}</span>
+              <button type="button" onClick={() => hide(r)} className="min-h-11 rounded-xl border border-white/15 px-4 text-sm font-bold hover:bg-white/5">{r.hidden ? 'Повернути' : 'Прибрати'}</button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+};
