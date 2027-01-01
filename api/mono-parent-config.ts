@@ -6,6 +6,7 @@ import { parseFeePercent } from './_shared/card-fee.js';
 import { sendPushToParticipant, sendPushToStaffOf } from './_shared/web-push.js';
 import { createCashClaim, getMonthlyDue, monthLabel } from './_shared/billing.js';
 import { getRating, periodRange, type RatingPeriod } from './_shared/points.js';
+import { verifyWebAppInitData } from './_shingi/auth.js';
 import { buildParentCardHtml, widgetFits, widgetsEnabled, type ParentCardKid } from './_shared/tg-widgets.js';
 
 const { Pool } = pkg;
@@ -498,13 +499,64 @@ async function callParentTelegram(method: string, payload?: Record<string, any>)
   return callTelegramToken(getParentBotToken(), method, payload);
 }
 
+/**
+ * В особистому чаті кнопки кабінету й гри відкриваються просто в Telegram, без переходу в браузер.
+ * У групах Telegram такі кнопки забороняє, тому там лишається звичайне посилання.
+ */
+function toMiniApp(chatId: string, markup: any) {
+  if (!markup?.inline_keyboard || String(chatId).startsWith('-')) return markup;
+  const base = getPortalBaseUrl();
+  return {
+    ...markup,
+    inline_keyboard: markup.inline_keyboard.map((row: any[]) => row.map((button: any) => {
+      const url = String(button.url || '');
+      if (url !== `${base}/gra` && !/^\/parent(\?|$)/.test(url.startsWith(base) ? url.slice(base.length) : '')) return button;
+      const { url: _url, ...rest } = button;
+      return { ...rest, web_app: { url: url.replace(`${base}/parent`, `${base}/tg`) } };
+    })),
+  };
+}
+
+let botMenuReady: Promise<void> | null = null;
+/** Кнопка біля поля вводу і список команд бота. Раз на запуск функції, лише якщо щось змінилось. */
+function ensureParentBotMenu() {
+  if (!getParentBotToken() || process.env.VERCEL_ENV !== 'production') return Promise.resolve();
+  botMenuReady ||= (async () => {
+    const url = `${getPortalBaseUrl()}/tg`;
+    const now: any = await callParentTelegram('getChatMenuButton');
+    if (now.ok && now.result?.web_app?.url !== url) {
+      await callParentTelegram('setChatMenuButton', { menu_button: { type: 'web_app', text: 'Кабінет', web_app: { url } } });
+    }
+    const commands = [
+      { command: 'gra', description: 'Грати: біг Куми' },
+      { command: 'cabinet', description: 'Кабінет і реєстрація' },
+      { command: 'menu', description: 'Меню' },
+      { command: 'stop', description: 'Вимкнути сповіщення' },
+    ];
+    const old: any = await callParentTelegram('getMyCommands', { scope: { type: 'all_private_chats' } });
+    if (old.ok && JSON.stringify((old.result || []).map((c: any) => [c.command, c.description])) !== JSON.stringify(commands.map((c) => [c.command, c.description]))) {
+      await callParentTelegram('setMyCommands', { commands, scope: { type: 'all_private_chats' } });
+    }
+    if (!now.ok) botMenuReady = null;
+  })().catch((error) => { botMenuReady = null; console.warn('Bot menu setup failed:', error?.message); });
+  return botMenuReady;
+}
+
+const welcomeKeyboard = () => {
+  const base = getPortalBaseUrl();
+  return inlineRowsKeyboard([
+    [{ text: 'Увійти або зареєструватись', url: `${base}/parent` }],
+    [{ text: 'Грати', url: `${base}/gra` }],
+  ]);
+};
+
 async function sendParentTelegram(chatId: string, text: string, replyMarkup?: any) {
   return callParentTelegram('sendMessage', {
     chat_id: chatId,
     text: text.length > 3900 ? `${text.slice(0, 3880)}...` : text,
     parse_mode: 'HTML',
     disable_web_page_preview: true,
-    reply_markup: replyMarkup,
+    reply_markup: toMiniApp(chatId, replyMarkup),
   });
 }
 
@@ -1112,7 +1164,7 @@ function mainReplyKeyboard() {
     keyboard: [
       [{ text: 'Картка' }, { text: 'Розклад' }],
       [{ text: 'Оплата' }, { text: 'Домашні завдання' }],
-      [{ text: 'Зв’язок з тренером' }, { text: 'Ще' }],
+      [{ text: 'Зв’язок з тренером' }, { text: 'Грати' }, { text: 'Ще' }],
     ],
     resize_keyboard: true,
     is_persistent: true,
@@ -1178,7 +1230,7 @@ async function sendTelegramSocialLinks(chatId: string) {
 async function requireTelegramConnection(chatId: string) {
   const ids = await getParticipantIdsForChat(chatId);
   if (ids.length > 0) return ids;
-  await sendParentTelegram(chatId, 'Telegram ще не підключено до кабінету. Відкрийте кабінет учасника на сайті та натисніть “Підключити Telegram”.');
+  await sendParentTelegram(chatId, 'Цей Telegram ще не підключено до кабінету. Натисніть кнопку нижче й увійдіть або зареєструйтесь: далі все відкриватиметься тут.', welcomeKeyboard());
   return [];
 }
 
@@ -1701,13 +1753,19 @@ async function handleTelegramCallback(chatId: string, data: string, callbackQuer
   await sendTelegramMenu(chatId, 'Оновив меню.');
 }
 
+async function sendTelegramGame(chatId: string) {
+  await sendParentTelegram(chatId, '<b>Біг Куми</b>\nБіжи, стрибай, пригинайся і бий. Рейтинг спільний із сайтом.', inlineUrlKeyboard('Грати', `${getPortalBaseUrl()}/gra`));
+}
+
 async function handleTelegramMessage(chatId: string, text: string, from: any) {
   const normalized = String(text || '').trim();
   if (normalized.startsWith('/start')) {
     const [, rawToken] = normalized.split(/\s+/, 2);
     const token = String(rawToken || '').trim();
+    if (token === 'gra') return sendTelegramGame(chatId);
     if (!token) {
-      await sendParentTelegram(chatId, 'Вітаю! Щоб підключити Telegram, відкрийте персональне посилання з кабінету учасника.');
+      if ((await getParticipantIdsForChat(chatId)).length > 0) return sendTelegramMenu(chatId, 'Вітаю! Telegram уже підключено до кабінету.');
+      await sendParentTelegram(chatId, 'Вітаю в Black Bear Dojo! Тут можна записати дитину, бачити розклад, оплату й завдання, отримувати сповіщення. А ще пограти в біг Куми.', welcomeKeyboard());
       return;
     }
     const consumed = await consumeTelegramStartToken(token);
@@ -1732,6 +1790,7 @@ async function handleTelegramMessage(chatId: string, text: string, from: any) {
     return;
   }
 
+  if (normalized === 'Грати' || normalized === '/gra') return sendTelegramGame(chatId);
   if (normalized === '/menu' || normalized === 'Меню') return sendTelegramMenu(chatId);
   if (normalized === 'Картка' || normalized === 'Мої діти / Мій профіль' || normalized === '/card') return sendTelegramProfile(chatId);
   if (normalized === 'Ще' || normalized === '/more') return sendTelegramMore(chatId);
@@ -1744,7 +1803,7 @@ async function handleTelegramMessage(chatId: string, text: string, from: any) {
   if (normalized === 'Зв’язок з тренером' || normalized === "Зв'язок з тренером" || normalized === '/coach') return sendTelegramCoachContact(chatId);
   if (normalized === 'Instagram' || normalized === 'Facebook' || normalized === 'Соцмережі' || normalized === '/social') return sendTelegramSocialLinks(chatId);
   if (normalized === 'Сповіщення') return sendTelegramNotifications(chatId);
-  if (normalized === 'Відкрити кабінет') {
+  if (normalized === 'Відкрити кабінет' || normalized === '/cabinet') {
     await sendParentTelegram(chatId, 'Кабінет BLACK BEAR DOJO:', await inlineUrlWithSocialKeyboard('Відкрити кабінет', `${getPortalBaseUrl()}/parent`));
     return;
   }
@@ -1766,6 +1825,7 @@ async function handleTelegramWebhook(req: any, res: any) {
 
   try {
     await ensureTelegramMessagingSchema();
+    await ensureParentBotMenu();
     const update = await readJsonBody(req);
     const message = update?.message || update?.callback_query?.message;
     const chatIdRaw = message?.chat?.id;
@@ -1785,12 +1845,70 @@ async function handleTelegramWebhook(req: any, res: any) {
   }
 }
 
+const AUTH_TOKEN_TTL_SECONDS = 60 * 60 * 24 * 30;
+function createParentToken(participantId: number, accessId: number | null) {
+  const now = Math.floor(Date.now() / 1000);
+  const encoded = Buffer.from(JSON.stringify({ sub: String(participantId), role: 'parent', accessId, iat: now, exp: now + AUTH_TOKEN_TTL_SECONDS })).toString('base64url');
+  return `${AUTH_TOKEN_PREFIX}.${encoded}.${signAuthTokenPayload(encoded)}`;
+}
+
+/**
+ * Кабінет усередині Telegram. Підпис Telegram доводить, чий це акаунт.
+ * auth: якщо акаунт уже підключений до кабінету, входимо без пароля.
+ * link: батько щойно увійшов паролем або зареєструвався, підключаємо цей Telegram до сповіщень.
+ */
+async function handleTelegramWebApp(req: any, res: any, action: 'auth' | 'link') {
+  if (req.method !== 'POST') {
+    res.setHeader('Allow', 'POST');
+    return res.status(405).json({ error: 'Method not allowed' });
+  }
+  if (!pool) return res.status(500).json({ error: 'Database not configured' });
+  const body = await readJsonBody(req);
+  const checked = verifyWebAppInitData(String(body?.initData || ''), getParentBotToken() || '');
+  if (!checked.ok) return res.status(401).json({ error: 'Telegram не підтвердив вхід. Закрийте вікно і відкрийте його з бота ще раз.' });
+  const user = checked.data;
+  const chatId = String(user.id);
+  try {
+    await ensureTelegramMessagingSchema();
+    if (action === 'link') {
+      const parent = await getRequestUser(req);
+      if (!parent || parent.role !== 'parent') return res.status(401).json({ error: 'Спершу увійдіть у кабінет' });
+      const known = await pool.query('SELECT 1 FROM telegram_subscriptions WHERE participant_id = $1 AND telegram_chat_id = $2 LIMIT 1', [parent.id, chatId]);
+      // Якщо сповіщення вимкнули самі, вхід у кабінет їх назад не вмикає.
+      if (known.rows[0]) return res.status(200).json({ ok: true, already: true });
+      await connectTelegramChat({ participantId: parent.id, accessId: parent.accessId ?? null, chatId, user });
+      await sendTelegramMenu(chatId, 'Telegram підключено до кабінету Black Bear Dojo. Сюди приходитимуть завдання, оплата, повідомлення тренера й важливі оголошення.');
+      return res.status(200).json({ ok: true });
+    }
+    const { rows } = await pool.query(
+      `SELECT ts.participant_id, ts.access_id, p.name
+         FROM telegram_subscriptions ts
+         JOIN participants p ON p.id = ts.participant_id
+         LEFT JOIN participant_accesses pa ON pa.id = ts.access_id
+        WHERE ts.telegram_chat_id = $1 AND ts.telegram_user_id = $1 AND ts.enabled = TRUE
+          AND (ts.access_id IS NULL OR pa.can_login = TRUE)
+        ORDER BY ts.connected_at DESC LIMIT 1`,
+      [chatId]
+    );
+    if (!rows[0]) return res.status(200).json({ connected: false });
+    return res.status(200).json({
+      connected: true,
+      name: rows[0].name,
+      token: createParentToken(Number(rows[0].participant_id), rows[0].access_id ? Number(rows[0].access_id) : null),
+    });
+  } catch (error) {
+    console.error('Telegram web app failed:', error);
+    return res.status(500).json({ error: 'Не вдалося відкрити кабінет. Спробуйте ще раз.' });
+  }
+}
+
 async function handleTelegramBotInfo(req: any, res: any) {
   if (req.method !== 'GET') {
     res.setHeader('Allow', 'GET');
     return res.status(405).json({ error: 'Method not allowed' });
   }
 
+  await ensureParentBotMenu();
   const botUsername = getParentBotUsername();
   res.setHeader('Cache-Control', 'public, max-age=300');
   return res.status(200).json({ botUsername, username: botUsername });
@@ -1871,6 +1989,8 @@ export default async function handler(req: any, res: any) {
 
   const mode = clean(getQuery(req).mode);
   if (mode === 'telegram-webhook-status') return handleTelegramWebhookStatus(req, res);
+  if (mode === 'telegram-webapp-auth') return handleTelegramWebApp(req, res, 'auth');
+  if (mode === 'telegram-webapp-link') return handleTelegramWebApp(req, res, 'link');
   if (mode === 'telegram-bot-info') return handleTelegramBotInfo(req, res);
   if (mode === 'telegram-parent-webhook') return handleTelegramWebhook(req, res);
   if (mode === 'messages' || mode === 'message-list') return handleMessages(req, res);

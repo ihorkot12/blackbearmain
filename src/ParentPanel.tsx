@@ -1,3 +1,4 @@
+import { isTelegram, telegramLink } from './lib/telegram';
 import { PageLoader } from './components/PageLoader';
 import { PasswordDialog } from './components/PasswordDialog';
 import React, { useState, useEffect } from 'react';
@@ -485,8 +486,15 @@ const ParentPanel = () => {
     localStorage.removeItem('parent_token');
     localStorage.removeItem('parent_name');
     await parentFetch('/api/auth/logout', { method: 'POST' });
-    window.location.href = homePath();
+    try { sessionStorage.setItem('tgOut', '1'); } catch { /* приватний режим */ }
+    window.location.href = isTelegram() ? '/tg' : homePath();
   };
+
+  // Кабінет відкрито всередині Telegram: після першого входу підключаємо цей чат до сповіщень.
+  useEffect(() => {
+    if (!participant?.id) return;
+    telegramLink().then((fresh) => { if (fresh) toast.success('Telegram підключено. Сповіщення приходитимуть у чат з ботом.'); });
+  }, [participant?.id]);
 
   const handleConnectTelegram = async () => {
     if (!participant || isConnectingTelegram) return;

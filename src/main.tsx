@@ -8,6 +8,9 @@ import { inject } from '@vercel/analytics';
 import './index.css';
 
 import { isNative, startNative } from './native/bridge';
+import { startTelegram } from './lib/telegram';
+
+startTelegram();
 
 if (isNative()) startNative();
 else inject();
