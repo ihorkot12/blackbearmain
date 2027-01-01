@@ -3,6 +3,7 @@
  * Ключі: сторінка залу тримає «карате сирець», сторінка тренера «тренер з карате на Сирці», щоб вони не заважали одна одній.
  * Розклад і ціна на екрані беруться з адмінки, тут запасні значення.
  */
+export type CoachVideo = { src: string; poster: string; position: string };
 export type CoachGroup = { name: string; days: string; time?: string; note?: string };
 export type CoachPageData = {
   id: 'ihor' | 'oleh' | 'yeva';
@@ -25,7 +26,9 @@ export type CoachPageData = {
   /** збільшення фото на компʼютері, коли знизу в кадрі зайвий предмет */
   photoZoom?: string;
   /** зациклений ролик на першому екрані: голова зі справжнього фото, рухаються лише руки й пояс */
-  video?: { src: string; poster: string; position: string; ratioPhone: string };
+  video?: CoachVideo & { ratioPhone: string };
+  /** Другий ролик, у блоці «Про тренера» */
+  clip?: CoachVideo & { alt: string };
   /** інше фото для маленької картки «Інші тренери», якщо на головному обличчя дрібне */
   cardPhoto?: { src: string; alt: string; position: string };
   /** повний список для schema.org і HTML для пошуковиків */
@@ -234,6 +237,7 @@ export const COACH_PAGES: CoachPageData[] = [
     photoPhone: { ratio: '4 / 5', position: '50% 50%' },
     cardPhoto: { src: '/trenery/yeva-breslavets-trenerka-karate.webp', alt: 'Єва Бреславець, тренерка Black Bear Dojo', position: '50% 12%' },
     video: { src: '/video/yeva-breslavets-trenerka-karate.mp4', poster: '/trenery/yeva-breslavets-video-poster.webp', position: '36% 30%', ratioPhone: '4 / 5' },
+    clip: { src: '/video/yeva-breslavets-priamyi-udar.mp4', poster: '/trenery/yeva-breslavets-priamyi-udar-poster.webp', position: '50% 40%', alt: 'Єва Бреславець показує прямий удар' },
     facts: ['1 дан карате кіокушинкай', 'Призерка чемпіонату Європи 2026', 'Чемпіонка України 2021, 2023, 2024, 2025', '3 місце на IPPON CUP 2026, Вільнюс', 'У British International School веде заняття англійською'],
     factsShown: ['Призерка чемпіонату Європи 2026', 'Чемпіонка України 2021, 2023, 2024, 2025', '3 місце на IPPON CUP 2026, Вільнюс'],
     shotsTitle: 'Медалі й команда',

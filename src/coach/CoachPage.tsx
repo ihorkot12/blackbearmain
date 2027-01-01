@@ -9,7 +9,7 @@ import { clubGraph } from '../lib/structuredData';
 import { trackLeadIntent } from '../lib/leadTracking';
 import { startEngagementTracking } from '../lib/engagement';
 import { Button, CARD, CONTAINER, Divider, EASE, H2, H3, HAIRLINE, Mark, Reveal } from '../components/landing-ui';
-import { COACH_PAGES, coachGraph, type CoachGroup, type CoachPageData } from './coachData';
+import { COACH_PAGES, coachGraph, type CoachGroup, type CoachPageData, type CoachVideo } from './coachData';
 import { RouteCard } from '../components/RouteCard';
 import { CoachLeadForm } from './CoachLeadForm';
 
@@ -52,8 +52,8 @@ const Belt = ({ dan, reduce }: { dan: number; reduce: boolean | null }) => (
   </div>
 );
 
-/** Ролик на першому екрані: грає лише коли його видно, без звуку */
-const HeroVideo = ({ c, reduce }: { c: CoachPageData; reduce: boolean | null }) => {
+/** Ролик: грає лише коли його видно, без звуку */
+const LoopVideo = ({ v: d, label, reduce }: { v: CoachVideo; label: string; reduce: boolean | null }) => {
   const video = useRef<HTMLVideoElement | null>(null);
   useEffect(() => {
     const v = video.current;
@@ -64,9 +64,9 @@ const HeroVideo = ({ c, reduce }: { c: CoachPageData; reduce: boolean | null }) 
     return () => io.disconnect();
   }, [reduce]);
   return (
-    <video ref={video} poster={c.video!.poster} aria-label={c.photoAlt} muted loop playsInline preload="metadata" disablePictureInPicture
-      className="absolute inset-0 h-full w-full object-cover" style={{ objectPosition: c.video!.position }}
-    ><source src={c.video!.src} type="video/mp4" /></video>
+    <video ref={video} poster={d.poster} aria-label={label} muted loop playsInline preload="metadata" disablePictureInPicture
+      className="absolute inset-0 h-full w-full object-cover" style={{ objectPosition: d.position }}
+    ><source src={d.src} type="video/mp4" /></video>
   );
 };
 
@@ -91,7 +91,7 @@ const Portrait = ({ c, reduce }: { c: CoachPageData; reduce: boolean | null }) =
           animate={{ clipPath: 'inset(0 0 0% 0 round 28px)' }}
           transition={{ duration: 1.1, delay: 0.1, ease: EASE }}
         >
-          {c.video ? <HeroVideo c={c} reduce={reduce} /> : (
+          {c.video ? <LoopVideo v={c.video} label={c.photoAlt} reduce={reduce} /> : (
           <motion.img
             src={c.photo} alt={c.photoAlt} width={c.photoSize[0]} height={c.photoSize[1]} fetchPriority="high" decoding="async"
             className="h-full w-full object-cover object-[var(--pos-phone)] md:object-[var(--pos)] lg:absolute lg:inset-x-0 lg:top-0 lg:h-[var(--zoom)]"
@@ -318,6 +318,16 @@ export default function CoachPage({ id }: { id: CoachPageData['id'] }) {
   const start = (cta: string) => () => { if (!intent.current) track(cta); };
   const others = COACH_PAGES.filter((x) => x.id !== c.id);
   const [first, last] = c.name.split(' ');
+  const facts = (
+    <ul>
+      {c.factsShown.map((f, i) => (
+        <motion.li key={f} className="relative flex items-center gap-4 py-3.5 text-lg font-bold leading-snug text-white md:py-4 md:text-xl" initial={reduce ? false : { opacity: 0, x: 40 }} whileInView={{ opacity: 1, x: 0 }} viewport={{ once: true, margin: '-60px' }} transition={{ duration: 0.6, delay: i * 0.09, ease: EASE }}>
+          <Medal size={24} className="shrink-0 text-[#e9bd55]" aria-hidden />{f}
+          {i < c.factsShown.length - 1 && <motion.span aria-hidden className="absolute inset-x-0 bottom-0 h-px origin-left bg-white/15" initial={reduce ? false : { scaleX: 0 }} whileInView={{ scaleX: 1 }} viewport={{ once: true }} transition={{ duration: 0.8, delay: 0.1 + i * 0.09, ease: EASE }} />}
+        </motion.li>
+      ))}
+    </ul>
+  );
 
   return (
     <div className="min-h-screen overflow-x-clip bg-black font-sans text-zinc-100 antialiased selection:bg-red-600 selection:text-white">
@@ -396,21 +406,20 @@ export default function CoachPage({ id }: { id: CoachPageData['id'] }) {
           <div>
             <Reveal><h2 className={H2}>{c.id === 'yeva' ? 'Про тренерку' : 'Про тренера'}</h2></Reveal>
             {c.about.map((t, i) => <Reveal key={t} delay={0.08 + i * 0.08}><p className={`mt-4 max-w-xl ${P} md:mt-6`}>{t}</p></Reveal>)}
+            {c.clip && <div className="mt-5 md:mt-8">{facts}</div>}
           </div>
           <div className="self-center">
+            {c.clip && (
+              <div className="relative mx-auto aspect-[4/5] w-full max-w-[460px] md:mr-0 overflow-hidden rounded-[28px] border border-white/10 bg-zinc-950">
+                <LoopVideo v={c.clip} label={c.clip.alt} reduce={reduce} />
+              </div>
+            )}
             {c.quote && (
               <Reveal delay={0.1}>
                 <blockquote className="mb-3 max-w-lg border-l-2 border-red-600 pl-5 text-xl font-semibold leading-snug text-white md:mb-6 md:text-2xl md:leading-snug">{c.quote}</blockquote>
               </Reveal>
             )}
-            <ul>
-              {c.factsShown.map((f, i) => (
-                <motion.li key={f} className="relative flex items-center gap-4 py-3.5 text-lg font-bold leading-snug text-white md:py-4 md:text-xl" initial={reduce ? false : { opacity: 0, x: 40 }} whileInView={{ opacity: 1, x: 0 }} viewport={{ once: true, margin: '-60px' }} transition={{ duration: 0.6, delay: i * 0.09, ease: EASE }}>
-                  <Medal size={24} className="shrink-0 text-[#e9bd55]" aria-hidden />{f}
-                  {i < c.factsShown.length - 1 && <motion.span aria-hidden className="absolute inset-x-0 bottom-0 h-px origin-left bg-white/15" initial={reduce ? false : { scaleX: 0 }} whileInView={{ scaleX: 1 }} viewport={{ once: true }} transition={{ duration: 0.8, delay: 0.1 + i * 0.09, ease: EASE }} />}
-                </motion.li>
-              ))}
-            </ul>
+            {!c.clip && facts}
           </div>
         </div>
       </section>
