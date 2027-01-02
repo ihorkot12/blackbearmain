@@ -36,7 +36,7 @@ const J=1.27,C=.96,G=.68;
 const tsuki=(h,x=0)=>({hR:[-x,h,.56],eR:[-.5,-1,0]}),tsukiL=(h,x=0)=>({hL:[x,h,.56],eL:[.5,-1,0]});
 const RY=[.35,st('kihon')];
 const A={};
-const STR={fudo:1,yoi:1,heiko:1,musubi:2,heisoku:2},stepS=(n,a,b)=>{const u=(f,t,k)=>[lerp(f[0],t[0],k),.13,lerp(f[2],t[2],k)];return[[.01,a],[.5,a],[.2,P(a,{fL:u(a.fL,b.fL,.6),tL:b.tL})],[.18,P(a,{fL:b.fL,tL:b.tL})],[.2,P(a,{fL:b.fL,tL:b.tL,fR:u(a.fR,b.fR,.6),tR:b.tR,hR:mixv(a.hR,b.hR,.5),hL:mixv(a.hL,b.hL,.5),eR:b.eR,eL:b.eL})],[.24,b],[2.2,b]]},stance=(n)=>STR[n]?stepS(n,st(STR[n]===1?'musubi':'fudo'),st(n)):[[.01,st('fudo')],[.5,st('fudo',{hip:[0,.66,0]})],[.45,st(n)],[2.2,st(n)]];
+const STR={fudo:1,yoi:1,heiko:1,musubi:2,heisoku:2},stepS=(n,a,b)=>{const u=(f,t,k)=>[lerp(f[0],t[0],k),.13,lerp(f[2],t[2],k)];return[[.01,a],[.5,a],[.2,P(a,{fL:u(a.fL,b.fL,.6),tL:b.tL})],[.18,P(a,{fL:b.fL,tL:b.tL})],[.2,P(a,{fL:b.fL,tL:b.tL,fR:u(a.fR,b.fR,.6),tR:b.tR,hR:mixv(a.hR,b.hR,.5),hL:mixv(a.hL,b.hL,.5),eR:b.eR,eL:b.eL})],[.24,b],[2.2,b]]},stance=(n)=>STR[n]?stepS(n,st(STR[n]===1?'musubi':'fudo'),st(n)):[[.01,st('fudo')],[.5,st('fudo',{hip:[0,.66,0]})],[.45,st(n)],[2.2,st(n)]],hldS=s=>{const b=s[s.length-1][1];s.h=s.length-1;s.push([1.7,P(b,{hip:[b.hip[0],b.hip[1]-.007,b.hip[2]]})],[1.7,b]);return s};
 for(const n of['yoi','fudo','musubi','sanchin','kokutsu','kiba'])A[n]=stance(n);A.zenkutsu=stance('zenL');A.zenkutsu[3][1]=A.zenkutsu[2][1];
 A.kiba.push([.4,st('kiba',{yaw:0})]);
 const both=h=>[RY,[.18,st('kihon',{hR:[-.1,h,.54],hL:[.1,h,.54],eR:[-.5,-1,0],eL:[.5,-1,0],m:1}),'hands',h],[.7,st('kihon',{hR:[-.1,h,.54],hL:[.1,h,.54],eR:[-.5,-1,0],eL:[.5,-1,0]})],[.4,st('kihon')],[.5,st('kihon')]];
@@ -100,7 +100,7 @@ const SIT={hip:[0,.2,-.2],lean:-.3,fR:[-.24,.1,.38],fL:[.24,.1,.38],tR:[-.3,1,.2
 A.fall=[[.18,st('guard',{roll:.2,hR:[-.6,1.2,.1],hL:[.6,1.2,.1],op:1})],[.18,st('guard',{roll:-.22,hR:[-.6,1.3,.1],hL:[.6,1.1,.1],op:1})],[.3,P(SIT),'x',.1],[1.3,P(SIT,{head:[0,.35]})],[.3,P(SIT,{head:[0,-.35],eye:0})],[.6,P(SIT)],[.6,st('fudo')],[.5,st('fudo')]];
 A.think=[[.4,st('fudo',{hR:[-.16,1.42,.2],eR:[-1,-.4,.2],head:[0,.35],op:1})],[.25,st('fudo',{hR:[-.2,1.48,.14],eR:[-1,-.4,.2],head:[.05,.35],op:1})],[.25,st('fudo',{hR:[-.16,1.42,.2],eR:[-1,-.4,.2],head:[0,.35],op:1})],[.6,st('fudo')]];
 A.win=[[.25,st('fudo',{hip:[0,.62,0],hR:[-.3,.8,.1],hL:[.3,.8,.1]})],[.2,st('fudo',{root:[0,.28,0],hip:[0,.78,0],hR:[-.4,1.5,.05],hL:[.4,1.5,.05],eR:[-1,0,0],eL:[1,0,0],m:1,fR:[-.2,.16,-.05],fL:[.2,.16,-.05]}),'x',1.4],[.22,st('fudo',{hip:[0,.64,0],hR:[-.4,1.4,.05],hL:[.4,1.4,.05],eR:[-1,0,0],eL:[1,0,0]})],[.5,st('fudo',{hR:[-.4,1.45,.05],hL:[.4,1.45,.05],eR:[-1,0,0],eL:[1,0,0]})],[.4,st('fudo')]];
-A.idle=[[1.2,st('fudo')],[1.2,st('fudo',{hip:[0,.833,0]})]];
+for(const n of['yoi','fudo','musubi','sanchin','kokutsu','kiba','zenkutsu'])hldS(A[n]);A.idle=[[1.2,st('fudo')],[1.2,st('fudo',{hip:[0,.833,0]})]];
 
 /* ---------- 6–1 кю: стійки, удари, блоки, стрибки ---------- */
 /* wr згин запʼястя, rol поворот кисті, fk які пальці виставлені вперед: усе для правої руки, друге число для лівої */
@@ -114,7 +114,7 @@ heiko:{...S.fudo,tR:[0,0,1],tL:[0,0,1]},
 uhachi:{fR:[-.24,.07,0],fL:[.24,.07,0],tR:[.62,0,.8],tL:[-.62,0,.8],kR:[.1,0,1],kL:[-.1,0,1],hip:[0,.72,0],...LOW},
 kake:{hip:[-.03,.64,.06],fR:[-.02,.07,.12],fL:[-.2,.13,-.06],tR:[-.15,0,1],tL:[-.35,-.75,.8],kR:[-.25,0,1],kL:[.55,0,1],hR:[-.13,1.0,.26],hL:[.13,1.08,.34],eR:[-.7,-1,0],eL:[.7,-1,0]},
 shiko:{hip:[0,.49,0],fR:[-.43,.07,0],fL:[.43,.07,0],tR:[-.75,0,.65],tL:[.75,0,.65],kR:[-1,0,.8],kL:[1,0,.8],hR:hikR,hL:hikL,eR:pb,eL:pbl}});
-for(const n of['tsuru','moro','heisoku','heiko','uhachi','kake','shiko'])A[n]=stance(n);A.kumid=stance('guard');
+for(const n of['tsuru','moro','heisoku','heiko','uhachi','kake','shiko'])A[n]=stance(n);A.kumid=stance('guard');for(const n of['tsuru','moro','heisoku','heiko','uhachi','kake','shiko','kumid','neko'])hldS(A[n]);
 /* удар рукою: замах a, удар b */
 const hb=(a,b,h,f)=>blk({hL:[.04,1.04,.42],eL:[.6,-1,0],twist:-.25,...a},{hL:hikL,eL:pbl,twist:.28,...b},h,f),fwd=(h,o)=>[RY,[.25,st('kihon',{...o})],[.16,st('kihon',{...tsuki(h),...o,twist:.3,m:1}),'hR',h],[1,st('kihon',{...tsuki(h),...o,twist:.3})],[.4,st('kihon',{...o})],[.5,st('kihon')]];
 A.uraken=hb({hR:[.08,1.16,.2],eR:[-.7,-.2,.6],rol:[2.6,0]},{hR:[-.05,1.33,.44],eR:[-.5,-1,.1],rol:[3.0,0]},1.33);
@@ -386,7 +386,7 @@ let mode='tech',clip=null,from=REST,pose=REST,time=0,now=0,speed=1,loop=true,nex
 function play(name,o={}){const s=A[name];if(!s)return;clip={s,i:0,t:0,n:name};from=pose;loop=o.loop??true;next=o.next||null;if(o.az!=null){azT=o.az*Math.PI/180;hold=0}$('stage').dataset.anim=name;shot(name)}
 const DIST=()=>{const a=cam.aspect;return a<.8?5.5:a<1.05?4.7:4.2};
 function tick(dt){now+=dt;gearVis();furVis();{const d=mode==='kata'&&!!ka.bu&&!!ka.e;if(d!==tick.d){tick.d=d;$('word').style.opacity=d?0:''}}handFx();petal(dt);RG.visible=mode==='run';if(mode==='run'||mode==='edu')return rTick(dt);if(mode==='tam')return tTick(dt);if(mode==='kata')return kaTick(dt);if(kaOn){kaOn=0;buOff();kuro.g.visible=false;kuro.g.scale.setScalar(1.22*.925);kuro.g.position.set(0,0,0);kuro.g.rotation.set(0,0,0);kuma.g.position.set(0,0,0);kuma.g.rotation.set(0,0,0)}if(mode==='kumite')return kTick(dt);tick0(dt)}
-function tick0(dt){if(clip){let k=clip.s[clip.i],d=k[0];clip.t+=dt*speed;while(clip.t>=d){clip.t-=d;from=k[1];if(k[2]&&!RM){hitAt=now;hitR={b:kuma,h:k[2],t:now}}clip.i++;if(clip.i>=clip.s.length){if(next){const f=next;next=null;f();if(!clip)return;k=clip.s[clip.i];d=k[0];clip.t=0;break}if(!loop){play('idle');k=clip.s[0];d=k[0];break}clip.i=0}k=clip.s[clip.i];d=k[0]}
+function tick0(dt){if(clip){let k=clip.s[clip.i],d=k[0];clip.t+=dt*speed;while(clip.t>=d){clip.t-=d;from=k[1];if(k[2]&&!RM){hitAt=now;hitR={b:kuma,h:k[2],t:now}}clip.i++;if(clip.i>=clip.s.length){if(next){const f=next;next=null;f();if(!clip)return;k=clip.s[clip.i];d=k[0];clip.t=0;break}if(!loop){play('idle');k=clip.s[0];d=k[0];break}clip.i=clip.s.h||0}k=clip.s[clip.i];d=k[0]}
  const u=cl(clip.t/d),e=k[2]?snap(u):sm(u),b=k[1],q={};for(const i in REST)q[i]=mixv(from[i]??REST[i],b[i]??REST[i],e);if(from.lay!=null||b.lay!=null)q.lay=mixv(from.lay??.5,b.lay??.5,e);if(q.lay!=null&&(from.lay==null||b.lay==null))q.lay=q.rx>.6?q.lay:null;pose=q}
  kuma.set(pose,now);kuro.g.visible=mode==='hit'||mode==='exam';if(kuro.g.visible){const a=az,x=cam.aspect<.9?.95:1.35;kuro.g.position.set(Math.cos(a)*x-Math.sin(a)*1.7,0,-Math.sin(a)*x-Math.cos(a)*1.7);kuro.g.rotation.y=a-.35;kuro.set(now<shout?P(S.fudo,{m:1,hR:[-.1,1.1,.5],eR:[-.6,-1,0]}):KR,now)}}
 const KR=st('fudo');let shout=0;
