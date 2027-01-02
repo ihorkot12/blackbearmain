@@ -19,9 +19,9 @@ const V=(a)=>new T.Vector3(a[0],a[1],a[2]),lerp=(a,b,k)=>a+(b-a)*k,mixv=(a,b,k)=
 const HK=.95,hikR=[-.26,HK,0],hikL=[.26,HK,0],pb=[-.25,-.25,-1],pbl=[.25,-.25,-1];
 const REST={root:[0,0,0],rx:0,yaw:0,hip:[0,.74,0],lean:0,roll:0,twist:0,head:[0,0],hR:[-.15,.7,.225],hL:[.15,.7,.225],eR:[-1,-.35,-.45],eL:[1,-.35,-.45],fR:[-.19,.07,0],fL:[.19,.07,0],tR:[-.25,0,1],tL:[.25,0,1],kR:[-.2,0,1],kL:[.2,0,1],eye:1,m:0,op:0,sx:1};
 const S={
-fudo:{tR:[-.7,0,.8],tL:[.7,0,.8]},
-yoi:{fR:[-.2,.07,0],fL:[.2,.07,0],tR:[-.32,0,1],tL:[.32,0,1]},
-musubi:{fR:[-.055,.07,-.02],fL:[.055,.07,-.02],tR:[-.8,0,.8],tL:[.8,0,.8],hR:[-.29,.55,.03],hL:[.29,.55,.03],eR:[-.4,0,-1],eL:[.4,0,-1]},
+fudo:{hip:[0,.84,0],fR:[-.17,.07,0],fL:[.17,.07,0],kR:[-.17,0,1],kL:[.17,0,1],tR:[-1,0,1],tL:[1,0,1],hR:[-.165,.76,.29],hL:[.165,.76,.29],eR:[-.12,-.5,-1],eL:[.12,-.5,-1]},
+yoi:{hip:[0,.84,0],fR:[-.17,.07,0],fL:[.17,.07,0],kR:[-.17,0,1],kL:[.17,0,1],tR:[0,0,1],tL:[0,0,1],hR:[-.23,.62,.15],hL:[.23,.62,.15],eR:[-.3,-.1,-1],eL:[.3,-.1,-1]},
+musubi:{fR:[-.055,.07,-.02],fL:[.055,.07,-.02],hip:[0,.83,0],tR:[-.8,0,.8],tL:[.8,0,.8],hR:[-.27,.6,.05],hL:[.27,.6,.05],eR:[-.4,0,-1],eL:[.4,0,-1]},
 guard:{fR:[-.15,.07,-.16],fL:[.13,.07,.17],tR:[-.6,0,.8],tL:[0,0,1],hip:[0,.72,0],hR:[-.12,1.02,.24],hL:[.12,1.08,.32],eR:[-.7,-1,0],eL:[.7,-1,0]},
 kihon:{fR:[-.17,.07,0],fL:[.17,.07,0],tR:[-.5,0,.9],tL:[.5,0,.9],hR:hikR,hL:hikL,eR:pb,eL:pbl},
 zenL:{hip:[0,.585,.08],fL:[.15,.07,.42],fR:[-.15,.07,-.44],tL:[-.05,0,1],tR:[-.6,0,.8],kL:[.05,0,1],kR:[-.2,.1,1],hR:hikR,hL:hikL,eR:pb,eL:pbl},
@@ -36,7 +36,7 @@ const J=1.27,C=.96,G=.68;
 const tsuki=(h,x=0)=>({hR:[-x,h,.56],eR:[-.5,-1,0]}),tsukiL=(h,x=0)=>({hL:[x,h,.56],eL:[.5,-1,0]});
 const RY=[.35,st('kihon')];
 const A={};
-const stance=(n)=>[[.01,st('fudo')],[.5,st('fudo',{hip:[0,.66,0]})],[.45,st(n)],[2.2,st(n)]];
+const STR={fudo:1,yoi:1,heiko:1,musubi:2,heisoku:2},stepS=(n,a,b)=>{const u=(f,t,k)=>[lerp(f[0],t[0],k),.13,lerp(f[2],t[2],k)];return[[.01,a],[.5,a],[.2,P(a,{fL:u(a.fL,b.fL,.6),tL:b.tL})],[.18,P(a,{fL:b.fL,tL:b.tL})],[.2,P(a,{fL:b.fL,tL:b.tL,fR:u(a.fR,b.fR,.6),tR:b.tR,hR:mixv(a.hR,b.hR,.5),hL:mixv(a.hL,b.hL,.5),eR:b.eR,eL:b.eL})],[.24,b],[2.2,b]]},stance=(n)=>STR[n]?stepS(n,st(STR[n]===1?'musubi':'fudo'),st(n)):[[.01,st('fudo')],[.5,st('fudo',{hip:[0,.66,0]})],[.45,st(n)],[2.2,st(n)]];
 for(const n of['yoi','fudo','musubi','sanchin','kokutsu','kiba'])A[n]=stance(n);A.zenkutsu=stance('zenL');A.zenkutsu[3][1]=A.zenkutsu[2][1];
 A.kiba.push([.4,st('kiba',{yaw:0})]);
 const both=h=>[RY,[.18,st('kihon',{hR:[-.1,h,.54],hL:[.1,h,.54],eR:[-.5,-1,0],eL:[.5,-1,0],m:1}),'hands',h],[.7,st('kihon',{hR:[-.1,h,.54],hL:[.1,h,.54],eR:[-.5,-1,0],eL:[.5,-1,0]})],[.4,st('kihon')],[.5,st('kihon')]];
@@ -93,14 +93,14 @@ A.keY=swg({fR:[.16,.12,.14],kR:[-.2,.1,1],tR:[0,0,1],head:[0,-1],tL:[.6,0,.7]},{
 const SEI={hip:[0,.24,-.12],fR:[-.12,.05,-.2],fL:[.12,.05,-.2],tR:[0,-.2,-1],tL:[0,-.2,-1],kR:[-.3,.1,1],kL:[.3,.1,1],hR:[-.14,.72,.23],hL:[.14,.72,.23],eR:[-1,-.2,-.3],eL:[1,-.2,-.3],op:.3};
 A.seiza=[[.4,st('musubi')],[.7,P(SEI)],[2.6,P(SEI)]];A.mokuso=[[.4,P(SEI)],[.5,P(SEI,{eye:0,head:[.1,0]})],[3,P(SEI,{eye:0,head:[.1,0]})]];
 A.rei=[[.5,st('musubi')],[.6,st('musubi',{lean:.62,head:[.2,0],hR:[-.22,.6,.2],hL:[.22,.6,.2]})],[.7,st('musubi',{lean:.62,head:[.2,0],hR:[-.22,.6,.2],hL:[.22,.6,.2]})],[.6,st('musubi')],[.6,st('musubi')]];
-A.osu=[[.4,st('fudo')],[.35,st('fudo',{hR:[.1,1.2,.36],hL:[-.1,1.2,.38],eR:[-.6,-1,0],eL:[.6,-1,0]})],[.3,st('fudo',{hR:[-.27,.72,.14],hL:[.27,.72,.14],m:1}),'x',1],[1.2,st('fudo',{hR:[-.27,.72,.14],hL:[.27,.72,.14]})]];
+A.osu=[[.4,st('fudo')],[.35,st('fudo',{hR:[.1,1.2,.36],hL:[-.1,1.2,.38],eR:[-.6,-1,0],eL:[.6,-1,0]})],[.3,st('fudo',{m:1}),'x',1],[1.2,st('fudo')]];
 const lay=z=>P({rx:Math.atan2(.97,z-.1),lay:z,hip:[0,.74,.02],fR:[-.1,.05,.1],fL:[.1,.05,.1],tR:[0,.35,1],tL:[0,.35,1],hR:[-.24,1.02,z],hL:[.24,1.02,z],eR:[-1,-.6,-.2],eL:[1,-.6,-.2],head:[-.6,0]});
 A.push=[[.28,lay(.24)],[.05,lay(.24)],[.3,lay(.5)],[.05,lay(.5)]];A.plank=[[.6,lay(.5)],[1,lay(.5)]];
 const SIT={hip:[0,.2,-.2],lean:-.3,fR:[-.24,.1,.38],fL:[.24,.1,.38],tR:[-.3,1,.2],tL:[.3,1,.2],kR:[-.3,1,.2],kL:[.3,1,.2],hR:[-.32,.12,-.42],hL:[.32,.12,-.42],eR:[-1,0,-.6],eL:[1,0,-.6],op:1};
 A.fall=[[.18,st('guard',{roll:.2,hR:[-.6,1.2,.1],hL:[.6,1.2,.1],op:1})],[.18,st('guard',{roll:-.22,hR:[-.6,1.3,.1],hL:[.6,1.1,.1],op:1})],[.3,P(SIT),'x',.1],[1.3,P(SIT,{head:[0,.35]})],[.3,P(SIT,{head:[0,-.35],eye:0})],[.6,P(SIT)],[.6,st('fudo')],[.5,st('fudo')]];
 A.think=[[.4,st('fudo',{hR:[-.16,1.42,.2],eR:[-1,-.4,.2],head:[0,.35],op:1})],[.25,st('fudo',{hR:[-.2,1.48,.14],eR:[-1,-.4,.2],head:[.05,.35],op:1})],[.25,st('fudo',{hR:[-.16,1.42,.2],eR:[-1,-.4,.2],head:[0,.35],op:1})],[.6,st('fudo')]];
 A.win=[[.25,st('fudo',{hip:[0,.62,0],hR:[-.3,.8,.1],hL:[.3,.8,.1]})],[.2,st('fudo',{root:[0,.28,0],hip:[0,.78,0],hR:[-.4,1.5,.05],hL:[.4,1.5,.05],eR:[-1,0,0],eL:[1,0,0],m:1,fR:[-.2,.16,-.05],fL:[.2,.16,-.05]}),'x',1.4],[.22,st('fudo',{hip:[0,.64,0],hR:[-.4,1.4,.05],hL:[.4,1.4,.05],eR:[-1,0,0],eL:[1,0,0]})],[.5,st('fudo',{hR:[-.4,1.45,.05],hL:[.4,1.45,.05],eR:[-1,0,0],eL:[1,0,0]})],[.4,st('fudo')]];
-A.idle=[[1.2,st('fudo')],[1.2,st('fudo',{hip:[0,.732,0]})]];
+A.idle=[[1.2,st('fudo')],[1.2,st('fudo',{hip:[0,.833,0]})]];
 
 /* ---------- 6–1 кю: стійки, удари, блоки, стрибки ---------- */
 /* wr згин запʼястя, rol поворот кисті, fk які пальці виставлені вперед: усе для правої руки, друге число для лівої */
@@ -109,8 +109,8 @@ const mv3=v=>v&&[-v[0],v[1],v[2]],mir=p=>(p={...REST,...p},{...p,root:mv3(p.root
 const LOW={hR:[-.27,.62,.1],hL:[.27,.62,.1],eR:[-.7,-.2,-.5],eL:[.7,-.2,-.5]};
 Object.assign(S,{tsuru:{hip:[.07,.74,0],fL:[.08,.07,.02],tL:[.35,0,.9],fR:[.0,.45,.12],kR:[-.45,.35,1],tR:[.1,-.8,.5],hR:[-.13,1.0,.26],hL:[.13,1.08,.34],eR:[-.7,-1,0],eL:[.7,-1,0]},
 moro:{hip:[0,.72,.02],fL:[.17,.07,.13],fR:[-.17,.07,-.07],tR:[-.35,0,1],tL:[.1,0,1],hR:[-.13,1.0,.26],hL:[.13,1.08,.34],eR:[-.7,-1,0],eL:[.7,-1,0]},
-heisoku:{fR:[-.062,.07,0],fL:[.062,.07,0],tR:[0,0,1],tL:[0,0,1],hR:[-.29,.55,.03],hL:[.29,.55,.03],eR:[-.4,0,-1],eL:[.4,0,-1]},
-heiko:{fR:[-.2,.07,0],fL:[.2,.07,0],tR:[0,0,1],tL:[0,0,1],...LOW},
+heisoku:{hip:[0,.83,0],fR:[-.062,.07,0],fL:[.062,.07,0],tR:[0,0,1],tL:[0,0,1],hR:[-.27,.6,.05],hL:[.27,.6,.05],eR:[-.4,0,-1],eL:[.4,0,-1]},
+heiko:{...S.fudo,tR:[0,0,1],tL:[0,0,1]},
 uhachi:{fR:[-.24,.07,0],fL:[.24,.07,0],tR:[.62,0,.8],tL:[-.62,0,.8],kR:[.1,0,1],kL:[-.1,0,1],hip:[0,.72,0],...LOW},
 kake:{hip:[-.03,.64,.06],fR:[-.02,.07,.12],fL:[-.2,.13,-.06],tR:[-.15,0,1],tL:[-.35,-.75,.8],kR:[-.25,0,1],kL:[.55,0,1],hR:[-.13,1.0,.26],hL:[.13,1.08,.34],eR:[-.7,-1,0],eL:[.7,-1,0]},
 shiko:{hip:[0,.49,0],fR:[-.43,.07,0],fL:[.43,.07,0],tR:[-.75,0,.65],tL:[.75,0,.65],kR:[-1,0,.8],kL:[1,0,.8],hR:hikR,hL:hikL,eR:pb,eL:pbl}});
@@ -161,8 +161,8 @@ let dH=null,dN='';function handFx(){const T_=/^(tech|exam|demo|build)$/.test(mod
 
 /* ---------- техніки: id, кю, розділ, назва, кандзі, дослівно, малюку, як робити, помилка, [рівні], кут камери ---------- */
 const X=[
-['yoi',10,'Стійки','Йой-дачі','用意立','стійка «приготуйся»','Чую «йой» і завмираю, наче кіт перед стрибком.','Стопи на ширині плечей, носки трохи назовні. Спина рівна, плечі опущені, кулаки перед собою. Дивимось прямо.','Сутулишся й крутиш головою. Команду «хаджіме» легко прогавити.',0,20],
-['fudo',10,'Стійки','Фудо-дачі','不動立','непохитна стійка','Стою міцно, як гора.','Стопи на ширині плечей, носки розведені назовні. Вага порівну на обох ногах. Так стоїмо, коли слухаємо сенсея.','Уся вага на одній нозі. Легкий поштовх, і Кума сидить.',0,20],
+['yoi',10,'Стійки','Йой-дачі','用意立','стійка «приготуйся»','Чую «йой» і завмираю, наче кіт перед стрибком.','Ноги прямі, стопи на ширині плечей, носки дивляться вперед. Руки опущені, кулаки внизу біля стегон. Спина рівна, дивимось прямо.','Сутулишся й крутиш головою. Команду «хаджіме» легко прогавити.',0,20],
+['fudo',10,'Стійки','Фудо-дачі','不動立','непохитна стійка','Стою міцно, як гора.','Ноги прямі, стопи на ширині плечей, носки назовні під 45°. Лікті біля тіла, трохи зігнуті, кулаки попереду на рівні стегон. Так стоїмо, коли слухаємо сенсея.','Уся вага на одній нозі. Легкий поштовх, і Кума сидить.',0,20],
 ['zenkutsu',10,'Стійки','Зенкуцу-дачі','前屈立','стійка з зігнутою передньою ногою','Великий крок уперед. Передня нога зігнута, задня пряма, як палиця.','Більше половини ваги спереду. Передня стопа дивиться вперед, коліно над нею. Задня нога пряма, пʼята на підлозі. Між стопами ширина плечей.','Стопи на одній лінії, як на канаті. Баланс зникає.',0,70],
 ['morote',10,'Удари руками','Сейкен мороте-цукі','正拳諸手突き','удар двома руками','Обидва кулаки летять разом, як два потяги.','Кулаки від ребер ідуть прямо й докручуються наприкінці. Бʼємо кісточками вказівного й середнього пальців. Великий палець зовні.','Великий палець сховав у кулак. Так його можна травмувати.',{Чудан:'moroteC',Джодан:'moroteJ',Гедан:'moroteG'},50],
 ['oi',10,'Удари руками','Сейкен оі-цукі','正拳追い突き','удар навздогін','Крокнула права нога, і бʼє права рука.','Крок і удар закінчуються одночасно. Рука й передня нога з одного боку. Друга рука повертається до ребер, це хікіте.','Спершу став, а потім ударив. Сила кроку загубилась.',{Чудан:'oiC',Джодан:'oiJ',Гедан:'oiG'},62],
@@ -470,7 +470,7 @@ $('voice').onclick=()=>speak($('word').textContent.replace('？','')||'押忍',1
 $('stage').addEventListener('pointerdown',e=>{if(e.target.closest('button'))return;drag=[e.clientX,azT];$('stage').setPointerCapture(e.pointerId)});$('stage').addEventListener('pointermove',e=>{if(drag)azT=drag[1]-(e.clientX-drag[0])*.011});for(const k of['pointerup','pointercancel'])$('stage').addEventListener(k,()=>drag=null);
 addEventListener('keydown',e=>{if(mode==='kata'&&!e.target.closest?.('#belts')&&/^Arrow(Left|Right)$/.test(e.key))return kaGo(ka.i+(e.key==='ArrowRight'?1:-1),0);if(mode!=='tech'||/INPUT/.test(e.target.tagName)||e.target.closest?.('#pages,#belts'))return;const l=list(),i=l.findIndex(x=>x.id===cur);if(!l.length)return;if(e.key==='ArrowRight')show(l[(i+1)%l.length].id);if(e.key==='ArrowLeft')show(l[(i-1+l.length)%l.length].id)});
 /* ---------- фото замість 3D: справжній Кума в залі; 3D вмикається кнопкою, щоб побачити рух і покрутити ---------- */
-const PHN=new Set(['ago','fudo','gedan','hizaG','hizaM','jodan','jun','kiba','kin','kokutsu','maeC','morote','moroteC','musubi','oiC','soto','tate','uchi','uchiged','win','zenkutsu','ttO','keM','keS','keU','keY']),PHA={mgb:'gedan',yoi:'fudo',osu:'fudo',idle:'fudo'};let ph3=sv.ph!==1,phK=false;const k3=()=>!!kuma.S3()&&!document.documentElement.classList.contains('no3');{const w=()=>k3()?setTimeout(()=>{if(clip&&mode!=='kumite')shot(clip.n)},60):setTimeout(w,250);w()}
+const PHN=new Set(['ago','fudo','yoi','gedan','hizaG','hizaM','jodan','jun','kiba','kin','kokutsu','maeC','morote','moroteC','musubi','oiC','soto','tate','uchi','uchiged','win','zenkutsu','ttO','keM','keS','keU','keY']),PHA={mgb:'gedan',osu:'fudo',idle:'fudo'};let ph3=sv.ph!==1,phK=false;const k3=()=>!!kuma.S3()&&!document.documentElement.classList.contains('no3');{const w=()=>k3()?setTimeout(()=>{if(clip&&mode!=='kumite')shot(clip.n)},60):setTimeout(w,250);w()}
 const KPH={rei:'rei',kamae:'kamae',hajime:'hajime',yame:'yame',hantei:'hantei',hiki:'f_draw',ippon:'ippon',awase:'ippon',waza:'waza',down:'down',jogai:'jogai',f_up:'f_up',f_side:'f_side',f_foul:'f_foul',f_out:'f_out',f_no:'f_no',f_blind:'f_blind',f_draw:'f_draw'},KO=['rei','kamae','hajime','yame','hantei','ippon','waza','down','jogai','f_up','f_side','f_foul','f_out','f_no','f_blind','f_draw'];
 function photo(u,can,on){$('stage').classList.toggle('ph',on);$('mv').hidden=!can||/^(start|day|pass)$/.test(mode);$('mv').innerHTML=on?'<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" aria-hidden="true"><path d="M10 2.500l6.500 3.700v7.600L10 17.500l-6.500-3.700V6.200zM10 10l6.500-3.800M10 10L3.500 6.200M10 10v7.500"/></svg>Рух у 3D':'<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" aria-hidden="true"><path d="M2.500 4.500h15v11h-15zM2.500 13l4-4 3.500 3.500 2.500-2 5 4"/></svg>Фото';for(const b of['again','slow'])$(b).hidden=on;if(!on)return;const b=$('shot');if(b.dataset.f===u)return;b.dataset.f=u;const i=new Image();i.src=`/kuma/img/${u}.webp`;i.alt='';i.decode().catch(()=>{}).then(()=>{if(b.dataset.f!==u)return;b.append(i);setTimeout(()=>{while(b.children.length>1&&b.lastChild===i)b.firstChild.remove()},500)})}
 function shot(n){if(mode==='kumite')return;const f=PHA[n]||n,can=PHN.has(f)&&/^(start|day|pass|tech|build|exam|demo)$/.test(mode);photo('t-'+f,can,can&&(!ph3||!k3()||/^(start|day|pass)$/.test(mode)))}
