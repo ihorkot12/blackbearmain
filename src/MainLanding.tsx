@@ -1,3 +1,4 @@
+import KarateReads from './KarateReads';
 import React, { useState, useEffect, useRef } from 'react';
 import { motion, useScroll, useSpring, useReducedMotion, useTransform, AnimatePresence } from 'motion/react';
 import { Link, useLocation } from 'react-router-dom';
@@ -1351,6 +1352,7 @@ export const MainLanding = ({ initialContent }: { initialContent: any }) => {
        * FOOTER
        * ---------------------------------------------------------------- */}
       <footer className={`border-t ${HAIRLINE} bg-black pt-12 pb-28 md:pb-12`}>
+        <KarateReads />
         <div className={`${CONTAINER} flex flex-col items-center justify-between gap-7 md:flex-row`}>
           <BrandLogo size="sm" />
           <div className="flex items-center gap-6">

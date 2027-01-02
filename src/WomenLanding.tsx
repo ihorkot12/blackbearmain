@@ -1,3 +1,4 @@
+import KarateReads from './KarateReads';
 import React, { useState, useEffect, useRef } from 'react';
 import { motion, useScroll, useSpring, useReducedMotion, useTransform } from 'motion/react';
 import { Navbar } from './components/Navbar';
@@ -1010,6 +1011,7 @@ export const WomenLanding = () => {
        * FOOTER
        * ---------------------------------------------------------------- */}
       <footer className={`border-t ${HAIRLINE} bg-black pt-12 pb-28 md:pb-12`}>
+        <KarateReads />
         <div className={`${CONTAINER} flex flex-col items-center justify-between gap-7 md:flex-row`}>
           <Link to="/" className="flex items-center gap-3">
             <span className="flex h-8 w-8 rotate-3 items-center justify-center bg-red-600">

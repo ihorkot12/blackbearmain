@@ -1,3 +1,4 @@
+import KarateReads from '../KarateReads';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion, useInView, useMotionValue, useReducedMotion, useScroll, useSpring, useTransform } from 'motion/react';
 import { ChevronDown, ChevronRight, Facebook, Instagram, MapPin, Medal, RotateCcw, Send, CalendarDays } from 'lucide-react';
@@ -553,6 +554,7 @@ export default function CoachPage({ id }: { id: CoachPageData['id'] }) {
       </section>
 
       <footer className={`border-t ${HAIRLINE} bg-black py-7 md:py-12`}>
+        <KarateReads />
         <div className={`${CONTAINER} flex flex-col items-center justify-between gap-3 md:flex-row`}>
           <Link to="/" className="flex items-center gap-3"><span className="flex h-8 w-8 rotate-3 items-center justify-center bg-red-600"><span className="text-xs font-black italic text-white">B</span></span><span className="text-sm font-black tracking-tight">Black Bear Dojo</span></Link>
           <nav aria-label="Корисні сторінки" className="flex flex-wrap justify-center gap-x-5 text-sm font-medium text-zinc-400">

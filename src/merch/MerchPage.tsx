@@ -336,6 +336,9 @@ export const MerchPage = ({ gearFirst = false }: { gearFirst?: boolean }) => {
             {gearFirst ? <a className="flex min-h-11 items-center underline decoration-white/35 underline-offset-4 hover:text-red-400" href="/merch">Кімоно для карате</a>
               : <a className="flex min-h-11 items-center underline decoration-white/35 underline-offset-4 hover:text-red-400" href="/zakhyst-dlia-karate">Рукавички й щитки для карате</a>}
             <a className="flex min-h-11 items-center underline decoration-white/35 underline-offset-4 hover:text-red-400" href="/encyclopedia/poiasy">Порядок і кольори поясів</a>
+            <a className="flex min-h-11 items-center underline decoration-white/35 underline-offset-4 hover:text-red-400" href="/encyclopedia/kata">Ката за поясами</a>
+            <a className="flex min-h-11 items-center underline decoration-white/35 underline-offset-4 hover:text-red-400" href="/encyclopedia/tekhnika">Удари, блоки і стійки</a>
+            <a className="flex min-h-11 items-center underline decoration-white/35 underline-offset-4 hover:text-red-400" href="/encyclopedia/pravyla-kumite">Правила куміте</a>
             <a className="flex min-h-11 items-center underline decoration-white/35 underline-offset-4 hover:text-red-400" href="/karate-shuliavka">Зал на Шулявці</a>
             <a className="flex min-h-11 items-center underline decoration-white/35 underline-offset-4 hover:text-red-400" href="/karate-syrets">Зал на Сирці</a>
           </p>

@@ -19,7 +19,7 @@ const src = readFileSync('dist/index.html', 'utf8');
 const LINKS: [string, string][] = [
   ['/', 'Карате в Києві'], ['/kids-4-7', 'Карате для дітей 4–7 років'], ['/juniors-7-12', 'Карате для дітей 7–12 років'], ['/teens-12-plus', 'Карате для підлітків 12+'],
   ['/women-karate', 'Карате для дівчат і жінок'], ['/karate-dlia-doroslykh', 'Карате для дорослих'], ['/kiokushynkai-karate-kyiv', 'Кіокушинкай карате в Києві'], ['/sektsiia-dlia-dytyny', 'Спортивна секція для дитини в Києві'], ['/personal-training', 'Персональні тренування з карате'], ['/karate-shuliavka', 'Карате на Шулявці'], ['/karate-syrets', 'Карате на Сирці'], ...COACH_PAGES.map((c): [string, string] => [c.path, `${c.headline}: ${c.name}`]),
-  ['/merch', 'Кімоно для карате'], ['/zakhyst-dlia-karate', 'Рукавички й щитки для карате'], ['/shin-gi', 'Спаринги SHIN GI'], ['/encyclopedia', 'Кіокушинкай карате'], ['/encyclopedia/z-iakoho-viku', 'З якого віку на карате'], ['/encyclopedia/kuma', 'Карате для дітей з Кумою'], ['/gra', 'Гра про карате']
+  ['/merch', 'Кімоно для карате'], ['/zakhyst-dlia-karate', 'Рукавички й щитки для карате'], ['/shin-gi', 'Спаринги SHIN GI'], ['/encyclopedia', 'Кіокушинкай карате'], ['/encyclopedia/z-iakoho-viku', 'З якого віку на карате'], ['/encyclopedia/kuma', 'Карате для дітей з Кумою'], ['/encyclopedia/tekhnika', 'Удари, блоки і стійки кіокушинкай'], ['/encyclopedia/kata', 'Ката кіокушинкай за поясами'], ['/encyclopedia/poiasy', 'Пояси кіокушинкай і кю'], ['/encyclopedia/terminy', 'Терміни карате'], ['/encyclopedia/pravyla-kumite', 'Правила куміте'], ['/gra', 'Гра про карате']
 ];
 
 const gearCost = (id: (typeof GEAR_IDS)[number]) => { const a = gearFrom(id, GEAR_PRICES), b = gearTo(id, GEAR_PRICES); return a === b ? `${a}` : `${a}–${b}`; };
